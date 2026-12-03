@@ -76,8 +76,20 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
       break;
     }
     case 'stdball': { // (r3) 高干卵圆冠（ref10 远瀛观台上成行的小乔木）：直干 + 卵圆形松散树冠
+      // (r4) 冠形不再是规整的旋转体：主冠略小、更毛糙，外加 4–5 个偏心的侧团（高低、大小、方位按 variant 变化），
+      // 轮廓起伏像自然生长的小乔木
       lathe(mb, [[0.028, 0, 0, 0], [0.02, 0.42, 0, 0]], 7, {});
-      blob(mb, 0.34, 1.0, (v) => 0.23 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.94)), 0.75) * (1 - 0.25 * v) + 0.004, d, seed, 0.11);
+      blob(mb, 0.36, 0.98, (v) => 0.19 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.94)), 0.75) * (1 - 0.2 * v) + 0.004, d, seed, 0.16);
+      const nl = 4 + (variant % 2);
+      for (let i = 0; i < nl; i++) {
+        const a = seed * 1.7 + i * (Math.PI * 2 / nl) + 0.5 * Math.sin(i * 3.1 + seed);
+        const yc = lerp(0.5, 0.86, ((i * 0.618 + seed * 0.37) % 1));
+        const rl = 0.085 + 0.045 * (((i * 0.43 + seed * 0.29) % 1));
+        const off = 0.11 + 0.05 * (((i * 0.71 + seed * 0.13) % 1));
+        mb.push(); mb.translate(Math.sin(a) * off, 0, Math.cos(a) * off);
+        blob(mb, yc - rl * 0.95, yc + rl * 0.95, (v) => rl * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)) + 0.003, d * 0.7, seed + i * 2.3, 0.18);
+        mb.pop();
+      }
       break;
     }
     case 'column':

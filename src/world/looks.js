@@ -39,7 +39,8 @@ const SUN_WARM = [1.0, 0.92, 0.8];
 // 下午的光：再暖一点（镜头 11、西洋楼）
 const SUN_PM = [1.0, 0.88, 0.72];
 // 俯瞰：空气更通透一些、远处林带分层（低层霾负责近中景层次，远霾负责西山）
-const AERIAL_ATMO = { uHazeLow: [0.00008, 300], uHaze: [0.000012, 1500, 0] };
+// 第 4 轮：uHazePlain 让园外 1–3 km 的平原、散树压低对比退成灰蓝（近—中—远三层）；uCloudShadow 积云在地面投影
+const AERIAL_ATMO = { uHazeLow: [0.00008, 300], uHaze: [0.000012, 1500, 0], uHazePlain: [0.00045, 700, 900, 450], uCloudShadow: 0.8 };
 
 // 色相带（OkLCh）：红 30、橙 65、黄 90、黄绿 115、绿 145、青 195、蓝 255、紫 315
 // 四十景图镜头：初夏嫩绿（柳、槐偏黄绿，松柏深绿但不发蓝），水色由青收向墨绿
@@ -51,10 +52,12 @@ const CN_GRADE = {
   uShadowTint: [-0.006, 0.0, 0.014],   // 阴影冷蓝（天光），不是暖褐
   uHighTint: [0.006, 0.006, -0.006],  // 高光只微暖：白石铺地的 R 通道不顶到 255（否则失去纹理、偏黄）
   uShoulder: [0.76, 0.95],
+  uChanKnee: 0.92,                     // r4：白石铺地 R、地平线天空 B 软削顶（≤ 248）
   uLift: [0.014, 0.018, 0.028],
-  uHueShift: [0, 3, -3, -4, -7, -4, 0, -8],
-  uHueSat: [0.95, 0.94, 1.0, 1.06, 1.08, 0.9, 1.1, 0.75],
-  uHueLum: [0, 0, 0, -0.02, -0.04, 0, 0, 0],
+  // r4：黄绿带不再提饱和、色相少往黄偏（柳色由亮黄绿收为橄榄绿，与 vegetation 的柳叶反照率调整配合）
+  uHueShift: [0, 3, -3, -2, -6, -4, 0, -8],
+  uHueSat: [0.95, 0.94, 1.0, 0.97, 1.05, 0.9, 1.1, 0.75],
+  uHueLum: [0, 0, 0, -0.035, -0.04, 0, 0, 0],
 };
 
 // 西洋楼：画面多是受光的汉白玉立面 + 天空
@@ -64,6 +67,7 @@ const XY_GRADE = {
   uWhiteBalance: [1.035, 1.0, 0.955],
   uShadowTint: [-0.004, 0.002, 0.012],
   uHighTint: [0.018, 0.01, -0.006],    // 受光汉白玉偏象牙色
+  uChanKnee: 0.93,
   uLtmMid: 0.18, uLtmLarge: 0.08, uLtmBase: 0.18, // 局部对比减弱：石面不再"HDR 灰"
   uHueShift: [0, 4, -2, -4, -6, 0, 0, -8],
   uHueSat: [0.95, 1.08, 1.03, 1.0, 1.0, 0.95, 1.2, 0.75], // 蓝天：天空本身调亮（uSkyFalloff），饱和度保持
@@ -76,15 +80,21 @@ const cloudsAt = (x, z, extra = {}) => ({ ...XY_SKY, uCloudOffset: [x, z], ...ex
 // 云的摆放（km）：每个镜头试出来的天气图偏移，让云团落在画面上缘的空处
 export const LOOKS = {
   // 1 正大光明：北偏西俯瞰。上午光从右侧（东）来，宫门院落的南立面受光、屋面东坡亮西坡暗
-  1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  //   r4：云影落在左上林带（殿院受光），林带空气透视从 450 m 起
+  1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.00045, 450, 700, 450], uCloudShadow: 0.7 },
+    sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } },
   // 2 九州清晏：北偏西俯瞰后湖南岸
-  2: { sun: sunRel(2, 105, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  //   r4：云影落在后湖北岸以北的林带（岛上受光），近—中—远三层
+  2: { sun: sunRel(2, 105, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [5, -2] }, grade: { ...CN_GRADE } },
   // 3 上下天光：向北隔湖
-  3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  //   r4：云影落在楼后左侧土山（楼阁与曲桥受光）
+  3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } },
   // 4 蓬岛瑶台：福海向北
-  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  //   r4：ref4 远处是一片水雾——260 m 以外（福海北岸、方壶）加湖面薄霾，岛（约 150 m）不受影响；云影不落岛上
+  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.003, 260, 250, 250] }, grade: { ...CN_GRADE } },
   // 5 方壶胜境：向北偏东
-  5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  //   r4：中调提到 p50 ≈ 101（原 91）。云影扫描过：任何能压暗背山的偏移都会连带大半画面，画面发闷，故不用云影
+  5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uCloudShadow: 0 }, grade: { ...CN_GRADE, ...LV(9, 33, 106, 201, 236), uLevelSlope: 4.2 } }, // 斜率上限 2.8 → 4.2：暗部（水 + 松林）挤在一起，原曲线拉不开
   // 6 谐奇趣南立面：下午光从左后方 3/4 照来，立面受光、壁柱在右侧留窄影
   6: { sky: cloudsAt(6, -3), envIntensity: 1.3, sun: sunRel(6, -145, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
   // 7 万花阵：南侧高处俯瞰，下午光从左侧，迷宫矮墙投下短影
@@ -97,7 +107,8 @@ export const LOOKS = {
   10: { sky: cloudsAt(-4, 2), envIntensity: 1.3, sun: sunRel(10, -155, 50, { color: SUN_PM }), grade: { ...XY_GRADE, ...LV(9, 30, 122, 212, 240), uLtmBase: 0.05 } },
   // 11 全园鸟瞰（自东北向西南）：下午侧光，太阳方位 195°、高度 25°（画面左前方，导演建议 200°/30°）——
   //    西山南坡受光、沟谷背光；方位再往右（≥ 205°）太阳在长春园湖面上的镜面高光会进画面左下角并过曝
-  11: { sun: { azimuth: 195, elevation: 25, color: SUN_PM }, atmo: { ...AERIAL_ATMO, uHazeFar: [0.12, 15000] },
+  //    r4：机位南移后复核——195° 时长春园湖面高光仍在画外；平原霾从 1.2 km 起、标高 600 m（高空俯瞰：园内远处的福海、九州也略退），云影落在园外平原
+  11: { sun: { azimuth: 195, elevation: 25, color: SUN_PM }, atmo: { ...AERIAL_ATMO, uHazeFar: [0.12, 15000], uHazePlain: [0.0002, 1200, 1500, 600] },
     sky: { uCloudCover: 0.4, uCloudFar: [4000, 22000, 0.3], uCloudOffset: [6, -3] }, grade: { ...CN_GRADE } },
 };
 
@@ -105,6 +116,11 @@ export const LOOKS = {
 // 例：--params 'look4={"grade":{"uLtmBase":0}}'。node 端（无 location）不生效。
 {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  // lookcopyK=N：先把镜头 N 的观感整体复制到槽位 K（配合 shots.js 的 camK=<镜头 N 机位>，一次构建扫描 5 组参数）
+  if (q) for (const s of SHOTS) {
+    const src = Number(q.get('lookcopy' + s.id));
+    if (src && LOOKS[src]) LOOKS[s.id] = JSON.parse(JSON.stringify(LOOKS[src]));
+  }
   if (q) for (const s of SHOTS) {
     const v = q.get('look' + s.id) || q.get('lookall');
     if (!v) continue;

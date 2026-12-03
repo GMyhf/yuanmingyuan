@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { box, extrudeXY, sweep, clamp, lerp } from './geom.js';
 import { atlasRect } from '../materials/painted.js';
-import { asRng } from './hall.js';
+import { asRng, buildHall } from './hall.js';
 import { PI } from './parts.js';
 
 const STYLE = {
@@ -150,4 +150,174 @@ export function buildWall(points, o = {}) {
   g.userData.kind = 'wall';
   void clamp;
   return g;
+}
+
+// ==================================================================================== 园墙（第 4 轮）
+/**
+ * 园墙：沿很长的折线（数公里）随地形起伏的虎皮石墙 / 灰砖墙，墙顶青砖冰盘檐 + 两坡布瓦墙帽 + 清水脊，可在指定位置开门并建门楼。
+ * 几何直接写世界坐标（Group 不动），按 chunk 米分块成多个子 Group，便于视锥 / 阴影剔除。
+ * 每 5 m 一段约 26 个三角形（9 km 园墙约 5 万）；瓦垄由瓦面着色器画，不出筒瓦实体。
+ * @param {Array<[x,y,z]>} points 墙中线（y = 该点地坪高）
+ * @param {object} o
+ *   style: 'tiger'（虎皮石，默认）| 'grey'（青砖）| 'white'（粉墙，青砖下碱）
+ *   height 3.6；thickness 0.9（墙底，墙顶收分到 0.85 倍）；capTiles 'grey'
+ *   gates: [{ at: 沿线距离(m), bays?: [明间, 次间], tiles?, name?, heading?（罗盘角，默认朝折线左侧法线）, detail?, lod? }] 门楼（三开间歇山门殿，实榻大门）
+ *   gaps: [[s0, s1], …] 额外断开的区间（沿线距离）；skip(x, z) → true 时该段不建
+ *   chunk: 分块长度（默认 250 m）；step: 采样步长（默认 5 m，平地可 10 m）；detail；lod；rng
+ * @returns {THREE.Group} children = 墙块 Group（name 'gardenwall-<i>'）与门楼 Group；
+ *   userData: { length, gates: [{ pos:[x,y,z], heading, group }], path: [[x,z]…], triangles }
+ */
+export function buildGardenWall(points, o = {}) {
+  const det = o.detail ?? 1, far = o.lod === 'far';
+  const style = o.style || 'tiger';
+  const H = o.height ?? 3.6, tB = o.thickness ?? 0.9, tT = tB * 0.85;
+  const bodyKey = style === 'grey' ? 'brick' : style === 'white' ? 'whitewall' : 'tiger';
+  const capKey = `tile:${o.capTiles || 'grey'}:${o.capTiles || 'grey'}`;
+  const chunkLen = o.chunk ?? 250;
+  const P = points;
+  // 沿线累计距离
+  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]));
+  const total = S[S.length - 1];
+  const at = (s) => {
+    let i = 1; while (i < P.length - 1 && S[i] < s) i++;
+    const t = clamp((s - S[i - 1]) / Math.max(1e-6, S[i] - S[i - 1]), 0, 1);
+    return { p: [lerp(P[i - 1][0], P[i][0], t), lerp(P[i - 1][1], P[i][1], t), lerp(P[i - 1][2], P[i][2], t)], dir: [P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]] };
+  };
+  // ---- 门楼
+  const out = new THREE.Group(); out.name = o.name || 'gardenwall';
+  const gaps = (o.gaps || []).map((g) => g.slice());
+  const gates = [];
+  let tris = 0;
+  for (const G of o.gates || []) {
+    const { p, dir } = at(G.at);
+    const L = Math.hypot(dir[0], dir[1]) || 1;
+    const tx = dir[0] / L, tz = dir[1] / L;
+    // 正面朝左侧法线 (−tz, tx)：罗盘角 = atan2(nx, −nz)
+    const nx = -tz, nz = tx;
+    const heading = G.heading ?? ((Math.atan2(nx, -nz) * 180) / PI + 360) % 360;
+    const bays = G.bays || [4.0, 3.2];
+    const g = buildHall({
+      name: G.name || '园门', bays, depth: G.depth ?? 6.2, columnHeight: G.columnHeight ?? 3.9, porch: 0, roof: G.roof || 'xieshan',
+      tiles: G.tiles || 'grey', dougong: 'none', painting: G.painting || 'xuanzi',
+      platform: { height: 0.6, material: 'bluestone', steps: 'both' }, doors: { front: 'gate', back: 'open', sides: 'wall' },
+      plaque: true, rng: o.rng ?? 'gardengate', detail: G.detail ?? (far ? Math.min(det, 0.4) : det), lod: G.lod ?? o.lod,
+    });
+    g.position.set(p[0], p[1], p[2]);
+    g.rotation.y = (-heading * PI) / 180 + PI;   // 与 layout.headingToRotY 同式：heading 180 → 0
+    g.userData.gateHeading = heading;
+    const hw = (g.userData.footprint?.w ?? bays.reduce((a, b) => a + 2 * b, -bays[0])) / 2 + 0.35;
+    gaps.push([G.at - hw, G.at + hw]);
+    out.add(g); tris += g.userData.triangles || 0;
+    gates.push({ pos: p, heading, group: g });
+  }
+  const inGap = (s) => gaps.some(([a, b]) => s > a && s < b);
+  // ---- 墙体：连续段（run）按缺口与 skip 切分
+  const runs = [];
+  let cur = null;
+  // 采样：约 5 m 一点，外加折线原有顶点与缺口端点（门楼山墙处精确收头）
+  const ss = new Set();
+  const nStep = Math.max(1, Math.ceil(total / (o.step ?? 5)));
+  for (let k = 0; k <= nStep; k++) ss.add(+((k / nStep) * total).toFixed(3));
+  for (const v of S) ss.add(+v.toFixed(3));
+  for (const [a, b] of gaps) { if (a > 0 && a < total) ss.add(+a.toFixed(3)); if (b > 0 && b < total) ss.add(+b.toFixed(3)); }
+  const sl = [...ss].sort((a, b) => a - b).filter((v, i, arr) => i === 0 || v - arr[i - 1] > 0.05);
+  for (let k = 0; k < sl.length; k++) {
+    const s = sl[k];
+    const { p } = at(s);
+    const last = k === sl.length - 1;
+    const sMid = last ? s : (s + sl[k + 1]) / 2;
+    const ok = !last && !inGap(sMid) && !(o.skip && o.skip(at(sMid).p[0], at(sMid).p[2]));
+    if (!cur) { if (ok) cur = [[...p, s]]; continue; }
+    cur.push([...p, s]);
+    if (!ok) { if (cur.length > 1) runs.push(cur); cur = null; }
+  }
+  if (cur && cur.length > 1) runs.push(cur);
+  const kits = new Map();
+  const kitOf = (s) => { const c = Math.floor(s / chunkLen); if (!kits.has(c)) kits.set(c, new Kit(`gardenwall-${c}`)); return kits.get(c); };
+  const sp = 0.21;   // 瓦垄间距（墙帽 uv.x）
+  const ch = 0.42, ov = 0.26;
+  for (const R of runs) {
+    const n = R.length;
+    // 每点水平切向 / 法向（折线角平分）
+    const T = [];
+    for (let i = 0; i < n; i++) {
+      const a = R[Math.max(0, i - 1)], b = R[Math.min(n - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1;
+      T.push([dx / l, dz / l]);
+    }
+    const off = (i, w, y) => [R[i][0] - T[i][1] * w, y, R[i][2] + T[i][0] * w];   // w > 0 → 左侧法线 (−tz, tx)
+    for (let i = 0; i < n - 1; i++) {
+      const kit = kitOf((R[i][3] + R[i + 1][3]) / 2);
+      const body = kit.mb(bodyKey), brick = kit.mb('brick'), cap = kit.mb(capKey);
+      const ya = R[i][1], yb = R[i + 1][1];
+      const auxA = [0, 0.2, ya, 0], auxB = [0, 0.2, yb, 0];
+      for (const sd of [1, -1]) {
+        const q = (i0, i1, w0, w1, y0a, y0b, y1a, y1b, mb, aux) => {
+          // sd>0：左侧面，顺序 i→i+1 底、i+1→i 顶；sd<0 反序
+          const A0 = off(i0, sd * w0, y0a), A1 = off(i1, sd * w0, y0b), B1 = off(i1, sd * w1, y1b), B0 = off(i0, sd * w1, y1a);
+          if (sd < 0) mb.quad(A0, B0, B1, A1, null, aux); else mb.quad(A0, A1, B1, B0, null, aux);
+        };
+        // 墙身（埋入地下 0.4，收分）
+        q(i, i + 1, tB / 2, tT / 2, ya - 0.4, yb - 0.4, ya + H, yb + H, body, auxA);
+        if (style === 'white') q(i, i + 1, tB / 2 + 0.03, tB / 2 + 0.03, ya - 0.4, yb - 0.4, ya + 1.0, yb + 1.0, brick, auxA);
+        // 冰盘檐（青砖两层出挑）
+        q(i, i + 1, tT / 2 + 0.07, tT / 2 + 0.07, ya + H - 0.02, yb + H - 0.02, ya + H + 0.16, yb + H + 0.16, brick, [0.1, 0.5, 0, 0]);
+        // 墙帽坡面（uv.x = 瓦垄，uv.y = 坡长）
+        const yE = H + 0.14, yR = H + 0.14 + ch, wE = tT / 2 + ov;
+        const sl = Math.hypot(wE, ch);
+        const u0 = R[i][3] / sp, u1 = R[i + 1][3] / sp;
+        const E0 = off(i, sd * wE, ya + yE), E1 = off(i + 1, sd * wE, yb + yE), K1 = off(i + 1, 0, yb + yR), K0 = off(i, 0, ya + yR);
+        if (sd > 0) cap.quad(E0, E1, K1, K0, [[u0, sl], [u1, sl], [u1, 0], [u0, 0]], [0, 0, 0, 0]);
+        else cap.quad(E1, E0, K0, K1, [[u1, sl], [u0, sl], [u0, 0], [u1, 0]], [0, 0, 0, 0]);
+        // 檐下封面（瓦口到冰盘檐）
+        const D0 = off(i, sd * (tT / 2 + 0.07), ya + H + 0.16), D1 = off(i + 1, sd * (tT / 2 + 0.07), yb + H + 0.16);
+        const F0 = off(i, sd * wE, ya + yE - 0.05), F1 = off(i + 1, sd * wE, yb + yE - 0.05);
+        if (sd > 0) cap.quad(F1, F0, D0, D1, null, [0.5, 0, 0, 0]); else cap.quad(F0, F1, D1, D0, null, [0.5, 0, 0, 0]);
+        if (!far && det > 0.5) {
+          // 勾头滴水一线（瓦口外沿的一道厚边）
+          const G0 = off(i, sd * (wE + 0.03), ya + yE - 0.02), G1 = off(i + 1, sd * (wE + 0.03), yb + yE - 0.02);
+          const G0b = off(i, sd * (wE + 0.03), ya + yE - 0.13), G1b = off(i + 1, sd * (wE + 0.03), yb + yE - 0.13);
+          if (sd > 0) cap.quad(G0b, G1b, G1, G0, null, [0.2, 0, 0, 3]); else cap.quad(G1b, G0b, G0, G1, null, [0.2, 0, 0, 3]);
+        }
+      }
+      // 清水脊（矩形截面 + 顶面）
+      const yR = H + 0.14 + ch;
+      const rw = 0.13, rh = 0.24;
+      for (const sd of [1, -1]) {
+        const A0 = off(i, sd * rw, ya + yR - 0.04), A1 = off(i + 1, sd * rw, yb + yR - 0.04), B1 = off(i + 1, sd * rw, yb + yR + rh), B0 = off(i, sd * rw, ya + yR + rh);
+        if (sd > 0) cap.quad(A0, A1, B1, B0, [[u(R[i][3]), 0], [u(R[i + 1][3]), 0], [u(R[i + 1][3]), 1], [u(R[i][3]), 1]], [0.1, 0.3, 0, 2]);
+        else cap.quad(A0, B0, B1, A1, [[u(R[i][3]), 0], [u(R[i][3]), 1], [u(R[i + 1][3]), 1], [u(R[i + 1][3]), 0]], [0.1, 0.3, 0, 2]);
+      }
+      cap.quad(off(i, rw, ya + yR + rh), off(i + 1, rw, yb + yR + rh), off(i + 1, -rw, yb + yR + rh), off(i, -rw, ya + yR + rh), [[u(R[i][3]), 0.5], [u(R[i + 1][3]), 0.5], [u(R[i + 1][3]), 0.6], [u(R[i][3]), 0.6]], [0.1, 0.3, 0, 2]);
+      void auxB;
+    }
+    // 两端：墙身端面 + 墙帽山面封口
+    for (const [i, sg] of [[0, -1], [n - 1, 1]]) {
+      const kit = kitOf(R[i][3]);
+      const body = kit.mb(bodyKey), cap = kit.mb(capKey);
+      const y = R[i][1];
+      const ex = T[i][0] * sg * 0.0, ez = T[i][1] * sg * 0.0;
+      const p = (w, yy) => { const v = off(i, w, yy); return [v[0] + ex, v[1], v[2] + ez]; };
+      const a = p(tB / 2, y - 0.4), b = p(-tB / 2, y - 0.4), c = p(-tT / 2, y + H), d = p(tT / 2, y + H);
+      if (sg > 0) body.quad(a, b, c, d, null, [0, 0.2, y, 0]); else body.quad(b, a, d, c, null, [0, 0.2, y, 0]);
+      const yE = y + H + 0.14, yR = y + H + 0.14 + ch, wE = tT / 2 + ov;
+      const t0 = p(wE, yE - 0.05), t1 = p(-wE, yE - 0.05), t2 = p(0, yR + 0.2);
+      if (sg > 0) cap.tri(t0, t1, t2, null, [0.3, 0, 0, 2]); else cap.tri(t1, t0, t2, null, [0.3, 0, 0, 2]);
+    }
+  }
+  function u(s) { return s / 0.9; }
+  for (const [, kit] of [...kits].sort((a, b) => a[0] - b[0])) {
+    const g = kit.finalize();
+    tris += g.userData.triangles;
+    g.userData.kind = 'wall';
+    out.add(g);
+  }
+  out.userData.length = total;
+  out.userData.gates = gates;
+  out.userData.path = P.map((p) => [p[0], p[2]]);
+  out.userData.runs = runs.map((R) => R.map((p) => [p[0], p[2]]));
+  out.userData.triangles = tris;
+  out.userData.kind = 'gardenwall';
+  out.userData.footprint = { path: P.map((p) => [p[0], p[2]]), width: tB + 0.6 };
+  return out;
 }

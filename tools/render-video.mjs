@@ -1,16 +1,23 @@
 // Render the 1-minute showcase video (src/video/sequence.js) frame by frame, then encode.
 //
-//   node tools/render-video.mjs --w 1920 --h 1080 --spp 12 --quality high          full render (resumable)
-//   node tools/render-video.mjs --w 640 --h 360 --spp 2 --out out/video_preview     fast motion preview
-//   node tools/render-video.mjs --segments 3,4 ...                                  only some segments
-//   node tools/render-video.mjs --encode-only [--music path.mp3]                    re-encode existing frames
-//   node tools/render-video.mjs --frames 1:0,6:90 --w 960 --h 540 --spp 4             只渲染指定帧（段号从 1 起）验证，不编码
+//   node tools/render-video.mjs --w 3840 --h 2160 --spp 16 --quality high               整片（可断点续渲）
+//   node tools/render-video.mjs --w 640 --h 360 --spp 2 --out out/video_preview         快速运动预览
+//   node tools/render-video.mjs --segments 3,4 ...                                      只渲染某些段（分段渲染）
+//   node tools/render-video.mjs --range 7.5-9.5 --w 960 --h 540 --spp 2 --out out/perf/clip   只渲染并编码时间线上的一段
+//   node tools/render-video.mjs --shard 0/2 ...                                         把待渲染帧按序号分成 n 份、只做第 k 份
+//   node tools/render-video.mjs --encode-only [--audio music.m4a] [--codec h265]          用已有帧重新编码
+//   node tools/render-video.mjs --frames 1:0,6:90 --w 960 --h 540 --spp 4               只渲染指定帧（段号从 1 起）验证，不编码
+//
+// 编码（perf r4 定稿）：
+//   --codec h264|h265（默认 h264）  --crf <n>（默认 h264 16 / h265 18；4K 下肉眼无损的量级）  --preset slow
+//   像素格式 yuv420p、BT.709 标记、30 fps、+faststart；h265 带 hvc1 标签（QuickTime / Safari 可播）。
+//   段与段之间按 sequence.js 的 XFADE 交叉溶解（--transition fadeblack 则经黑场淡出淡入），片头淡入、片尾淡出。
+//   --audio <file>（同 --music）混入配乐：--music-start 取段、首尾淡入淡出、响度归一到 −14 LUFS、截到画面长度。
+//   4K 母版之外另出一个 1080p 分享版（--no-1080p 关闭）。
 //
 // macOS（渲染节点）：ffmpeg 自动在 /opt/homebrew/bin、/usr/local/bin 里找（或设 FFMPEG=...）；标题字体按平台
 // 自动选（macOS 宋体 Songti.ttc / 黑体，Linux Noto CJK，Windows 宋体），也可 --font <路径> 指定。
-// Frames: <out>/seg<NN>/f<NNNN>.png (existing frames are skipped → safe to stop and resume).
-// Encode: each segment → lossless-ish intermediate, cross-dissolves (xfade) between segments, fade in/out,
-// optional music (faded in/out, trimmed to picture), H.264 High, yuv420p, BT.709 tags.
+// Frames: <out>/seg<NN>/f<NNNN>.png（已有的帧跳过 → 随时可停、可续）。
 import puppeteer from 'puppeteer-core';
 import { CHROME, gpuArgs } from './browser.mjs';
 import fs from 'node:fs';
@@ -40,6 +47,20 @@ const { FPS, XFADE, SEQUENCE } = await import(pathToFileURL(path.join(ROOT, 'src
 const segFilter = args.segments ? String(args.segments).split(',').map(Number) : null; // 1-based
 // --frames "1:0,6:90"：只渲染这些帧（段号 1 起、帧号 0 起），用于验证；此时不编码
 const frameFilter = args.frames ? new Set(String(args.frames).split(',').map((t) => { const [sg, fr] = t.split(':').map(Number); return `${sg - 1}:${fr}`; })) : null;
+// --range "t0-t1"（秒，成片时间线，不含片头字幕卡）：只渲染 / 编码这段画面
+const RANGE = args.range ? String(args.range).split('-').map(Number) : null;
+// 时间线：第 i 段从 segStart(i) 开始（前一段的最后 XFADE 秒与它交叉溶解）
+const segFrames = (i) => Math.round(SEQUENCE[i].dur * FPS);
+const segStart = (i) => { let t = 0; for (let j = 0; j < i; j++) t += segFrames(j) / FPS - XFADE; return t; };
+/** 第 i 段在 RANGE 内的帧 [f0, f1]（含）；不在范围内返回 null */
+function segRange(i) {
+  const n = segFrames(i);
+  if (!RANGE) return [0, n - 1];
+  const t0 = segStart(i);
+  const f0 = Math.max(0, Math.ceil((RANGE[0] - t0) * FPS - 1e-6)), f1 = Math.min(n - 1, Math.floor((RANGE[1] - t0) * FPS - 1e-6));
+  return f1 >= f0 ? [f0, f1] : null;
+}
+const SHARD = args.shard ? String(args.shard).split('/').map(Number) : null; // [k, n]
 
 // ffmpeg：PATH 里没有时（macOS 图形会话、launchd）找 Homebrew 的位置
 const FFMPEG = process.env.FFMPEG || ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p)) || 'ffmpeg';
@@ -135,8 +156,14 @@ async function renderAttempt(server, setBrowser) {
   const info = await page.evaluate(() => window.__videoInfo());
   console.log(`[video] world ready in ${((Date.now() - t0) / 1000).toFixed(0)} s — ${info.segments.length} segments, ${W}x${H}, ${SPP} spp`);
   const jobs = [];
-  info.segments.forEach((s, i) => { if (segFilter && !segFilter.includes(i + 1)) return; for (let f = 0; f < s.frames; f++) if (!frameFilter || frameFilter.has(`${i}:${f}`)) jobs.push([i, f]); });
-  const todo = jobs.filter(([i, f]) => !fs.existsSync(framePath(i, f)));
+  info.segments.forEach((s, i) => {
+    if (segFilter && !segFilter.includes(i + 1)) return;
+    const r = segRange(i);
+    if (!r) return;
+    for (let f = r[0]; f <= r[1]; f++) if (!frameFilter || frameFilter.has(`${i}:${f}`)) jobs.push([i, f]);
+  });
+  let todo = jobs.filter(([i, f]) => !fs.existsSync(framePath(i, f)));
+  if (SHARD) todo = todo.filter((_, k) => k % SHARD[1] === SHARD[0]);
   console.log(`[video] ${jobs.length} frames, ${jobs.length - todo.length} already done, ${todo.length} to render`);
   let n = 0; const tStart = Date.now();
   for (const [i, f] of todo) {
@@ -172,42 +199,63 @@ async function renderAttempt(server, setBrowser) {
 
 function encode() {
   const ff = (a) => execFileSync(FFMPEG, ['-loglevel', 'error', '-y', ...a], { stdio: 'inherit' });
-  const segs = SEQUENCE.map((s, i) => ({ ...s, i, frames: Math.round(s.dur * FPS) })).filter((s) => fs.existsSync(framePath(s.i, s.frames - 1)));
-  if (!segs.length) { console.log('[video] no complete segments to encode'); return; }
-  // 1) each segment → high-quality intermediate
-  const parts = segs.map((s) => {
-    const p = path.join(OUT, `part${String(s.i + 1).padStart(2, '0')}.mp4`);
-    // reuse an intermediate that is newer than its last frame (fast re-encodes, e.g. adding music later)
-    const fresh = fs.existsSync(p) && fs.statSync(p).mtimeMs > fs.statSync(framePath(s.i, s.frames - 1)).mtimeMs;
-    // every part is scaled to the output size (segments rendered at a lower resolution are upscaled, Lanczos)
-    if (!fresh) ff(['-framerate', String(FPS), '-i', path.join(segDir(s.i), 'f%04d.png'), '-vf', `scale=${W}:${H}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '10', '-pix_fmt', 'yuv444p', p]);
-    return { p, dur: s.frames / FPS };
-  });
-  // 2) cross-dissolves
+  const CODEC = String(args.codec || 'h264').toLowerCase() === 'h265' || String(args.codec).toLowerCase() === 'hevc' ? 'h265' : 'h264';
+  const CRF = Number(args.crf ?? (CODEC === 'h265' ? 18 : 16));
+  const PRESET = args.preset || 'slow';
+  // 1) 每段（在 RANGE 内、帧齐全的部分）→ 高质量中间文件
+  const parts = [];
+  for (let i = 0; i < SEQUENCE.length; i++) {
+    if (segFilter && !segFilter.includes(i + 1)) continue;
+    const r = segRange(i);
+    if (!r) continue;
+    let f1 = r[0] - 1;
+    while (f1 + 1 <= r[1] && fs.existsSync(framePath(i, f1 + 1))) f1++;  // 从 r[0] 起连续存在的帧
+    if (f1 < r[1]) { console.log(`[video] seg${i + 1}: 帧不全（${f1 - r[0] + 1}/${r[1] - r[0] + 1}），${RANGE ? '跳过' : '整段跳过'}`); continue; }
+    const tag = RANGE ? `_${r[0]}-${r[1]}` : '';
+    const p = path.join(OUT, `part${String(i + 1).padStart(2, '0')}${tag}.mp4`);
+    // 中间文件比最后一帧新就复用（例如只是换配乐、换编码器）
+    const fresh = fs.existsSync(p) && fs.statSync(p).mtimeMs > fs.statSync(framePath(i, r[1])).mtimeMs;
+    // 低分辨率渲染的段按输出尺寸放大（Lanczos）
+    if (!fresh) ff(['-framerate', String(FPS), '-start_number', String(r[0]), '-i', path.join(segDir(i), 'f%04d.png'), '-frames:v', String(r[1] - r[0] + 1),
+      '-vf', `scale=${W}:${H}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '8', '-pix_fmt', 'yuv444p', p]);
+    parts.push({ p, i, t0: segStart(i) + r[0] / FPS, dur: (r[1] - r[0] + 1) / FPS });
+  }
+  if (!parts.length) { console.log('[video] no complete segments to encode'); return; }
+  // 2) 段间交叉溶解（时间线上相邻两段的重叠部分；--transition fadeblack 为经黑场）
+  const TRANS = args.transition || 'fade';
   const inputs = parts.flatMap((p) => ['-i', p.p]);
   let filter = '', last = '[0:v]', acc = parts[0].dur;
   for (let k = 1; k < parts.length; k++) {
-    const off = (acc - XFADE).toFixed(3);
-    filter += `${last}[${k}:v]xfade=transition=fade:duration=${XFADE}:offset=${off}[v${k}];`;
-    last = `[v${k}]`; acc = acc + parts[k].dur - XFADE;
+    const ov = +(parts[k - 1].t0 + parts[k - 1].dur - parts[k].t0).toFixed(4);
+    if (ov > 1 / FPS) {
+      const off = (acc - ov).toFixed(3);
+      filter += `${last}[${k}:v]xfade=transition=${TRANS}:duration=${ov.toFixed(3)}:offset=${off}[v${k}];`;
+      acc += parts[k].dur - ov;
+    } else {
+      filter += `${last}[${k}:v]concat=n=2:v=1:a=0[v${k}];`;
+      acc += parts[k].dur;
+    }
+    last = `[v${k}]`;
   }
   const pictureDur = acc;
-  const music = args.music && fs.existsSync(args.music) ? args.music : null;
-  // optional title card over black before the picture (--title "ATHENAION" [--subtitle "..."]) and an end
-  // card over black after it (--endtitle "...", plus --credit "..." for the music attribution)
+  const musicArg = args.audio || args.music;
+  if (musicArg && !fs.existsSync(musicArg)) console.log(`[video] 找不到配乐 ${musicArg}，不混音`);
+  const music = musicArg && fs.existsSync(musicArg) ? musicArg : null;
+  // 片头字幕卡（--title [--subtitle]）与片尾（--endtitle，配乐署名 --credit）：黑底；--range 片段不加
   const fontPath = pickFont();
-  if ((args.title || args.endtitle) && !fontPath) console.log('[video] 找不到标题字体（--font 指定）；标题将用 ffmpeg 默认字体');
+  const titles = !RANGE;
+  if (titles && (args.title || args.endtitle) && !fontPath) console.log('[video] 找不到标题字体（--font 指定）；标题将用 ffmpeg 默认字体');
   // drawtext 的 fontfile：冒号要转义（Windows 盘符），整体加单引号（macOS 路径里有空格）
   const FONT = fontPath ? `'${fontPath.replace(/\\/g, '/').replace(/:/g, '\\:')}'` : "''";
   const fadeA = (t0, t1, f) => `'if(lt(t,${t0.toFixed(3)}),0,if(lt(t,${(t0 + f).toFixed(3)}),(t-${t0.toFixed(3)})/${f},if(lt(t,${(t1 - f).toFixed(3)}),1,if(lt(t,${t1.toFixed(3)}),(${t1.toFixed(3)}-t)/${f},0))))'`;
   const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, '’').replace(/:/g, '\\:');
   const spaced = (s) => String(s).split('').join(' ');
-  const PRE = args.title ? 3.6 : 0;
-  const POST = args.endtitle || (music && args.credit) ? 4.0 : 0;
+  const PRE = titles && args.title ? 3.6 : 0;
+  const POST = titles && (args.endtitle || (music && args.credit)) ? 4.0 : 0;
   const total = PRE + pictureDur + POST;
   const big = Math.round(H * 0.058), small = Math.round(H * 0.021), tiny = Math.round(H * 0.016);
   let text = '';
-  if (args.title) {
+  if (PRE) {
     text += `,drawtext=fontfile=${FONT}:text='${esc(spaced(args.title))}':fontcolor=0xEDE3CF:fontsize=${big}:x=(w-text_w)/2:y=(h-text_h)/2-${Math.round(H * 0.02)}:alpha=${fadeA(0.5, PRE - 0.25, 0.9)}`;
     if (args.subtitle) text += `,drawtext=fontfile=${FONT}:text='${esc(args.subtitle)}':fontcolor=0xC9B48A:fontsize=${small}:x=(w-text_w)/2:y=(h/2)+${Math.round(H * 0.045)}:alpha=${fadeA(1.0, PRE - 0.25, 0.9)}`;
   }
@@ -216,32 +264,36 @@ function encode() {
     if (args.endtitle) text += `,drawtext=fontfile=${FONT}:text='${esc(spaced(args.endtitle))}':fontcolor=0xEDE3CF:fontsize=${Math.round(big * 0.75)}:x=(w-text_w)/2:y=(h-text_h)/2-${Math.round(H * 0.03)}:alpha=${fadeA(t0, t1, 0.8)}`;
     if (music && args.credit) text += `,drawtext=fontfile=${FONT}:text='${esc(args.credit)}':fontcolor=0xB9AD98:fontsize=${tiny}:x=(w-text_w)/2:y=(h/2)+${Math.round(H * 0.05)}:alpha=${fadeA(t0 + 0.4, t1, 0.8)}`;
   }
-  // one tpad for both ends (two chained tpads drop the stop padding after xfade)
+  // 一个 tpad 管两头（两个串联的 tpad 在 xfade 之后会丢掉尾部填充）
   const pad = PRE || POST ? `tpad=start_duration=${PRE}:stop_duration=${POST}:start_mode=add:stop_mode=add:color=black,` : '';
-  // without a title card the picture opens almost immediately (the first frames are the hook)
-  filter += `${last}${pad}fade=t=in:st=${PRE.toFixed(3)}:d=${PRE ? 1.2 : 0.35},fade=t=out:st=${(PRE + pictureDur - 1.6).toFixed(3)}:d=1.6${text},format=yuv420p[vout]`;
-  const outFile = path.join(OUT, args.name || `yuanmingyuan_${W}x${H}.mp4`);
+  // 片头淡入（没有字幕卡时很短：开头几帧就是钩子）、片尾淡出；--range 片段也做短淡入淡出
+  const fin = RANGE ? 0.25 : PRE ? 1.2 : 0.35, fout = RANGE ? 0.25 : 1.6;
+  filter += `${last}${pad}fade=t=in:st=${PRE.toFixed(3)}:d=${fin},fade=t=out:st=${(PRE + pictureDur - fout).toFixed(3)}:d=${fout}${text},format=yuv420p[vout]`;
+  const rtag = RANGE ? `_t${RANGE[0]}-${RANGE[1]}` : '';
+  const outFile = path.join(OUT, args.name || `yuanmingyuan_${W}x${H}_${CODEC}${rtag}.mp4`);
   const a = [...inputs];
   if (music) a.push('-i', music);
-  // music: --music-start <s> picks the excerpt (0 = the track's own intro, which needs only a tiny fade-in);
-  // loudness-normalised to -14 LUFS (streaming level), true peak -1.5 dB, faded out with the picture
-  const mStart = Number(args['music-start'] || 0);
-  const fadeIn = mStart > 0 ? 1.5 : 0.2;
-  const audio = music ? `;[${parts.length}:a]atrim=${mStart}:${(mStart + total).toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=${fadeIn},afade=t=out:st=${(total - 3.5).toFixed(3)}:d=3.5,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]` : '';
+  // 配乐：--music-start <s> 选段（0 = 曲子自己的前奏，只需极短淡入）；响度归一到 −14 LUFS、真峰 −1.5 dB，随画面淡出
+  const mStart = Number(args['music-start'] || 0) + (RANGE ? RANGE[0] : 0);
+  const fadeIn = mStart > 0 ? 1.5 : 0.2, fadeOut = Math.min(3.5, total * 0.4);
+  const audio = music ? `;[${parts.length}:a]atrim=${mStart}:${(mStart + total).toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=${Math.min(fadeIn, total * 0.3).toFixed(2)},afade=t=out:st=${(total - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(2)},loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]` : '';
   a.push('-filter_complex', filter + audio);
   a.push('-map', '[vout]');
-  if (music) a.push('-map', '[aout]', '-c:a', 'aac', '-b:a', '256k');
-  a.push('-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-profile:v', 'high', '-r', String(FPS),
-    '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', outFile);
+  if (music) a.push('-map', '[aout]', '-c:a', 'aac', '-b:a', '256k', '-shortest');
+  const venc = CODEC === 'h265'
+    ? ['-c:v', 'libx265', '-preset', PRESET, '-crf', String(CRF), '-tag:v', 'hvc1', '-x265-params', 'log-level=error:aq-mode=3']
+    : ['-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-profile:v', 'high', '-tune', 'film'];
+  const tags = ['-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart'];
+  a.push(...venc, '-r', String(FPS), ...tags, outFile);
   ff(a);
-  if (H > 1080) {
-    // shareable 1080p version next to the high-res master
+  if (H > 1080 && !args['no-1080p']) {
+    // 4K 母版旁边再出一个 1080p 分享版
     const hd = outFile.replace(/\.mp4$/, '_1080p.mp4');
-    ff(['-i', outFile, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-profile:v', 'high',
-      '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-c:a', 'copy', '-movflags', '+faststart', hd]);
+    ff(['-i', outFile, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', PRESET, '-crf', '17', '-profile:v', 'high', ...tags, '-c:a', 'copy', hd]);
     console.log(`[video] wrote ${path.relative(ROOT, hd)}`);
   }
-  console.log(`[video] wrote ${path.relative(ROOT, outFile)} (${total.toFixed(1)} s${music ? ', with music' : ''})`);
+  const mb = (fs.statSync(outFile).size / 1048576).toFixed(1);
+  console.log(`[video] wrote ${path.relative(ROOT, outFile)} (${total.toFixed(2)} s, ${CODEC} crf ${CRF}, ${mb} MB${music ? ', with music' : ''})`);
 }
 
 if (!args['encode-only']) await renderFrames();

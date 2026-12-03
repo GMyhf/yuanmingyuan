@@ -201,7 +201,9 @@ export function buildRoof(kit, R) {
   }
 
   // ---------------------------------------------------------------- 筒瓦、勾头、滴水
-  const tubeSeg = Math.max(3, Math.round(6 * det));
+  // 第 4 轮：筒瓦截面段数 det≥0.95 为 6，其余 5×det；沿坡分段改为非均匀（檐口端密、脊端疏），步长放宽，
+  // 三角形约降 40%，轮廓与起翘处不变
+  const tubeSeg = det >= 0.95 ? 6 : Math.max(3, Math.round(5 * det));
   if (!far) {
     for (const S of slopes) {
       const dEnd = S.dEnd();
@@ -226,11 +228,13 @@ export function buildRoof(kit, R) {
         for (const [d0, d1] of runs) {
           if (d1 - d0 < 0.15) continue;
           const len = d1 - d0;
-          const nT = Math.max(3, Math.ceil(len / (far ? 2 : lerp(1.6, 0.45, det))));
+          const nT = Math.max(3, Math.ceil(len / (far ? 2 : lerp(2.2, 0.72, det))));
           const base = tile.count;
           const fr = [];
+          // 卷棚（跨脊）或无檐口端的垄保持均匀；否则 t^1.45 分布让檐口端（d0）更密
+          const eaveAt0 = !S.jp && d0 < 0.05;
           for (let k = 0; k <= nT; k++) {
-            const d = d0 + (len * k) / nT;
+            const d = d0 + len * (eaveAt0 ? Math.pow(k / nT, 1.45) : k / nT);
             const F = frame(S, u, d);
             fr.push(F);
             const e = isEdge(S, u, d);
@@ -544,7 +548,8 @@ export function buildRoof(kit, R) {
       pts.push([sg * gx, yBot, -zA]);
       const r = atlasRect('gable');
       const ymax = Math.max(...pts.map((p) => p[1]));
-      polygon(painted, pts, [sg, 0, 0], (p) => [lerp(r[0], r[2], (p[2] + zA) / (2 * zA)), lerp(r[1], r[3], clamp((p[1] - yBot) / Math.max(0.1, ymax - yBot), 0, 1))]);
+      // 山花板投影（落在歇山撒头坡上），单独的材质键 'painted:cast'（同一彩画材质；'painted' 本身不投影）
+      polygon(kit.mb('painted:cast'), pts, [sg, 0, 0], (p) => [lerp(r[0], r[2], (p[2] + zA) / (2 * zA)), lerp(r[1], r[3], clamp((p[1] - yBot) / Math.max(0.1, ymax - yBot), 0, 1))]);
       void dTop;
       // 博风板：沿山面屋檐下缘的竖板
       const bf = atlasRect('swatch', 'bofeng');

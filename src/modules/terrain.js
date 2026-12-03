@@ -87,6 +87,7 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
     const near = m.minCell <= 16;
     mesh.castShadow = near; mesh.receiveShadow = true;
     mesh.userData.castShadow = near; mesh.userData.receiveShadow = true;
+    mesh.userData.shadowCascades = 2; // landscape r4：只在前两级级联投影
     mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
     root.add(mesh);

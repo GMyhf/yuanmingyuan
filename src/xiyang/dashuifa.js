@@ -184,17 +184,17 @@ export function buildDashuifa(o = {}) {
     const a = (i / 20) * Math.PI * 2;
     jets.push({ pos: [pc[0] + Math.sin(a) * 13.3, lvl + 0.05, pc[1] - Math.cos(a) * 7.4], dir: [-Math.sin(a) * 0.5, 1, Math.cos(a) * 0.5], height: 2.2, kind: 'arc', pool: '大水法菊花池' });
   }
+  // (r4) 盆栽造型树只放在池的左右两侧（ref9：两侧各两排，前排在池前角外），池前正中留空——原来 12 盆沿前弧
+  // 一字排开，正好挡住镜头 9 里的逐鹿群。每侧 6 盆：内排 3 盆沿池侧、外排 3 盆在池前角外侧。
   let v = 0;
-  for (let i = 0; i < 12; i++) {
-    const a = Math.PI * 0.12 + (i / 11) * Math.PI * 0.76;
-    const x = Math.cos(a) * 17.2 * (i < 6 ? 1 : 1), z = pc[1] + Math.sin(a) * 10.6;
-    const xx = i < 6 ? -Math.abs(x) : Math.abs(x);
-    void xx;
-    // 雕花方盆
-    const px = Math.cos(Math.PI - a) * 17.2, pz = z;
-    box(mb, [px - 0.7, 0, pz - 0.7], [px + 0.7, 0.75, pz + 0.7], 0.03, [0.2, 0.4, 0.3, 0]);
-    box(mb, [px - 0.8, 0.75, pz - 0.8], [px + 0.8, 0.9, pz + 0.8], 0.03, [0.1, 0.5, 0.3, 0]);
-    addTopiary(B, i % 3 === 1 ? 'tcone' : 'tiered', [px, 0.85, pz], 2.6 + (i % 2) * 0.6, { variant: v++, detail: d });
+  for (const s of [-1, 1]) {
+    const spots = [[17.6, 9.5], [16.6, 14.0], [15.6, 18.5], [11.8, 23.0], [14.6, 24.0], [17.4, 23.2]];
+    spots.forEach(([x, pz], i) => {
+      const px = s * x;
+      box(mb, [px - 0.7, 0, pz - 0.7], [px + 0.7, 0.75, pz + 0.7], 0.03, [0.2, 0.4, 0.3, 0]);
+      box(mb, [px - 0.8, 0.75, pz - 0.8], [px + 0.8, 0.9, pz + 0.8], 0.03, [0.1, 0.5, 0.3, 0]);
+      addTopiary(B, i % 3 === 1 ? 'tcone' : 'tiered', [px, 0.85, pz], 2.5 + (i % 2) * 0.5 + (i >= 3 ? 0.3 : 0), { variant: v++, detail: d });
+    });
   }
   // ------------------------------------------------------------------ 两侧十三层方塔喷泉
   // r3：按 ref9 改为方尖锥形塔——高须弥塔座（四面浮雕镶板）上十三层逐层强收分的方层，层层出檐，顶上喷泉；
@@ -443,19 +443,20 @@ export function buildYuanyingguan(o = {}) {
     }
     B.translate(0, 0, -4.5);
     const yR = hC + 1.2;
-    pyramidRoof(B, 0, 2.4, { rect: [9.0, 9.0], y0: yR, over: 0.8, apex: 2.9, mat: 'roofS', trim: 'roofY', finial: false, lift: 0.35, flare: 0.3, detail: d });
-    // 小方阁
+    pyramidRoof(B, 0, 2.4, { rect: [9.0, 9.0], y0: yR, over: 0.8, apex: 4.6, mat: 'roofS', trim: 'roofY', finial: false, lift: 0.35, flare: 0.3, detail: d });
+    // 小方阁（r4：放大约 1.2 倍——ref10 里小阁几乎与下层四坡顶同宽、圆窗很醒目）；下垫方墩坐在四坡顶上
     const yC = yR + 2.0;
-    box(mb, [-3.0, yC - 0.2, -3.0], [3.0, yC, 3.0], 0.03, [0.1, 0.4, 0.2, 0]);
-    balustrade(B, [[-2.9, -2.9], [2.9, -2.9], [2.9, 2.9], [-2.9, 2.9]], yC, 0.7, { closed: true, postEvery: 1.9, finial: 'urn', finialH: 0.45, detail: d * 0.6 });
+    box(mb, [-3.3, yR + 1.1, -3.3], [3.3, yC - 0.2, 3.3], 0.02, [0.1, 0.2, 0.3, 3.05]);
+    box(mb, [-3.65, yC - 0.2, -3.65], [3.65, yC, 3.65], 0.03, [0.1, 0.4, 0.2, 0]);
+    balustrade(B, [[-3.5, -3.5], [3.5, -3.5], [3.5, 3.5], [-3.5, 3.5]], yC, 0.75, { closed: true, postEvery: 1.9, finial: 'urn', finialH: 0.5, detail: d * 0.6 });
     for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      B.push(); B.rotateY(r); B.translate(0, yC, 2.0);
-      facade(B, { x0: -2.0, x1: 2.0, y0: 0, T: 0.4, bays: [4.0], detail: d * 0.6, storeys: [{ h: 2.9, order: 'tuscan', pil: { w: 0.4, p: 0.12 }, win: null, ent: { H: 0.5, P: 0.32, full: true } }] });
-      cv.push(); cv.translate(0, 1.5, 0.06); rosette(cv, 0.75, { petals: 14, h: 0.22, detail: d * 0.8 }); cv.pop();
-      surface(cv, (u, v, out) => { const a = Math.PI * 2 * u, rr = 0.85 + 0.16 * v; out[0] = Math.cos(a) * rr; out[1] = 1.5 + Math.sin(a) * rr; out[2] = 0.08 + 0.1 * Math.sin(Math.PI * v); }, 28, 2, { closedU: true, aux: [0.2, 0.4, 0.2, 0] });
+      B.push(); B.rotateY(r); B.translate(0, yC, 2.45);
+      facade(B, { x0: -2.45, x1: 2.45, y0: 0, T: 0.45, bays: [4.9], detail: d * 0.6, storeys: [{ h: 3.5, order: 'tuscan', pil: { w: 0.48, p: 0.14 }, win: null, ent: { H: 0.6, P: 0.36, full: true } }] });
+      cv.push(); cv.translate(0, 1.8, 0.06); rosette(cv, 0.92, { petals: 16, h: 0.26, detail: d * 0.8 }); cv.pop();
+      surface(cv, (u, v, out) => { const a = Math.PI * 2 * u, rr = 1.04 + 0.2 * v; out[0] = Math.cos(a) * rr; out[1] = 1.8 + Math.sin(a) * rr; out[2] = 0.08 + 0.12 * Math.sin(Math.PI * v); }, 32, 2, { closedU: true, aux: [0.2, 0.4, 0.2, 0] });
       B.pop();
     }
-    pyramidRoof(B, 0, 2.6, { rect: [4.0, 4.0], y0: yC + 3.4, over: 0.55, mat: 'roofS', trim: 'roofY', finial: 'urn', finialH: 1.3, lift: 0.3, flare: 0.25, detail: d });
+    pyramidRoof(B, 0, 3.0, { rect: [4.9, 4.9], y0: yC + 4.1, over: 0.65, mat: 'roofS', trim: 'roofY', finial: 'urn', finialH: 1.5, lift: 0.3, flare: 0.25, detail: d });
     B.pop();
   }
   // 连接翼（单层，平顶栏杆）
@@ -509,18 +510,19 @@ export function buildYuanyingguan(o = {}) {
     for (const sd of [-1, 1]) { cv.push(); cv.translate(0, 0, 0.1); cScroll(cv, [sd * gw, yG0 + 3.2], [sd * (gw + 1.9), yG0 + 0.9], 0.6, { kind: 'S', side: -sd, w: 0.55, t: 0.6 }); cv.pop(); }
     cv.push(); cv.translate(0, yG0 + gh + gw, 0); finial(cv, 1.3, 'urn', { detail: d }); cv.pop();
   }
-  // 台上两侧的造型树（ref10：成行的修剪树）
-  let v = 0;
-  // r2：两侧各两行高干修剪树（ref10 的行树），方石树池
-  // r3：改为高干卵圆冠的小乔木（ref10 台上两侧成行的树，冠松散不修成尖锥），行距放宽，中路两侧留空
+  // 台上两侧的成行小乔木（ref10）
+  // r2：两侧各两行高干修剪树；r3：高干卵圆冠；r4：改为 vegetation 的真树（槐、榆，按挂点种植，高 4.6–5.6 m）——
+  // ref10 的行树是自然树冠，修剪体的轮廓太规整。方石树池保留。
+  const trees = [];
   for (const s of [-1, 1]) for (const x0 of [12.5, 19.5]) for (let i = 0; i < 4; i++) {
     const x = s * (x0 + (i % 2) * 0.4), z = 8 + i * 6.4 + (x0 > 15 ? 3.2 : 0);
     if (z > zU - 1.5) continue;
     box(B.stone, [x - 0.8, 0, z - 0.8], [x + 0.8, 0.3, z + 0.8], 0.03, [0.2, 0.4, 0.2, 0]);
-    addTopiary(B, 'stdball', [x, 0.28, z], 5.6 + ((i + (x0 > 15 ? 1 : 0)) % 3) * 0.6, { variant: v++, detail: d });
+    const k = i + (x0 > 15 ? 1 : 0) + (s > 0 ? 2 : 0);
+    trees.push({ pos: [x, 0.28, z], species: k % 3 === 1 ? 'elm' : 'huai', size: 4.6 + (k % 3) * 0.5 });
   }
   B.pop();
-  return { B, jets: [], pools: [], bbox: { min: [-27, -tH - 0.5, -26], max: [27, 26, tS] } };
+  return { B, jets: [], pools: [], trees, bbox: { min: [-27, -tH - 0.5, -26], max: [27, 26, tS] } };
 }
 
 /** 葡萄藤纹柱：圆柱身 + 螺旋藤 + 叶 + 葡萄串 */

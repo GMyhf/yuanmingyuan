@@ -5,6 +5,8 @@
 //                                  几组），最后列出 generated/ 里本次写出的文件和"本次没有产出"的旧文件。
 //     --jobs N      并行进程数（默认 = CPU 核数的一半，最多 6）
 //     --skip a,b    跳过某些条目        --prune    删除本次没有产出的旧版本文件（默认只列出）
+//     --dry         只生成、不写文件：列出"当前生成器会产出的文件名"与 generated/ 里的旧文件（清理前核对用）
+//     --keep f.json 另外保留这些名字（render.mjs --cache-used 导出的页面实际用到的烘焙名）
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,6 +35,7 @@ async function bakeOne(name) {
     if (!entries.find(([k]) => k === key)) entries.push([key, geo]);
   }
   for (const [key, geo] of entries) {
+    if (process.env.BAKE_DRY) { console.log(`[bake] ${key}: 0.0 MB (dry), ${geo.attributes.position.count} verts`); continue; }
     const buf = Buffer.from(serializeGeometry(geo));
     fs.writeFileSync(path.join(GEN, `${key}.bin`), buf);
     console.log(`[bake] ${key}: ${(buf.length / 1e6).toFixed(1)} MB, ${geo.attributes.position.count} verts`);
@@ -58,7 +61,7 @@ async function bakeAll() {
   let next = 0;
   const runJob = (job) => new Promise((resolve) => {
     const t1 = Date.now();
-    const p = spawn(process.execPath, ['--max-old-space-size=12288', fileURLToPath(import.meta.url), job.name], { cwd: ROOT, env: { ...process.env, ...job.env } });
+    const p = spawn(process.execPath, ['--max-old-space-size=12288', fileURLToPath(import.meta.url), job.name], { cwd: ROOT, env: { ...process.env, ...job.env, ...(opt('dry', false) ? { BAKE_DRY: '1' } : {}) } });
     let buf = '';
     const onData = (d) => {
       buf += d;
@@ -85,7 +88,12 @@ async function bakeAll() {
   let total = 0;
   console.log(`\n[bake] generated/ — 本次写出 ${written.size} 个文件：`);
   for (const f of all) if (written.has(f)) { const s = fs.statSync(path.join(GEN, f)).size; total += s; console.log(`  ${f}  ${(s / 1e6).toFixed(1)} MB`); }
-  const stale = all.filter((f) => !written.has(f));
+  const keepF = opt('keep', null);
+  const keep = new Set(keepF && fs.existsSync(keepF) ? JSON.parse(fs.readFileSync(keepF, 'utf8')).map((n) => n + '.bin') : []);
+  for (const f of all) if (keep.has(f) && !written.has(f)) console.log(`  ${f}  （--keep：页面在用、本次未产出）`);
+  if (opt('dry', false)) console.log(`[bake] --dry：当前生成器产出 ${written.size} 个名字，其中 generated/ 里已有 ${all.filter((f) => written.has(f)).length} 个`);
+  const stale = all.filter((f) => !written.has(f) && !keep.has(f));
+  if (opt('dry', false) && opt('prune', false)) { console.log('[bake] --dry 与 --prune 不能同时用'); process.exit(2); }
   if (stale.length) {
     console.log(`[bake] 本次没有产出的旧文件 ${stale.length} 个${opt('prune', false) ? '（--prune：已删除）' : '（加 --prune 删除）'}：`);
     for (const f of stale) { console.log('  ' + f); if (opt('prune', false)) fs.rmSync(path.join(GEN, f)); }

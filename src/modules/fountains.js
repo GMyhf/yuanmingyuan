@@ -42,6 +42,42 @@ function aimAt(p, target, elev) {
 }
 function poolCentroid(p) { let x = 0, z = 0; for (const q of p.outline) { x += q[0]; z += q[1]; } return [x / p.outline.length, p.level, z / p.outline.length]; }
 
+/**
+ * 兼容：xiyanglou 的 place() 若没有把 jet.hit 从建筑局部坐标转到世界坐标（离喷口远得离谱），
+ * 按 registry.xiyanglou.buildings 里该建筑的中心与朝向把 hit 的水平位置转回世界；
+ * 高度取落点附近下一级跌水喷口的高度（同一条跌水栏的下一级水槽），找不到时按已修正各级的典型落差。
+ * hit 已是世界坐标时不动。
+ */
+function fixLocalHits(slots, engine) {
+  const B = engine.registry?.xiyanglou?.buildings;
+  if (!B) return;
+  const bad = [];
+  slots.forEach((s, i) => { if (s.hit && Math.hypot(s.hit[0] - s.pos[0], s.hit[1] - s.pos[1], s.hit[2] - s.pos[2]) > 8) bad.push(slots[i] = { ...s }); });   // 复制，不改共享的 slot
+  if (!bad.length) return;
+  const drops = [], late = [];
+  let fixed = 0;
+  for (const s of bad) {
+    let bld = null;
+    for (const b of Object.values(B)) if (s.pos[0] > b.min[0] - 1 && s.pos[0] < b.max[0] + 1 && s.pos[2] > b.min[2] - 1 && s.pos[2] < b.max[2] + 1) { bld = b; break; }
+    if (!bld) continue;
+    const r = headingToRotY(bld.heading ?? 180), c = Math.cos(r), sn = Math.sin(r);
+    const hx = s.hit[0] * c + s.hit[2] * sn + bld.center[0], hz = -s.hit[0] * sn + s.hit[2] * c + bld.center[1];
+    if (Math.hypot(hx - s.pos[0], hz - s.pos[2]) > 3) continue;
+    let best = null, bd = 1.0;
+    for (const o of slots) {
+      if (o === s || o.pos[1] >= s.pos[1] - 0.01) continue;
+      const d = Math.hypot(o.pos[0] - hx, o.pos[2] - hz);
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (best) { s.hit = [hx, best.pos[1] + 0.02, hz]; drops.push(s.pos[1] - s.hit[1]); fixed++; }
+    else late.push([s, hx, hz]);
+  }
+  drops.sort((a, b) => a - b);
+  const dm = drops.length ? drops[drops.length >> 1] : 0.25;
+  for (const [s, hx, hz] of late) { s.hit = [hx, s.pos[1] - dm, hz]; fixed++; }
+  if (fixed) console.log(`[fountains] 跌水 hit 由建筑局部坐标转回世界：${fixed} 股`);
+}
+
 /** 到最近镜头机位的距离（选 LOD） */
 function shotDist(p) {
   let d = Infinity;
@@ -193,17 +229,20 @@ export async function buildFountains(engine, S, opts = {}) {
         for (const dd of S.deer || []) { const dist = Math.hypot(dd.pos[0] - mouth[0], dd.pos[2] - mouth[2]); if (dist < best) { best = dist; tgt = dd; } }
         const aim = tgt ? aimAt(mouth, [tgt.pos[0], tgt.pos[1] + 0.9 * (tgt.size ?? DEER_H) / DEER_H, tgt.pos[2]], 0.55) : null;
         const hit = tgt ? [tgt.pos[0], tgt.pos[1] + 0.9 * (tgt.size ?? DEER_H) / DEER_H, tgt.pos[2]] : null;
-        autoJets.push({ pos: mouth, dir: aim ? aim.dir : [d[0] / hd * 0.8, 0.6, d[2] / hd * 0.8], speed: aim ? aim.speed : 4.2, height: 0.5, kind: 'arc', pool: s.pool, radius: 0.012, hit, hitR: 0.15 * (tgt?.size ?? DEER_H) / DEER_H });
+        autoJets.push({ pos: mouth, dir: aim ? aim.dir : [d[0] / hd * 0.8, 0.6, d[2] / hd * 0.8], speed: aim ? aim.speed : 4.2, height: 0.5, kind: 'arc', pool: s.pool, radius: 0.012, hit, hitR: 0.15 * (tgt?.size ?? DEER_H) / DEER_H, hitFoam: false });
       }
     }
   }
 
   // ---------------------------------------------------------------- 水柱
+  fixLocalHits(jetSlots, engine);
   const all = jetSlots.concat(autoJets);
   const jets = all.map((s, i) => solveJet(s, pools, rng.random() * 6.28 + i * 0.37));
   stats.jets = jets.length;
-  const streams = buildStreams(jets, engine);
-  if (streams) { group.add(streams); stats.tris += streams.geometry.index.count / 3; }
+  // 水柱细分按到最近镜头的距离（测试场景全按近景）
+  const jetLod = opts.lod != null ? null : (J) => { const d = shotDist(J.p0); return d < 45 ? 1 : d < 130 ? 0.6 : 0.35; };
+  const streams = buildStreams(jets, engine, jetLod);
+  if (streams) { group.add(streams); stats.tris += streams.geometry.index.count / 3; stats.streamTris = streams.geometry.index.count / 3; }
   const spray = new SprayBuilder();
   spray.debug = Number(engine.params.get('sprayDebug') || 0);
   const dens = Math.min(1, q.density * 1.4);
@@ -237,7 +276,7 @@ export async function buildFountains(engine, S, opts = {}) {
     if (spray.uniforms) spray.uniforms.uTime.value = t;
   });
   const ms = Math.round(performance.now() - t0);
-  console.log(`[fountains] ${stats.zodiac} 生肖, ${stats.animals} 鹿犬, ${stats.jets} 股水 (${autoJets.length} 自动), ${stats.particles} 粒子, ${Math.round(stats.tris / 1000)}k 三角形, ${ms} ms`);
+  console.log(`[fountains] ${stats.zodiac} 生肖, ${stats.animals} 鹿犬, ${stats.jets} 股水 (${autoJets.length} 自动, 水柱 ${Math.round((stats.streamTris || 0) / 1000)}k 三角形), ${stats.particles} 粒子, ${Math.round(stats.tris / 1000)}k 三角形, ${ms} ms`);
   engine.registry.fountains = { stats, jets: jets.map((J) => ({ kind: J.kind, p0: J.p0, land: J.land, height: J.height })) };
   return stats;
 }

@@ -266,6 +266,39 @@ export function crossing(a, bearing, maxL = 260) {
   return null;
 }
 
+/**
+ * 长桥（第 4 轮，含经堂长桥）：不再是一道平直石桥——在桥心处折一个小角（bend 米），桥心加宽平台 + 重檐方亭；
+ * 南段石平桥，北段先平桥、近岛一端起三孔汉白玉拱桥（桥面拱起），远看有起伏、有转折。
+ */
+export function longBridge(engine, out, p0, p1, o = {}) {
+  const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  const dx = (p1[0] - p0[0]) / L, dz = (p1[1] - p0[1]) / L;
+  const bend = o.bend ?? Math.min(9, L * 0.07);
+  const m = [(p0[0] + p1[0]) / 2 - dz * bend, (p0[1] + p1[1]) / 2 + dx * bend];
+  const base = { width: o.width ?? 5, detail: o.detail, deckY: 0.15 };
+  bridgeBetween(engine, out, p0, m, { ...base, type: 'flat', name: (o.name || '长桥') + '南段' });
+  const Lb = Math.hypot(p1[0] - m[0], p1[1] - m[1]);
+  const archL = Math.min(40, Math.max(26, L * 0.28));
+  const ub = [(p1[0] - m[0]) / Lb, (p1[1] - m[1]) / Lb];
+  const q = [p1[0] - ub[0] * archL, p1[1] - ub[1] * archL];
+  bridgeBetween(engine, out, [m[0] + ub[0] * 4, m[1] + ub[1] * 4], q, { ...base, type: 'flat', name: (o.name || '长桥') + '北段' });
+  bridgeBetween(engine, out, q, p1, { ...base, type: 'arch3', width: (o.width ?? 5) * 0.9, material: 'marble', name: (o.name || '长桥') + '拱桥' });
+  // 桥心平台 + 重檐方亭（朝向取两段的平均方向）
+  const angA = Math.atan2(-(m[1] - p0[1]), m[0] - p0[0]), angB = Math.atan2(-(p1[1] - m[1]), p1[0] - m[0]);
+  const ang = (angA + angB) / 2;
+  const y = Math.max(heightAt(...p0), heightAt(...p1), 1.2), dy = y + 0.15;
+  const st = out.kit.mb('bluestone');
+  st.push(); st.apply(new THREE.Matrix4().makeTranslation(m[0], 0, m[1]).multiply(new THREE.Matrix4().makeRotationY(ang)));
+  box(st, [-6, -2.6, -6], [6, dy, 6], { aux: [0.2, 0.5, 0.5, 0], faces: { bottom: false } });
+  st.pop();
+  const det = o.detail ?? 0.4;
+  const pv = ARCH.buildPavilion({ shape: 'square', size: 6.2, tiers: 2, columnHeight: 3.6, tiles: o.pavTiles || { field: 'green', edge: 'yellow' }, painting: 'xuanzi', platform: { height: 0.15, material: 'bluestone', steps: 0 }, finial: 'gold', rng: 'cc-longbridge-pav', detail: det, lod: 'far' });
+  pv.position.set(m[0], dy, m[1]); pv.rotation.y = ang; pv.name = (o.name || '长桥') + '亭'; pv.updateMatrixWorld(true);
+  out.groups.push(pv);
+  const T = (out.stats.tri ||= {}); T.pavilion = (T.pavilion || 0) + (pv.userData.triangles || 0);
+  return pv;
+}
+
 /** 在世界坐标两点之间架桥：短 → 单孔拱桥，中 → 三孔拱桥，长 → 平桥（石墩） */
 export function bridgeBetween(engine, out, p0, p1, o = {}) {
   const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
@@ -279,7 +312,7 @@ export function bridgeBetween(engine, out, p0, p1, o = {}) {
     for (let i = 0; i <= n; i++) pts.push([-L / 2 + (i / n) * L, i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * Math.min(5, L * 0.06)]);
     g = ARCH.buildBridge({ type: 'zigzag', points: pts, width: o.width ?? 2.4, deckY: -0.25, rail: o.rail ?? 'wood', railPattern: 'wan', material: 'bluestone', detail: det, lod: 'far', waterY: -y });
   } else if (L < 26) g = ARCH.buildBridge({ type: 'arch1', span: L, width: o.width ?? 4, material: o.material ?? 'marble', detail: Math.min(det, 0.3), lod: 'far', waterY: -y });
-  else if (L < 46 && o.type !== 'flat') g = ARCH.buildBridge({ type: 'arch3', span: L, width: o.width ?? 4.5, material: o.material ?? 'marble', detail: Math.min(det, 0.3), lod: 'far', waterY: -y });
+  else if (o.type === 'arch3' || (L < 46 && o.type !== 'flat')) g = ARCH.buildBridge({ type: 'arch3', span: L, width: o.width ?? 4.5, material: o.material ?? 'marble', detail: Math.min(det, 0.3), lod: 'far', waterY: -y });
   else g = ARCH.buildBridge({ type: 'flat', span: L, width: o.width ?? 4.5, deckY: o.deckY ?? 0.15, material: o.material ?? 'bluestone', detail: det, waterY: -y });
   g.position.set((p0[0] + p1[0]) / 2, y, (p0[1] + p1[1]) / 2);
   g.rotation.y = Math.atan2(-(p1[1] - p0[1]), p1[0] - p0[0]);

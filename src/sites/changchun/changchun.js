@@ -2,7 +2,7 @@
 // 西湖圆岛海岳开襟，西岸思永斋、茜园，北岸法慧寺（多宝琉璃塔）、宝相寺、泽兰堂，东北狮子林，东岸映清斋、如园、玉玲珑馆。
 // 史料不全处按清代皇家园林的通常做法补全：宫门区红墙、殿宇灰筒瓦卷棚为主，寺庙与仙境题材用黄/绿琉璃。
 // 坐标锚点见 layout.CHANGCHUN_SITES；局部坐标 +z = 正面（南）。归属：changchun 代理。
-import { CSite, crossing, bridgeBetween } from './site.js';
+import { CSite, crossing, bridgeBetween, longBridge } from './site.js';
 import { haiyueKaijin, glazedPagoda } from './special.js';
 import * as L from '../../world/layout.js';
 
@@ -36,7 +36,8 @@ function danhuaitang(S) {
   // 北渡长桥 → 含经堂岛
   const a = S.w(0, -40);
   const c = crossing(a, 0);
-  if (c) bridgeBetween(S.engine, S.out, c[0], c[1], { type: 'flat', width: 5, name: '含经堂长桥', detail: S.detail, pavilion: true });
+  if (c) longBridge(S.engine, S.out, c[0], c[1], { width: 5, name: '含经堂长桥', detail: S.detail });
+  void bridgeBetween;
 }
 
 function hanjingtang(S) {

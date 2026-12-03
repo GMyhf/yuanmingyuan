@@ -45,6 +45,8 @@ export async function build(engine) {
   const plants = buildAquaticPlants(engine, { depthAt, sdf: waterSDF, scan, level });
   const tp = performance.now();
   engine.add(plants.group, { castShadow: true, receiveShadow: true });
+  // r4：荷叶、芦苇贴水的细碎影子只在最近一级级联里画（远级联里只是噪点，却占 2–5 M 三角形）
+  plants.group.traverse((o) => { if (o.isMesh) o.userData.shadowCascades = 1; });
   // ---- 波纹纹理、平面反射、水面
   const ocean = new OceanTile({ n: 256, size: 18, wind: 3.2, windDir: 0.9, seed: 11 });
   POOL_SHARED.ocean = ocean;

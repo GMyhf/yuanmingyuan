@@ -47,6 +47,25 @@ function hash22(x, y) {
   return [fract((a + b) * c), fract((a + c) * b)];
 }
 
+// GLSL cgVnoise2 / cgVfbm2（src/core/glsl.js）的 JS 版：园外林地与地形着色（terrain/material.js）对齐
+function vnoise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash12(ix, iy), b = hash12(ix + 1, iy), c = hash12(ix, iy + 1), d = hash12(ix + 1, iy + 1);
+  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+}
+function vfbm2(x, y, oct) {
+  let s = 0, a = 0.5, n = 0;
+  for (let i = 0; i < oct; i++) { s += a * vnoise2(x, y); n += a; x = x * 2.02 + 5.3; y = y * 2.02 + 1.7; a *= 0.5; }
+  return s / n;
+}
+/** r4：园外林地强度（0..1），与 material.js 的 wood 同一公式；gsd = gardenSD */
+export function farWood(x, z, gsd) {
+  const th = 0.6 + (0.5 - 0.6) * smoothstep(600, 2600, gsd);
+  const w = vfbm2(x * 0.0021 + 13.1, z * 0.0021 + 4.7, 3) - th + 0.05 * (vfbm2(x * 0.03, z * 0.03, 2) - 0.5);
+  return smoothstep(-0.012, 0.03, w);
+}
+
 // 挂点树种别名 → 库中的树种
 const ALIAS = {
   pine: 'pine', yousong: 'pine', '油松': 'pine', cypress: 'bai', juniper: 'bai', bai: 'bai', cebai: 'bai', kuaibai: 'bai', '侧柏': 'bai', '桧柏': 'bai',
@@ -94,13 +113,45 @@ export function scatterWorld(engine, sys, lib) {
     return false;
   };
 
+  // ------------------------------------------------------------ 主体保护（r4）
+  // 镜头里必须读得出的主体立面：从机位到立面采样点的视线上，树冠（球近似）不得遮挡。
+  // 挂点树先逐级缩小（≥ 0.55 倍），仍挡则不种；散布树直接不种。
+  const HERO = [];
+  {
+    const s1 = SHOTS.find((s) => s.id === 1), zg = L.ZHENGDA_GUANGMING;
+    if (s1 && zg) {
+      // 正大光明殿（七开间约 33.5 m，前檐 z≈480）：柱身、前檐、屋面下半
+      const pts = [];
+      for (let x = -16; x <= 16; x += 4) for (const y of [4.5, 7.5, 10, 12.5]) pts.push([zg.center[0] + x, L.GROUND + y, zg.center[1] + 10.5]);
+      HERO.push({ cam: s1.pos, pts });
+    }
+  }
+  const heroBlocked = (x, y, z, H, Rr) => {
+    const cy = y + H * 0.62, rr = Rr * 0.9;
+    for (const h of HERO) {
+      const [cx0, cy0, cz0] = h.cam;
+      for (const p of h.pts) {
+        // 点到线段（机位 → 立面点）的距离
+        const dx = p[0] - cx0, dy = p[1] - cy0, dz = p[2] - cz0;
+        const L2 = dx * dx + dy * dy + dz * dz;
+        let t = ((x - cx0) * dx + (cy - cy0) * dy + (z - cz0) * dz) / L2;
+        if (t <= 0 || t >= 0.995) continue;
+        const qx = cx0 + dx * t - x, qy = cy0 + dy * t - cy, qz = cz0 + dz * t - z;
+        // 树冠在竖直方向更扁一些：竖向距离按 0.8 计
+        if (qx * qx + qz * qz + (qy * 1.25) ** 2 < rr * rr) return true;
+      }
+    }
+    return false;
+  };
+  const rej2 = { hero: 0, heroShrunk: 0 };
+
   // ------------------------------------------------------------ 放置
   const vary = (lo, hi, c) => { const v = R.range(lo, hi); return [v * R.range(c[0], c[1]), v * R.range(c[2], c[3]), v * R.range(c[4], c[5])]; };
   const TINT = {
     pine: () => vary(0.85, 1.08, [0.95, 1.04, 0.96, 1.03, 0.92, 1.04]),
     baipi: () => vary(0.9, 1.08, [0.95, 1.04, 0.96, 1.03, 0.92, 1.04]),
     bai: () => vary(0.82, 1.08, [0.95, 1.03, 0.96, 1.03, 0.94, 1.06]),
-    willow: () => vary(0.9, 1.12, [0.95, 1.08, 0.97, 1.05, 0.85, 1.0]),
+    willow: () => vary(0.88, 1.06, [0.96, 1.05, 0.97, 1.03, 0.9, 1.02]),   // r4：橄榄绿，少黄
     peach: () => vary(0.92, 1.08, [0.96, 1.05, 0.96, 1.04, 0.92, 1.04]),
     def: () => vary(0.84, 1.12, [0.94, 1.06, 0.95, 1.04, 0.86, 1.02]),
   };
@@ -150,6 +201,13 @@ export function scatterWorld(engine, sys, lib) {
       }
     }
     const y = o.y ?? heightAt(x, z);
+    if (HERO.length && Math.abs(x - HERO[0].pts[0][0]) < 260 && heroBlocked(x, y, z, v.H * s, v.R * s)) {
+      if (!o.force) { rej2.hero++; return false; }
+      let k = 1;
+      while (k > 0.55 && heroBlocked(x, y, z, v.H * s * k, v.R * s * k)) k *= 0.88;
+      if (heroBlocked(x, y, z, v.H * s * k, v.R * s * k)) { rej2.hero++; return false; }
+      s *= k; rej2.heroShrunk++;
+    }
     sys.add(v, x, y, z, o.yaw ?? R.random() * Math.PI * 2, s, { tint: standTint(sp, x, z, (TINT[sp] || TINT.def)()), width: R.range(0.9, 1.1), tilt: o.tilt });
     occ.add(x, z, occR);
     st[sp]++;
@@ -177,7 +235,8 @@ export function scatterWorld(engine, sys, lib) {
     // size：≥ 3 视为树高（米）；< 3 视为相对尺度（jiuzhou 的挂点用 0.8–1.2 这样的倍数）
     let sc = s.size ? (s.size >= 3 ? clamp(s.size / v.H, 0.35, 2.2) : clamp(s.size, 0.5, 1.6) * R.range(0.92, 1.08)) : R.range(0.9, 1.1);
     // r3：正大光明殿前院的古松再大一些（镜头 1，director r2 待办）
-    if ((sp === 'pine' || sp === 'baipi') && ZDGM && Math.abs(s.pos[0] - ZDGM.rect[0]) < ZDGM.rect[2] && Math.abs(s.pos[2] - ZDGM.rect[1]) < ZDGM.rect[3]) sc *= 1.3;
+    // r4：jiuzhou 挂点已给 1.35，这里不再额外放大（叠加后树冠挡住正殿前檐）；遮挡由上面的主体保护处理
+    if ((sp === 'pine' || sp === 'baipi') && ZDGM && Math.abs(s.pos[0] - ZDGM.rect[0]) < ZDGM.rect[2] && Math.abs(s.pos[2] - ZDGM.rect[1]) < ZDGM.rect[3]) sc *= 1.05;
     plant(sp, s.pos[0], s.pos[2], sc, { y: s.pos[1], force: true, variant: v });
     tag.slot++;
     // r2：竹挂点扩成一小片（3–6 丛，贴着挂点四周，地面高沿用挂点 y）
@@ -270,6 +329,9 @@ export function scatterWorld(engine, sys, lib) {
   // r3：满栽油松的土山（镜头 1 正大光明西侧土山、寿山）：[cx, cz, 半径]
   const PINE_HILLS = [[-170, 430, 120], [0, 388, 95]];
   const pineHill = (x, z) => PINE_HILLS.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < r * r);
+  // r4：方壶胜境背山（镜头 5 上半幅）：山顶不留光秃草顶，林隙只留小块
+  const FULL_HILLS = [[905, -592, 175], [800, -628, 115], [1010, -630, 115], [760, -560, 70]];
+  const fullHill = (x, z) => FULL_HILLS.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < r * r);
   const padName = (x, z) => {
     for (const p of HF.PADS || []) {
       const b = p.bb;
@@ -313,6 +375,7 @@ export function scatterWorld(engine, sys, lib) {
         dens = hill * (0.14 + 0.9 * smoothstep(-0.18, 0.22, pc)); zone = 'hill';
         if (grove < -0.5) dens *= 0.7; // 疏林草坡
         if (pineHill(x, z)) dens = 0.35 + 0.45 * hill + 0.3 * clump;   // 满栽油松（仍留少量林隙，山形读得出）
+        else if (fullHill(x, z)) dens = Math.max(dens, 0.42 + 0.38 * hill + 0.25 * clump);
       } else if (pd < 45) {
         dens = 0.98 - 0.006 * pd + 0.25 * clump; zone = 'rim';  // 建筑群被浓密树丛环抱，屋顶从树冠间露出
       } else if (w < 14) {
@@ -428,6 +491,7 @@ export function scatterWorld(engine, sys, lib) {
               const qx = qx0 + 6 * noiseB.noise2(qx0 / 90 + 1.3, qz / 90) + 2.5 * noiseC.noise2(qx0 / 23, qz / 23 + 4.1) + (R.chance(0.22) ? R.sign() * R.range(3, 8) : 0);
               const x = ca * qx - sa * qz + R.range(-1.4, 1.4), z = sa * qx + ca * qz + R.range(-1.4, 1.4);
               if (Math.floor(x / 900) !== rx || Math.floor(z / 900) !== rz) continue;
+              if (farWood(x, z, HF.gardenSD(x, z)) > 0.25) continue;   // r4：林地里由下面的林地散布负责
               const r = R.random();
               const sp = r < 0.4 ? 'willow' : r < 0.72 ? 'elm' : r < 0.94 ? 'huai' : 'bai';
               if (farPlant(sp, x, z, R.range(0.6, 1.25))) tag.belt++;
@@ -459,6 +523,26 @@ export function scatterWorld(engine, sys, lib) {
       }
     }
   }
+  // r4：园外林地（地形着色画出树冠底色，这里种出立体的树）：林缘密、林内稍疏；成熟杂木林，树大
+  {
+    const stepF = 16 / Math.sqrt(D);
+    let nWood = 0;
+    for (let x = C0[0] - RMAX; x < C0[0] + RMAX; x += stepF) {
+      for (let z = C0[1] - RMAX; z < C0[1] + RMAX; z += stepF) {
+        const jx = x + R.random() * stepF, jz = z + R.random() * stepF;
+        const gs = HF.gardenSD(jx, jz);
+        if (gs < 20) continue;
+        const w = farWood(jx, jz, gs);
+        if (w < 0.25) continue;
+        // 林缘（w 刚过阈值）几乎全种，林内 0.6
+        const p = w < 0.8 ? 0.95 : 0.55;
+        if (!R.chance(p)) continue;
+        const r = R.random();
+        const sp = r < 0.34 ? 'huai' : r < 0.62 ? 'elm' : r < 0.78 ? 'willow' : r < 0.9 ? 'pine' : 'bai';
+        if (farPlant(sp, jx, jz, R.range(0.95, 1.4))) { tag.wood = (tag.wood || 0) + 1; nWood++; }
+      }
+    }
+  }
   // 村落树团（Voronoi 站点，与 material.js 的 village 一致：id ≥ 0.45 的格子中心附近 ~60 m）
   const VS = 520;
   for (let i = Math.floor((C0[0] - RMAX) / VS); i <= Math.floor((C0[0] + RMAX) / VS); i++) {
@@ -479,7 +563,7 @@ export function scatterWorld(engine, sys, lib) {
   }
   const tFar = performance.now();
   console.log(`[vegetation] scatter: slots ${Math.round(tSlots - t0)} ms, shore ${Math.round(tShore - tSlots)} ms, garden ${Math.round(tGarden - tShore)} ms, under ${Math.round(tUnder - tGarden)} ms, far ${Math.round(tFar - tUnder)} ms; ` +
-    `placed ${Object.entries(tag).map(([k, v]) => `${k} ${v}`).join(', ')}; rejected ${Object.entries(rej).map(([k, v]) => `${k} ${v}`).join(', ')}; arch ${archPresent ? 'yes' : 'no'}`);
+    `placed ${Object.entries(tag).map(([k, v]) => `${k} ${v}`).join(', ')}; rejected ${Object.entries(rej).map(([k, v]) => `${k} ${v}`).join(', ')}, hero ${rej2.hero} (shrunk ${rej2.heroShrunk}); arch ${archPresent ? 'yes' : 'no'}`);
   if (DBG) console.log('[vegetation] vegDbg fp tags', JSON.stringify(dbgTags));
   return st;
 }

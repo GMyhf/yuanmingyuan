@@ -85,7 +85,7 @@ export function revetment() {
 }
 
 // ------------------------------------------------------------------ 地面：方砖铺地 / 园土草地 / 卵石
-// aux.w：0 方砖（尺二方砖，斜铺/正铺由 aux.z 决定）  1 园土草地  2 条石甬路（aux.x 沿路向）  3 卵石花街
+// aux.w：0 方砖（尺二方砖，斜铺/正铺由 aux.z 决定）  1 园土草地  2 条石甬路（aux.x 沿路向）  3 卵石花街  4 自然岸土坡（按高度）  5 园中碎石土径
 export function ground() {
   return cached('fuhai:ground', () => proceduralMaterial({
     name: 'fuhaiGround',
@@ -119,6 +119,25 @@ export function ground() {
         float j = 1.0 - smoothstep(0.01, 0.03, d);
         col = mix(vec3(0.24, 0.24, 0.23), vec3(0.32, 0.315, 0.30), cgHash12(id)) * (0.85 + 0.25 * n);
         col = mix(col, vec3(0.14, 0.14, 0.13), j * 0.7);
+      } else if (kind > 4.5) {
+        // 5 园中碎石土径（第 4 轮，柳园小径）：灰褐碎石 + 土，路缘渐入草（aux.y 横向 0..宽，aux.z 路宽）
+        vec3 v = cgVoronoi2(cgP.xz * 14.0);
+        float grit = smoothstep(0.02, 0.1, v.y - v.x);
+        vec3 gc = mix(vec3(0.11, 0.10, 0.085), vec3(0.2, 0.185, 0.155), v.z);
+        col = mix(vec3(0.085, 0.075, 0.058), gc, grit * 0.8) * (0.85 + 0.3 * n);
+        float e = min(vCgAux.y, vCgAux.z - vCgAux.y) / max(0.05, vCgAux.z);
+        vec3 grass = mix(vec3(0.042, 0.078, 0.026), vec3(0.082, 0.118, 0.04), n);
+        col = mix(grass, col, smoothstep(0.02, 0.2 + 0.12 * n2, e));
+      } else if (kind > 3.5) {
+        // 4 自然岸土坡（第 4 轮）：坡顶草皮 → 中段露土、草丛斑驳 → 水线湿泥、藻痕
+        vec3 grass = mix(vec3(0.040, 0.074, 0.025), vec3(0.078, 0.112, 0.038), n);
+        vec3 soil = mix(vec3(0.105, 0.085, 0.058), vec3(0.15, 0.125, 0.085), n2);
+        vec3 mud = vec3(0.05, 0.048, 0.034);
+        float tuft = smoothstep(0.35, 0.75, cgVfbm2(cgP.xz * 1.7 + 7.0, 3));
+        float gH = smoothstep(0.35, 0.95, cgP.y + 0.35 * tuft);
+        col = mix(soil, grass, gH);
+        col = mix(col, mud, 1.0 - smoothstep(0.02, 0.32, cgP.y));
+        col = mix(col, vec3(0.045, 0.07, 0.035), smoothstep(0.25, 0.0, abs(cgP.y - 0.06)) * 0.45 * (0.5 + 0.5 * n2));
       } else {
         vec3 v = cgVoronoi2(cgP.xz * 9.0);
         float pebble = smoothstep(0.02, 0.12, v.y - v.x);
@@ -130,7 +149,7 @@ export function ground() {
         col = mix(col, vec3(0.16, 0.16, 0.16), 1.0 - smoothstep(0.012, 0.03, lineD));
       }
       diffuseColor.rgb = col;`,
-    roughness: /* glsl */`roughnessFactor = vCgAux.w > 0.5 && vCgAux.w < 1.5 ? 0.95 : 0.82;`,
+    roughness: /* glsl */`roughnessFactor = vCgAux.w > 3.5 ? mix(0.5, 0.95, smoothstep(0.0, 0.3, cgP.y)) : (vCgAux.w > 0.5 && vCgAux.w < 1.5 ? 0.95 : 0.82);`,
   }));
 }
 

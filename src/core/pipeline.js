@@ -77,6 +77,9 @@ export const GRADE = {
   uLtmSky: { value: 0.12 },        // fraction of the local contrast kept on the sky (HDR alpha 0 = sky, see core/sky.js)
   // ---- r5 shoulder: luminance above x rolls off smoothly toward y (perceptual)
   uShoulder: { value: new THREE.Vector2(0.78, 0.96) },
+  // lookdev r4：单通道软削顶。任何一个通道超过 uChanKnee 就向亮度去饱和（亮度不变），最大通道平滑收到
+  // ≤ knee + 0.63 × (1 − knee)：受光白石的 R 通道、地平线天空的 B 通道不再顶到 255。1 = 关闭。
+  uChanKnee: { value: 1.0 },
   uHighSat: { value: 0.2 },        // extra saturation in the highlights (AgX bleaches bright warm stone)
   // ---- r5 secondaries (OkLCh hue bands centred at 30 red, 65 orange, 90 yellow, 115 yellow-green,
   //      145 green, 195 cyan, 255 blue, 315 violet degrees)
@@ -87,6 +90,8 @@ export const GRADE = {
   //      looks.js sets each shot's to its reference's own values (art bible: p02 3-17, p10 23-39, p50 93-115, p90 196-203, p98 227-242)
   uAutoLevels: { value: 0.0 },    // 0 by default (module test scenes); looks.js LV() turns it on for the 9 shots
   uLevelTarget: { value: uarr([9, 31, 103, 199, 236]) },
+  // lookdev r4：自动曲线每段斜率上限（原写死 2.8）。暗部挤在一起的镜头（镜头 5：大片深色水面 + 松林）可放宽
+  uLevelSlope: { value: 2.8 },
   // ---- lookdev r2：屏幕空间 AO（只在 quality.ao 时启用；每个子帧随机旋转采样，累积后无噪点）
   //      强度、世界半径 = 视距 × uAoRadius（限制在 0.25–6 m），uAoFar 之外逐渐消失
   uAoStrength: { value: 0.55 },
@@ -114,7 +119,7 @@ function rt(w, h, type, samples = 0, depth = false) {
  * Segment slopes are limited to [0.35, 2.8] so no band is crushed or posterised.
  */
 export const LUT_N = 32;
-export function solveToneCurve(buf, t5, s) {
+export function solveToneCurve(buf, t5, s, maxSlope = 2.8) {
   const hist = new Float64Array(256); let n = 0;
   for (let i = 0; i < buf.length; i += 4) { hist[Math.min(255, Math.round(0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]))]++; n++; }
   const pct = (q) => { const k = q * n; let c = 0; for (let i = 0; i < 256; i++) { if (c + hist[i] >= k) return (i + (k - c) / Math.max(1, hist[i]) - 0.5) / 255; c += hist[i]; } return 1; };
@@ -126,7 +131,7 @@ export function solveToneCurve(buf, t5, s) {
   // limit segment slopes (re-target y, keep monotone)
   for (let i = 1; i < ys.length; i++) {
     const dx = xs[i] - xs[i - 1];
-    ys[i] = Math.min(ys[i - 1] + dx * 2.8, Math.max(ys[i - 1] + dx * 0.35, ys[i]));
+    ys[i] = Math.min(ys[i - 1] + dx * maxSlope, Math.max(ys[i - 1] + dx * 0.35, ys[i]));
   }
   if (ys[ys.length - 1] !== 1) { const k = 1 / ys[ys.length - 1]; for (let i = 0; i < ys.length; i++) ys[i] *= k; }
   // Fritsch–Carlson tangents
@@ -342,7 +347,7 @@ export class Pipeline {
         uniform sampler2D tL0; uniform sampler2D tL2; uniform sampler2D tL4; uniform float uLtmOn;
         uniform vec2 uTx0; uniform vec2 uTx2; uniform vec2 uTx4;
         uniform float uLtmFine; uniform float uLtmMid; uniform float uLtmLarge; uniform float uLtmBase; uniform float uLtmClip; uniform float uLtmSigma; uniform float uLtmSky;
-        uniform vec2 uShoulder; uniform float uHighSat;
+        uniform vec2 uShoulder; uniform float uHighSat; uniform float uChanKnee;
         uniform float uHueShift[8]; uniform float uHueSat[8]; uniform float uHueLum[8];
         uniform float uLut[${LUT_N + 1}]; uniform float uLevelsOn;
         float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -498,6 +503,16 @@ export class Pipeline {
           o = secondaries(o);
           // r5 levels (black, white, mid gamma), solved by the auto-levels measurement in resolve()
           if (uLevelsOn > 0.5) o = toneCurve(o);
+          // lookdev r4：单通道软削顶（在色调曲线之后，曲线不会再把通道推回 1）
+          if (uChanKnee < 1.0) {
+            float mc = max(max(o.r, o.g), o.b);
+            if (mc > uChanKnee) {
+              float kn = uChanKnee, w = 1.0 - kn;
+              float mt = kn + w * (1.0 - exp(-(mc - kn) / w));
+              float lc = luma(o);
+              o = lc < mt - 1e-4 ? mix(vec3(lc), o, (mt - lc) / max(mc - lc, 1e-4)) : o * (mt / mc);
+            }
+          }
           // film grain + dither
           float g = h12(gl_FragCoord.xy + uFrame * 17.31) - 0.5;
           o += g * uGrain * (1.0 - o * 0.6);
@@ -642,7 +657,11 @@ export class Pipeline {
     }
     // r5 auto tone curve: grade at 1/4 res without it, measure luminance percentiles, solve the curve
     const S = GRADE.uAutoLevels.value;
-    if (S > 0) {
+    // lookdev r4（perf 请求）：holdLevels = true 时沿用上一帧解出的曲线，不做 1/4 分辨率测光与读回
+    // （readRenderTargetPixels 会让 CPU 等 GPU 整帧完成；交互运动中用）。离线渲染保持 false。
+    if (S > 0 && this.holdLevels && this._lv) {
+      U.uLevelsOn.value = 1;
+    } else if (S > 0) {
       const qw = Math.max(16, Math.floor(this.w / 4)), qh = Math.max(16, Math.floor(this.h / 4));
       if (!this.lvRT || this.lvRT.width !== qw || this.lvRT.height !== qh) {
         this.lvRT?.dispose();
@@ -653,7 +672,7 @@ export class Pipeline {
       this.quad.material = this.gradeMat;
       r.setRenderTarget(this.lvRT); this.quad.render(r);
       r.readRenderTargetPixels(this.lvRT, 0, 0, qw, qh, this.lvBuf);
-      let v = solveToneCurve(this.lvBuf, GRADE.uLevelTarget.value, S);
+      let v = solveToneCurve(this.lvBuf, GRADE.uLevelTarget.value, S, GRADE.uLevelSlope.value);
       const prev = this._lv;
       if (prev && frame === prev.frame + 1) v = v.map((x, i) => prev.v[i] + (x - prev.v[i]) * 0.2); // video: smooth
       this._lv = { frame, v };

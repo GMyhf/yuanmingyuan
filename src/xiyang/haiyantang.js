@@ -3,7 +3,7 @@
 // 广场两角的雕花大台座。局部：原点 = 西立面中点地坪，+Z = 西（正面），+X = 南。
 import * as THREE from 'three';
 import { XB } from './build.js';
-import { box, sweep, surface, lathe, ellipsoid, lerp, fbm3 } from './geom.js';
+import { box, sweep, surface, lathe, ellipsoid, lerp, fbm3, tube } from './geom.js';
 import { columnGeometry } from './orders.js';
 import { facade, entablatureProfile, bandProfile, plinthProfile, balustrade, stairs, moulding, wallWithHoles } from './elements.js';
 import { hipRoof } from './roof.js';
@@ -279,6 +279,7 @@ export function buildHaiyantang(o = {}) {
   }
   // 两侧海兽喷口（池前缘）
   for (const s of [-1, 1]) jets.push({ pos: [s * 5.5, 0.75, zFront(s * 5.5) - 0.4], dir: [-s * 0.25, 0.6, -0.8], height: 1.5, kind: 'arc', pool: '海晏堂生肖池' });
+  const trees = [], rocks = [];
   // ------------------------------------------------------------------ 广场两角的雕花大台座
   for (const s of [-1, 1]) {
     const x = s * 21.5, z = 22.5; // r3：随外展的下跑台阶外移（ref8 中落在画面 0.08/0.92）
@@ -290,30 +291,46 @@ export function buildHaiyantang(o = {}) {
       B.push(); B.rotateY(r); B.translate(0, 0, 2.1);
       const mb = B.carved; cartoucheAt(mb, 0, 2.1, 1.9, 2.2, d); B.pop();
     }
-    // r3：上部改为两级收分的方座（四面卷草垂花）+ 大花瓶（ref8 广场两角的雕花瓶台；原来的 4 段旋转体着平滑法线后像一口钟）
+    // r3：上部方座（四面卷草垂花）
     box(B.marble, [-1.55, 4.3, -1.55], [1.55, 5.6, 1.55], 0.03, [0.1, 0.3, 0.3, 0]);
     box(B.carved, [-1.75, 5.6, -1.75], [1.75, 5.85, 1.75], 0.04, [0.1, 0.5, 0.2, 0]);
-    box(B.marble, [-1.15, 5.85, -1.15], [1.15, 6.5, 1.15], 0.03, [0.1, 0.3, 0.3, 0]);
-    box(B.carved, [-1.3, 6.5, -1.3], [1.3, 6.7, 1.3], 0.04, [0.1, 0.5, 0.2, 0]);
     for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       const m = B.carved; m.push(); m.rotateY(r); m.translate(0, 0, 1.55);
       garland(m, [-1.1, 5.4], [1.1, 5.4], 0.35, 0.12, { drop: 0.9 });
       for (const sx of [-1, 1]) cScroll(m, [sx * 1.25, 5.5], [sx * 1.25, 4.45], 0.18, { kind: 'C', side: sx, w: 0.16, t: 0.14 });
       m.pop();
     }
-    const mb = B.carved; mb.push(); mb.translate(0, 6.7, 0); finial(mb, 3.2, 'urn', { detail: d }); mb.pop();
+    // (r4) 顶上的透雕瓶（ref8 广场两角：卷草肋围成的镂空瓶身，透出瓶内的暗影）：
+    // 暗色瓶芯 + 8 根 S 形卷草肋 + 腰部与肩部两道花环箍 + 瓶脚叶饰 + 盖顶与火焰瓶饰
+    {
+      const yb = 5.85, yt = 8.5;
+      lathe(B.m('dark'), [[0.62, yb, 0, 0, true], [0.95, yb + 0.9, 0, 0], [0.88, yb + 1.7, 0, 0], [0.55, yt, 0, 0, true], [0.0001, yt]], sg(d, 10, 16), {});
+      const cv = B.carved;
+      for (let k = 0; k < 8; k++) {
+        cv.push(); cv.rotateY((k / 8) * Math.PI * 2 + Math.PI / 8);
+        cScroll(cv, [1.2, yb + 0.15], [0.86, yt - 0.1], 0.24, { kind: 'S', side: 1, w: 0.17, t: 0.15 });
+        cScroll(cv, [1.05, yb + 0.05], [1.45, yb + 0.55], 0.12, { kind: 'C', side: -1, w: 0.12, t: 0.1 }); // 瓶脚叶饰
+        cv.pop();
+      }
+      for (const [yy, rr] of [[yb + 1.05, 1.13], [yb + 2.0, 0.98]]) tube(cv, (t, out) => { const a = t * Math.PI * 2; out[0] = Math.sin(a) * rr; out[1] = yy + 0.06 * Math.sin(a * 8); out[2] = Math.cos(a) * rr; }, 0.075, sg(d, 24, 48), 5, { aux: [0.2, 0.4, 0.2, 0] });
+      lathe(cv, [[0.2, yt - 0.15, 0.1, 0.4, true], [1.05, yt, 0.1, 0.5], [1.1, yt + 0.16, 0.1, 0.5, true], [0.45, yt + 0.32, 0.1, 0.4], [0.0001, yt + 0.4]], sg(d, 12, 24), {});
+      cv.push(); cv.translate(0, yt + 0.35, 0); finial(cv, 1.6, 'flame', { detail: d }); cv.pop();
+    }
     B.pop();
+    // 台座脚下的湖石与花丛（ref8：台座四周叠石、牡丹）
+    rocks.push({ pos: [x - s * 3.2, 0, z - 2.2], size: 1.6, kind: 'group' }, { pos: [x + s * 2.6, 0, z + 3.0], size: 1.2, kind: 'lump' });
+    trees.push({ pos: [x - s * 3.6, 0, z + 1.8], species: 'shrub', size: 1.1 }, { pos: [x + s * 3.3, 0, z - 2.5], species: 'shrub', size: 1.0 });
   }
   // 楼前的造型树（台阶两侧）
   let v = 0;
-  for (const s of [-1, 1]) for (const [x, z, h] of [[23.8, 10.5, 3.0], [27, 16.5, 2.6]]) {
+  // r4：广场两侧加密（ref8 台阶脚与台座之间成组的修剪树盆）：原 2 盆 + 阶脚前 2 盆 + 台座外侧 1 盆
+  for (const s of [-1, 1]) for (const [x, z, h] of [[23.8, 10.5, 3.0], [27, 16.5, 2.6], [16.0, 22.0, 2.4], [13.2, 25.0, 2.2], [25.5, 28.5, 2.8]]) {
     box(B.marble, [s * x - 0.6, 0, z - 0.6], [s * x + 0.6, 0.6, z + 0.6], 0.03, [0.2, 0.4, 0.3, 0]);
     addTopiary(B, v % 2 ? 'tiered' : 'tcone', [s * x, 0.55, z], h, { variant: v++, detail: d });
   }
   // 楼前两侧的孤植大树（ref8 台阶两侧的树），由 vegetation 按挂点种植
-  const trees = [];
   for (const s of [-1, 1]) { trees.push({ pos: [s * 22.5, 0, 4.0], species: 'huai', size: 10.5 }, { pos: [s * 29.5, 0, 9], species: 'pine', size: 9 }); }
-  return { B, jets, pools, zodiac, trees, bbox: { min: [-38, -1, -Dp - 76], max: [38, yEave + 8, 46] } };
+  return { B, jets, pools, zodiac, trees, rocks, bbox: { min: [-38, -1, -Dp - 76], max: [38, yEave + 8, 46] } };
 }
 
 /** 不规则石块（叠石）：带噪声位移的椭球 */

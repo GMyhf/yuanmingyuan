@@ -141,10 +141,11 @@ export class VegSystem {
     const t0 = performance.now();
     // (r5) the budget grows with the output height: a 4K still keeps the LOD distances of the 941 px frame
     // (otherwise the doubled projected sizes would just be traded back for coarser LODs)
-    const resK = clamp((this.engine.height || 941) / 941, 1, 2.4);
+    // r4：4K 下预算只放宽到 1.5 倍（原 2.4 倍：4K high 植被主通道可到 30 M，连阴影超出全帧 4000 万预算）
+    const resK = clamp((this.engine.height || 941) / 941, 1, 1.5);
     // (r5: 9 M → 13 M at high: vegetation costs ≈ 65 ms of a ≈ 0.6-0.9 s sample on the 780M, and the finer
     //  LODs are what keeps the mid-distance crowns textured instead of smooth)
-    const budget = Number(this.engine.params?.get?.('vegTris')) || (this.engine.quality.name === 'ultra' ? 16e6 : this.detail >= 1 ? 13e6 : 9e6) * resK;
+    const budget = Number(this.engine.params?.get?.('vegTris')) || (this.engine.quality.name === 'ultra' ? 14e6 : this.detail >= 1 ? 10e6 : 8e6) * resK;
     let k = 1, st = this._update(camera, 1, false);
     for (let i = 0; i < 3 && this.forceLod === undefined && st.tris > budget; i++) {
       k *= Math.sqrt(budget / st.tris) * 0.94;

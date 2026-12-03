@@ -10,7 +10,7 @@ import { Site } from './ctx.js';
 import { revetment, roundRect, terrace, balustrade, stairs, flatBridge, offsetPoly, pointInPoly, fillPoly, railStairs, splitAt } from './masonry.js';
 import { TILE, WALL } from './mats.js';
 import { waterSDF, heightAt } from '../../world/heightfield.js';
-import { whiteWall } from './pengdao.js';
+import { whiteWall, flowerBed } from './pengdao.js';
 
 // 屋面配色按 ref5 核对（第 3 轮）：
 //   水中中亭纯黄琉璃；左右两亭翠蓝琉璃（黄剪边）；
@@ -135,6 +135,8 @@ export function buildFanghu(engine, kit) {
     S.gallery([sx * 46, 40.5], [sx * 63.6, 40.5], YFU, { ...YEL, stories: 2, d: 4, colH: 3.2, front: 'open', back: 'window' });
     S.gallery([sx * 63.6, 38.3], [sx * 63.6, 24.5], YFU, { ...YEL, d: 3.4, colH: 3.0 });
     S.slot('lantern', sx * 6, YF, 59.8, { kind: 'stone', size: 1.7 });
+    // 第 4 轮：前排月台前沿盆花（踏跺之间）
+    for (const x of [10, 20, 40, 58]) S.slot('urn', sx * x, YFU, 48.4, { tag: 'hall', facing: 180 });
     S.slot('lantern', sx * 14, YF, 57.6, { kind: 'stone', size: 1.7 });
   }
 
@@ -166,6 +168,10 @@ export function buildFanghu(engine, kit) {
     S.slot('statue', sx * 17.5, YM, 6.5, { kind: 'deer', size: 1.4, facing: 180 });
     S.slot('urn', sx * 4.5, YM, 4.5, { kind: 'incense', size: 1.5 });
     S.courtTree(sx * 8.5, YM, 9.5, 'peach', 5, { tag: 'magnolia', alt: 'magnolia' });
+    // 第 4 轮：牡丹台、太平缸、御路两侧盆花（中台铺地不再大而空）
+    flowerBed(S, sx * 13, 24.6, 4.2, 3.0, YM);
+    S.slot('urn', sx * 7.6, YM, 25.4, { kind: 'vat', tag: 'vat', size: 1.1, facing: 180 });
+    for (const z of [12, 16.5, 21, 25]) S.slot('urn', sx * 2.4, YM, z, { tag: 'hall', facing: 180 });
   }
   // ---------------- 后台
   const BT = [[-56, -74], [56, -74], [56, -20], [-56, -20]];
@@ -180,6 +186,10 @@ export function buildFanghu(engine, kit) {
     S.hall(sx * 38, YB, -64, 180, { w: 13, d: 7, bays: 5, roof: 'juanpeng', ...GRY, plinth: 0.4, front: 'window', back: 'wall', side: 'wall', colH: 3.0, plaque: false });
     S.courtTree(sx * 50, YB, -25, 'pine', 10);
     S.courtTree(sx * 20, YB, -26, 'cypress', 8);
+    // 第 4 轮：后台殿前牡丹台、盆花、太平缸
+    flowerBed(S, sx * 8, -27.5, 4.2, 3.0, YB);
+    for (const z of [-23, -26.5]) S.slot('urn', sx * 2.4, YB, z, { tag: 'hall', facing: 180 });
+    S.slot('urn', sx * 13.5, YB, -31.5, { kind: 'vat', tag: 'vat', size: 1.1, facing: 180 });
   }
   balustrade(kit, splitAt(S.wp([[-55.6, -20.4], [55.6, -20.4]]), [[S.w(0, -20.4), 3.6]]), YB, { segments: true });
 
@@ -349,11 +359,15 @@ function buildWest(engine, kit, S, cx, cz) {
     // 中间按地形抬起：保证廊地坪高出地形 ≥ 0.15 m
     const pts = [[pa[0] - ux * 0.4, ya, pa[1] - uz * 0.4]];
     const Lr = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
-    const nSub = Math.max(1, Math.round(Lr / 9));
+    // 第 4 轮：折点加密到约 4.5 m，且每个折点取其前后半段内（含两侧檐柱位）的地形最高点，廊身不再插入坡面
+    const nSub = Math.max(1, Math.round(Lr / 4.5));
     for (let k = 1; k < nSub; k++) {
       const t = k / nSub, x = pa[0] + (pb[0] - pa[0]) * t, z = pa[1] + (pb[1] - pa[1]) * t;
-      let need = -1e9;
-      for (const o of [-1.3, 0, 1.3]) need = Math.max(need, heightAt(x - uz * o, z + ux * o) + 0.15 - FH, YBR - 0.06 + 0.1 - FH);
+      let need = YBR - 0.06 + 0.1 - FH;
+      for (let q = -2; q <= 2; q++) {
+        const tq = Math.min(1, Math.max(0, t + (q / 4) / nSub)), qx = pa[0] + (pb[0] - pa[0]) * tq, qz = pa[1] + (pb[1] - pa[1]) * tq;
+        for (const o of [-1.3, 0, 1.3]) need = Math.max(need, heightAt(qx - uz * o, qz + ux * o) + 0.15 - FH);
+      }
       const lin = ya + (yb - ya) * t;
       pts.push([x, Math.max(lin, need), z]);
     }

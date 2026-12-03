@@ -62,6 +62,8 @@ export const bakeRegistry = new Map();
 
 export async function loadOrBuild(name, build) {
   if (isNode) { const g = await build(); bakeRegistry.set(name, g); return g; }
+  // perf r4：记下页面实际用到的烘焙名（render.mjs --cache-used 导出，清理 generated/ 前核对用）
+  if (typeof window !== 'undefined') (window.__CACHE_USED ||= []).push(name);
   try {
     const res = await fetch(`/generated/${name}.bin`);
     if (res.ok) return deserializeGeometry(await res.arrayBuffer());

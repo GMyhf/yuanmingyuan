@@ -48,6 +48,12 @@ export function decimate(geo, ratio = 0.15) {
   let res = Math.max(4, Math.round(Math.sqrt(target / 5)));
   let r = cluster(geo, res);
   for (let k = 0; k < 4 && r.out.length / 3 > target * 1.4 && res > 4; k++) { res = Math.max(4, Math.round(res * 0.75)); r = cluster(geo, res); }
+  const g = build(geo, r, triIn);
+  CACHE.set(geo, { ratio, geo: g });
+  return g;
+}
+
+function build(geo, r, triIn) {
   const { rep, m, out } = r;
   const g = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(geo.attributes)) {
@@ -71,6 +77,28 @@ export function decimate(geo, ratio = 0.15) {
   g.setIndex(new THREE.BufferAttribute(m > 65535 ? new Uint32Array(out) : new Uint16Array(out), 1));
   g.computeBoundingBox(); g.computeBoundingSphere();
   g.userData.decimatedFrom = triIn;
-  CACHE.set(geo, { ratio, geo: g });
   return g;
+}
+
+/**
+ * 按绝对格距（几何局部单位）减面（perf r4，阴影代理用）：格距按 √2 倍频程量化后缓存。
+ * 省不到 35% 时返回原几何（不值得多一份缓冲）。
+ */
+const CELL_CACHE = new WeakMap();
+export function decimateCell(geo, cell) {
+  const q = Math.pow(2, Math.round(Math.log2(Math.max(1e-4, cell)) * 2) / 2);
+  let m = CELL_CACHE.get(geo);
+  if (!m) { m = new Map(); CELL_CACHE.set(geo, m); }
+  if (m.has(q)) return m.get(q);
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const size = new THREE.Vector3().subVectors(geo.boundingBox.max, geo.boundingBox.min);
+  const res = Math.max(3, Math.ceil(Math.max(size.x, size.y, size.z) / q));
+  const triIn = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+  let out = geo;
+  if (res < 4096) {
+    const r = cluster(geo, res);
+    if (r.out.length / 3 < triIn * 0.65) out = build(geo, r, triIn);
+  }
+  m.set(q, out);
+  return out;
 }

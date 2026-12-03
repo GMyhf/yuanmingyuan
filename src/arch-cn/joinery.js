@@ -215,7 +215,8 @@ export function at(mb, M, fn) { mb.push(); mb.m.copy(M); mb._upd(); fn(mb); mb.p
  */
 export function woodRailing(kit, pts, o = {}) {
   const H = o.height ?? 0.95, ps = o.postSp ?? 1.5;
-  const det = o.detail ?? 1, far = o.lod === 'far';
+  // 第 4 轮：中景（detail < 0.55）也退为色板 + 柱（镂空棂格在 60 m 外已小于一个像素）
+  const det = o.detail ?? 1, far = o.lod === 'far' || det < 0.55;
   const style = o.style || 'xunzhang';
   const fk = o.frame || 'red', lk = o.lattice || 'green', ak = o.accent || lk;
   const fr = kit.mb(fk), ac = kit.mb(ak);
@@ -304,7 +305,7 @@ export function guaLuo(kit, xa, xb, yTop, z, o = {}) {
   box(fr, [xa, yTop - h * 1.05, -0.03], [xa + fw, yTop, 0.03], { aux: [0.1, 0.4, 0, 0] });
   box(fr, [xb - fw, yTop - h * 1.05, -0.03], [xb, yTop, 0.03], { aux: [0.1, 0.4, 0, 0] });
   fr.pop();
-  if (o.lod === 'far' || det < 0.25) {
+  if (o.lod === 'far' || det < 0.55) {
     const mb = kit.mb(lk); mb.push(); mb.m.copy(M); mb._upd();
     box(mb, [xa + fw, yTop - h + fw, -0.01], [xb - fw, yTop - fw, 0.01]); mb.pop();
   } else {

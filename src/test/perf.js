@@ -40,7 +40,20 @@ function frustumTris(roots, camera) {
   return [...out.values()];
 }
 
+// 页内 A/B（perf r4）：同一次页面加载里切换开关重渲，避免两次运行之间别的代理改了代码造成的差异。
+// render.mjs --ab <名称,...> 先按正常设置出图，再关掉这些开关出 shotN_A.png。
+export const AB_TOGGLES = {
+  unb: (on) => { SHADOW_CULL.cullUnbounded = on; },
+  shcull: (on) => { SHADOW_CULL.enabled = on; },
+  proxy: (on) => { SHADOW_CULL.proxy = on; },
+  swap: (on) => { SHADOW_CULL.swapGeometry = on; },
+  far: (on) => { SHADOW_CULL.farProxy = on; },
+  slice: (on) => { SHADOW_CULL.sliceCull = on; },
+  veglod: (on) => { if (on) SHADOW_CULL.lodResolver = SHADOW_CULL.__lodResolver ?? SHADOW_CULL.lodResolver; else { SHADOW_CULL.__lodResolver = SHADOW_CULL.lodResolver; SHADOW_CULL.lodResolver = null; } },
+};
+
 export function installPerf(engine, shotById) {
+  window.__abSet = (names, on) => { for (const n of String(names).split(',')) { if (!AB_TOGGLES[n]) throw new Error('unknown A/B toggle ' + n); AB_TOGGLES[n](on); } };
   const r = engine.renderer;
   const one = async () => {
     await engine.renderStill(1);
@@ -52,10 +65,27 @@ export function installPerf(engine, shotById) {
     // 每样本耗时（含阴影与后期）
     await engine.renderStill(timeSpp);
     const msPerSample = +(engine.stats.renderMs / timeSpp).toFixed(1);
-    SHADOW_CULL.count = true; SHADOW_CULL.cascadeTris = [];
+    SHADOW_CULL.count = true; SHADOW_CULL.cascadeTris = []; SHADOW_CULL.cascadeTrisAll = []; SHADOW_CULL.objTris = new Map();
     const all = await one();
     SHADOW_CULL.count = false;
-    const cascadeMTris = SHADOW_CULL.cascadeTris.map((t) => +((t || 0) / 1e6).toFixed(2));
+    // perf r4：按 renderBufferDirect 实际提交计数（含 frustumCulled = false 的植被分页）
+    const cascadeMTris = SHADOW_CULL.cascadeTrisAll.map((t) => +((t || 0) / 1e6).toFixed(2));
+    // 阴影通道最重的对象（按模块归属）
+    const owner = new Map();
+    for (const [name, objs] of Object.entries(engine.moduleRoots || {})) for (const o of objs) o.traverse((m) => owner.set(m, name));
+    const shRows = new Map();
+    for (const [o, e] of SHADOW_CULL.objTris) {
+      const src = o.userData.__shSrc || o; // 逐级联代理 → 源网格
+      const key = (owner.get(src) || '?') + '|' + (src.name || src.parent?.name || src.type).replace(/:p\d+$|#bin\d+(lo)?$/, '');
+      const r = shRows.get(key) || { key, c: [0, 0, 0, 0], tot: 0, calls: 0 };
+      for (let i = 0; i < 4; i++) r.c[i] += e[i];
+      r.tot += e[4]; r.calls++;
+      shRows.set(key, r);
+    }
+    const shadowTop = [...shRows.values()].sort((a, b) => b.tot - a.tot).slice(0, top)
+      .map((r) => ({ key: r.key, mTris: +(r.tot / 1e6).toFixed(3), byCascade: r.c.map((t) => +(t / 1e6).toFixed(2)), objs: r.calls }));
+    const shadowByModule = {};
+    for (const r of shRows.values()) { const m = r.key.split('|')[0]; shadowByModule[m] = +(((shadowByModule[m] || 0) + r.tot / 1e6)).toFixed(3); }
     const cascadeWidths = SHADOW_CULL.widths.map((w) => Math.round(w));
     r.shadowMap.autoUpdate = false;
     const main = await one();
@@ -65,7 +95,7 @@ export function installPerf(engine, shotById) {
       calls: all.calls, mTris: +(all.tris / 1e6).toFixed(2),
       mainCalls: main.calls, mainMTris: +(main.tris / 1e6).toFixed(2),
       shadowCalls: all.calls - main.calls, shadowMTris: +((all.tris - main.tris) / 1e6).toFixed(2),
-      cascadeMTris, cascadeWidths, modules: [], top: [],
+      cascadeMTris, cascadeWidths, shadowByModule, shadowTop, modules: [], top: [],
     };
     const roots = engine.moduleRoots || {};
     if (perModule) {

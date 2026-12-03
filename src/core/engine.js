@@ -78,6 +78,13 @@ export class Engine {
     // perf r3：阴影投射者剔除（影子落不进画面的、小于一个纹素的网格不进阴影通道）；?shadowCull=0 关闭以作对比
     installShadowCull(renderer, this.lighting, quality);
     SHADOW_CULL.enabled = params?.get?.('shadowCull') !== '0';
+    // perf r4：阴影通道里给 frustumCulled = false 的实例网格（植被分页等）临时算 AABB 参与剔除；?shadowUnb=0 关闭
+    SHADOW_CULL.cullUnbounded = params?.get?.('shadowUnb') !== '0';
+    // perf r4：植被逐级联代理换顶点聚类低模（?shadowProxy=0 关闭）；阴影通道换用 userData.shadowGeometry（?shadowSwap=0 关闭）
+    SHADOW_CULL.proxy = params?.get?.('shadowProxy') !== '0';
+    SHADOW_CULL.swapGeometry = params?.get?.('shadowSwap') !== '0';
+    SHADOW_CULL.farProxy = params?.get?.('shadowFar') !== '0'; // 大网格远级联低模
+    SHADOW_CULL.sliceCull = params?.get?.('shadowSlice') !== '0'; // 级联切片剔除
     // perf r3：级联正交盒子贴合接收面高度带（见 shadowcull.js fitCascades）；?cascadeFit=0 关闭
     CASCADE_FIT.enabled = params?.get?.('cascadeFit') !== '0';
     {

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { planChunks, neighborFactors } from './lod.js';
 import { buildChunk } from './chunks.js';
 import { SHOTS } from '../world/shots.js';
+import { backFacingSubset } from '../core/shadowcull.js';
 
 const BUCKET = 512;
 
@@ -87,6 +88,10 @@ export function installShotLOD(engine, unionRoot, mat, planOpts) {
       const near = m.minCell <= 16; // 与并集相同：远处大块不投影
       mesh.castShadow = near; mesh.receiveShadow = true;
       mesh.userData.castShadow = near; mesh.userData.receiveShadow = true;
+      // perf r4：阴影通道只画背光面子集（core/shadowcull.js backFacingSubset：高度场的遮挡只取决于背光面，
+      // 结果与整块投影一致），四级级联都保留——远山脊、土山的投影不丢。地形阴影 6–11 M → 约 0.3–1 M 三角形。
+      // （landscape r4 曾在这里设 shadowCascades = 2 来省三角形，背光面子集更省且不丢远处的山影，故替换）
+      mesh.userData.shadowGeometry = (sun) => backFacingSubset(m.geo, sun);
       mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
       g.add(mesh);
       tris += m.tris;

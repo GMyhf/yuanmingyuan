@@ -10,7 +10,7 @@ import { buildSites } from '../sites/jiuzhou/sites.js';
 export async function build(engine) {
   const t0 = performance.now();
   const stats = await buildSites(engine, null);
-  console.log(`[jiuzhou] ${stats.sites} 处景区、${stats.buildings} 座建筑、${(stats.tris / 1e6).toFixed(2)} M 三角形、${stats.meshes} 个网格，构建 ${Math.round(performance.now() - t0)} ms`);
+  console.log(`[jiuzhou] ${stats.sites} 处景区、${stats.buildings} 座建筑、${(stats.tris / 1e6).toFixed(2)} M 三角形、${stats.meshes} 个网格组（${stats.draws} 个绘制网格），构建 ${Math.round(performance.now() - t0)} ms`);
 }
 
 // 近景检查：?world=1 时在测试场景里构建真实地形、水面与本模块（以及 extra= 指定的模块），返回各景区近景机位
@@ -30,15 +30,20 @@ const WORLD_VIEWS = [
   { pos: [12, 4.5, 571], target: [0, 1.0, 556], fov: 55 },   // 12 金水河御桥近景
   { pos: [-160, 6.5, 17], target: [-168, 0.5, 2], fov: 55 },  // 13 坦坦荡荡金鱼池近景
   { pos: [-28, 5, -82], target: [-42, 1.5, -98], fov: 50 },   // 14 上下天光曲桥与方亭（桥下木柱）
-  { pos: [-40, 14, 520], target: [-28, 2, 482], fov: 50 },    // 15 正大光明西配殿与中院古松
+  { pos: [-62, 22, 548], target: [-28, 2, 506], fov: 45 },    // 15 正大光明西配殿与中院古松（r4：拉远）
+  { pos: [64, 6, -94], target: [50, 1.2, -112], fov: 50 },    // 16 上下天光东桥头：青石月台与踏步
+  { pos: [42, 14, 272], target: [12, 1.5, 232], fov: 50 },    // 17 九州清晏南面临水草坪与码头
+  { pos: [12, 12, 525], target: [0, 6, 476], fov: 40 },       // 18 正大光明殿前檐、匾额、月台（4K 细节）
+  { pos: [96, 16, -126], target: [72, 6, -158], fov: 45 },    // 19 慈云普护：六角自鸣钟楼
 ];
 async function worldTest(engine) {
   for (const o of engine.scene.children) if (o.name === 'testGround') o.visible = false;
   const extra = (engine.params.get('extra') || '').split(',').filter(Boolean);
-  for (const name of ['terrain', 'water', ...extra]) {
-    try { const m = await import(`./${name}.js`); await m.build(engine); } catch (e) { console.error(`[jiuzhou] test: ${name} 构建失败`, e.stack || e); }
-  }
+  const run = async (name) => { try { const m = await import(`./${name}.js`); await m.build(engine); } catch (e) { console.error(`[jiuzhou] test: ${name} 构建失败`, e.stack || e); } };
+  for (const name of ['terrain', 'water']) await run(name);
   await build(engine);
+  // r4：extra（vegetation、props、rockery…）消费本模块的挂点，放在本模块之后构建
+  for (const name of extra) await run(name);
   return { views: WORLD_VIEWS };
 }
 

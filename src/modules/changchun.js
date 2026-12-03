@@ -58,6 +58,16 @@ export async function build(engine) {
     for (const S of sites) reg.sites.push({ name: S.name, garden, center: [S.cx, S.cz], y0: S.y0, view: Math.round(S.view) });
     console.log(`[changchun] ${garden}: ${sites.length} 景区, ${out.stats.buildings} 座建筑, ${out.stats.bridges} 桥, ${(merged.userData.triangles / 1e3).toFixed(0)} k tris, ${merged.children.length} meshes, ${Math.round(performance.now() - t1)} ms; 林木 ${out.stats.groveTrees}; 桥 ${(out.stats.bridgeList || []).join(' / ')}; 分类 k tris ${JSON.stringify(Object.fromEntries(Object.entries(out.stats.tri || {}).map(([k, v]) => [k, Math.round(v / 1e3)])))}`);
   }
+  // 含经堂四周、澹怀堂两侧土阜 + 叠石 / 松柏挂点（第 4 轮）
+  if (engine.params.get('ccMounds') !== '0') {
+    try { const { buildMounds } = await import('../sites/changchun/mounds.js'); tris += buildMounds(engine); }
+    catch (e) { console.error('[changchun] 土阜构建失败', e.stack || e); }
+  }
+  // 园墙（第 4 轮）：三园外界一圈虎皮石墙 + 门楼（在各景区登记占地之后，避让建筑）
+  if (engine.params.get('gardenWall') !== '0') {
+    try { const { buildGardenWalls } = await import('../sites/changchun/gardenwall.js'); tris += buildGardenWalls(engine); }
+    catch (e) { console.error('[changchun] 园墙构建失败', e.stack || e); }
+  }
   // 船
   for (const [x, z, facing, kind, size] of BOATS) {
     if (waterSDF(x, z) > -8) continue;

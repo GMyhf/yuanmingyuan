@@ -1,10 +1,13 @@
 // FUHAI：福海景区——湖心蓬岛瑶台（一大两小三岛）、东北岸方壶胜境、沿岸景点（平湖秋月、接秀山房、涵虚朗鉴、雷峰夕照等）。
 // 归属：fuhai 代理。构件实现见 src/sites/fuhai/*。
 // 导出：build(engine)、test(engine)。
-// 发布：engine.registry.fuhai = { islands, surfaceAt(x,z), sites }；slots：lantern / plaque / urn / statue / boat / rock / specimen_tree。
+// 发布：engine.registry.fuhai = { islands, surfaceAt(x,z), sites }；slots：lantern / plaque / urn（含 tag hall 盆花位、kind vat 太平缸）/ statue / boat / rock / specimen_tree / planter（牡丹台）。
 // 第 2 轮：两层楼阁改用 arch-cn storeys:2；西岸拱桥（arch1）+ 爬山廊（arch-cn 游廊三元组折线）；蓬岛岛岸点缀、北岛高台；沿岸景点近景 LOD。
 // 第 3 轮：蓬岛大岛东半部改为自然岸柳园、南码头放大、湖面游船；方壶拱桥移到前台一线 + 西岸沿岸堤与跌落廊、
 //   屋面按 ref5 配色、水中亭两级台与垂带栏杆踏跺、前排月台；arch-cn 建筑近景 / 远景双版本按相机距离切换。
+// 第 4 轮：蓬岛柳园与东小岛改自然土坡岸（bankSkirt）、柳园疏密重排与卵石土径；院落甬路、牡丹台、盆花、香炉、太平缸挂点；
+//   正殿后殿对中轴；垂带栏杆改平行四边形华板 + 抱鼓石；爬山廊折点加密防插坡；arch-cn 合并按 144 m 空间格子切块、
+//   每格按相机距离（420 m）切近 / 远景版，近景版不进最远一级阴影级联。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

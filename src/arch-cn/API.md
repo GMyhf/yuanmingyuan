@@ -178,3 +178,31 @@ red = 宫墙红墙黄瓦（下碱青砖），grey = 青砖墙，white = 粉墙�
 - **桥木栏** `buildBridge({ rail:'wood', railHeight, railPostSp, railCell, railBar })` 细栏选项；joinery 面板 `bar` 可设棂条宽。
 - **LOD 建议**：<60 m `detail:1`；60–200 m `detail:0.5`；>200 m `lod:'far'`。瓦垄、斗栱、栏杆、须弥座、雕塑均随 detail/lod 降级。
 - **测试**：`?module=arch_cn&set=4`（views 0–10）：总览、翼角仰视、正吻、垂脊走兽、斗栱和玺、槅扇、台基转角、瓦面、旋子、苏式、卷棚山面。
+
+## v4（第 4 轮，全部向后兼容）
+- **多边形楼阁** `buildTower({ plan: 'hex'|'oct', size, storeys, … })`：六角 / 八角平面（自鸣钟楼、多宝琉璃楼阁）。
+  `size` = 底层檐柱外接圆直径（默认 9，bays/depth 忽略）；其余参数同 buildTower：`heights`、`lower: 'gallery'|'open'|'closed'`、
+  `gallery`、`setback`、`waist`、`pingzuoH`、`balcony`、`upperGallery`、`seats`、`guaLuo`、`doors`（front/back/sides）、`roof` 忽略（顶层恒为攒尖 + 宝顶，
+  `finial: 'gold'|'tile'`、`finialH`、`k1` 可调）、`tiles`、`dougong`（角科沿角平分线 + 两向）、`painting`、`columnColor`、
+  `platform: { height, material, balustrade, steps: 'front'|'both'|'all'|'none' }`、`rng`、`detail`、`lod`。
+  正面（入口边）朝 +Z。userData 同 buildTower（floors、eaveY、height、slots、footprint `{ r, hw, hd }`）。
+  例：自鸣钟楼 `{ plan:'hex', size: 8, storeys: 2, tiles: 'yellow_green_edge', dougong: 'sandou', painting: 'xuanzi' }`（约 9 万三角形，preview）；
+  八角三层 `{ plan:'oct', size: 9, storeys: 3, tiles:'green_yellow_edge', dougong:'wucai', painting:'hexi' }`。
+- **平坐**（矩形与多边形楼阁）：滴珠板改为彩画长条（图集 `dizhu.0/1`：绿地青如意 + 金线）；原来的托木换成**平坐斗栱**
+  （一斗三升一排 + 平板枋，斗口按腰檐到楼板的空间自动取；空间不足或 detail ≤ 0.5 退回托木）。
+- **斗形分层**：detail > 0.75 时斗做成斗耳 / 斗腰 / 斗底三段（斗底两段内收成鰤），坐斗斗耳开十字槽；detail < 0.6 时斗退为单个棱台。
+  `dougongGeometry(kind, dk, pal, grade, corner, hq)`：hq = true | false | 'lo'。
+- **正吻 / 垂兽**：改为"雕刻板"造型（扁平琉璃构件 + 两级倒角 + 两面浮雕：怒目、粗眉、双角、鼻、须、唇线、鳞、龙爪、尾涡分节；剑把、背兽）。
+  轮廓锐利；三角形 q1 约 3.5k（原 SDF 9.8k）。走兽仍为 SDF。
+- **和玺龙**：龙身加粗、起伏更大（约 1.3 个波）、龙头加大、四足伸展，不再像"爬行的蜥蜴"。
+- **琉璃**：紫琉璃改为 ref5 的灰紫 `[0.085, 0.054, 0.08]`（粗糙度 0.34）；绿琉璃压深 `[0.042, 0.15, 0.062]`；清漆层减弱（俯视不再泛薄荷色）；
+  黄琉璃釉色不均：每块瓦上淡下深的流釉、个别釉薄发白 / 火候高偏橙、成片批次色差与中频斑驳。
+- **园墙** `buildGardenWall(points[[x,y,z]…], { style:'tiger'|'grey'|'white', height 3.6, thickness 0.9, capTiles, gates:[{ at, heading?, bays?, tiles?, detail?, lod?, name? }], gaps, skip(x,z), chunk, step, detail, lod })`：
+  数公里级的随地形园墙（墙身收分、冰盘檐、两坡布瓦墙帽 + 清水脊，瓦垄由着色器画），门楼为三开间歇山门殿（实榻大门）。
+  返回 Group：children = 墙块（按 chunk 米分块，便于剔除）+ 门楼；userData `{ length, gates:[{pos, heading, group}], runs, triangles }`。每 10 m 约 26 三角形。
+  世界里的园墙由 changchun 模块（src/sites/changchun/gardenwall.js）沿 gardenSD = −2.5 生成，`?gardenWall=0` 可关。
+- **阴影**：材质键 `painted`（梁枋、斗栱、槅扇、挂落）、`dark`、`paving`/`path`/`pebble` 的网格不再投影（都在屋檐阴影里或贴地），
+  `userData.castShadow = false`（Kit.finalize 与 mergeByMaterial 都会设；`{ castAll: true }` 恢复）。山花板改用 `painted:cast`（同材质，投影）。
+- **LOD 再压**：筒瓦截面 det<0.95 用 5×det 段、沿坡非均匀分段（檐口端密）；中景（detail < 0.6）石栏杆用简化版、木栏杆 / 挂落（< 0.55）用色板。
+  七开间和玺殿：detail 1 = 306k，detail 0.5 = 95k（原 154k），far = 12k；三层楼阁 590k / 273k（原 326k）/ 26k。
+- **测试**：`?module=arch_cn&set=5`（views 0–6：全景、六角楼、八角三层楼平坐、紫琉璃、绿/黄琉璃俯视、园墙门楼、斗形仰视）；`&tris=1` 打印三座样板建筑分 LOD、分材质的三角形数。

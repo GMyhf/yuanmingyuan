@@ -16,7 +16,9 @@ import { SKY } from '../core/sky.js';
 import { G, posAt } from './jets.js';
 import { sdPolygon } from '../world/heightfield.js';
 
-const VERT = /* glsl */`
+// 顶点：sprayPos() 算出粒子面片顶点的世界坐标并写好 varyings；宿主是 MeshLambertMaterial
+// （为了让 three 的级联阴影 + 云影算出"这一点照到多少太阳"），见 build()。
+const VERT_HEAD = /* glsl */`
 attribute vec3 iPos;   // 发射点
 attribute vec4 iV;     // 初速度 xyz (m/s), 尺寸 (m)
 attribute vec4 iP;     // 寿命 (s), 相位, 种子, 种类
@@ -24,9 +26,9 @@ attribute vec4 iW;     // 可见区间起, 止, 密度, 重力倍数
 uniform float uTime;
 uniform vec3 uWind;
 uniform float uPixK;     // 一个像素在单位距离处的世界尺寸
-varying vec2 vUv; varying vec3 vW; varying vec3 vL; varying float vA; varying float vSeed; varying float vAge; varying float vKind; varying float vSize; varying vec2 vSun2;
 uniform vec3 uSunDir;
-void main(){
+varying vec2 vUv; varying vec3 vW; varying vec3 vL; varying float vA; varying float vSeed; varying float vAge; varying float vKind; varying float vSize; varying vec2 vSun2;
+vec3 sprayPos(){
   float life = max(iP.x, 0.05);
   float age = fract(uTime / life + iP.y);
   float t = age * life;
@@ -70,14 +72,11 @@ void main(){
   vA = iW.z * vis * fin * wk;
   vec3 sv = (viewMatrix * vec4(normalize(uSunDir), 0.0)).xyz;
   vSun2 = sv.xy;
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-#ifndef SPRAY_DEBUG
-  if (vA < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-#endif
+  return wp;
 }
 `;
 
-const FRAG = /* glsl */`
+const FRAG_HEAD = /* glsl */`
 ${ATMO_GLSL}
 ${NOISE_GLSL}
 uniform float uTime;
@@ -85,7 +84,14 @@ uniform vec3 uSunIrr;
 uniform vec3 uSkyAmb;
 uniform vec4 uK;        // x 总不透明度, y 太阳增益, z 天空增益, w 白沫增益
 varying vec2 vUv; varying vec3 vW; varying vec3 vL; varying float vA; varying float vSeed; varying float vAge; varying float vKind; varying float vSize; varying vec2 vSun2;
-void main(){
+`;
+
+// 片元主体（替换 Lambert 的 opaque_fragment）：cgShK = 本点受太阳直射的比例（级联阴影 × 云影），
+// 由 Lambert 的直射漫射反推：法线指向太阳、反照率 1 → directDiffuse = 太阳辐照 × 阴影 / π。
+const FRAG_BODY = /* glsl */`
+{
+  float cgShK = clamp(dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722)) * PI / max(dot(uSunIrr, vec3(0.2126, 0.7152, 0.0722)), 1e-4), 0.0, 1.0);
+
   float r2 = dot(vUv, vUv);
   float a, lit = 1.0;
   if (vKind > 3.5) {
@@ -108,8 +114,8 @@ void main(){
     float beads = 0.45 + 0.55 * cgVnoise2(vec2(vSeed * 37.0, along * 2.5 + vSeed * 11.0));
     a = exp(-across * across * 4.0) * (1.0 - along * along) * beads * 1.6;
     // 少数水滴正好把太阳反射 / 折射进镜头：一闪一闪的亮点（确定性：只依赖种子与时间）
-    float gl = fract(sin(vSeed * 7919.0 + floor(uTime * 12.0 + vSeed * 5.0) * 1.37) * 43758.5);
-    lit = 0.7 + 2.6 * smoothstep(0.9, 1.0, gl);
+    float glint = fract(sin(vSeed * 7919.0 + floor(uTime * 12.0 + vSeed * 5.0) * 1.37) * 43758.5);
+    lit = 0.7 + 2.6 * smoothstep(0.9, 1.0, glint);
   } else {
     if (r2 > 1.0) discard;
     float f = (vKind < 1.5 ? 2.6 : 1.6) / max(vSize, 0.1);
@@ -138,7 +144,7 @@ void main(){
   float mu = dot(-V, normalize(uSunDir));
   float gg = 0.65;
   float hg = (1.0 - gg * gg) / pow(max(1.0 + gg * gg - 2.0 * gg * mu, 1e-3), 1.5) / 12.566;
-  vec3 sun = uSunIrr * 0.08;
+  vec3 sun = uSunIrr * 0.08 * cgShK;
   vec3 col = uSkyAmb * uK.z * (0.8 + 0.4 * lit) + sun * uK.y * ((0.1 + 0.3 * lit) + min(2.0 * hg, 1.6));
   vec3 A = atmoApply(vec3(0.0), vW);
   vec3 B = atmoApply(vec3(1.0), vW) - A;
@@ -181,6 +187,24 @@ export class SprayBuilder {
       // 水滴 3~8 mm（拖影长度由速度决定）；单颗不透明度低，成群才显出水幕
       this.add({ pos: J.p0, vel: v, size: rng.range(0.004, 0.009) * (big ? 1.3 : 1), life: T, phase: rng.random(), seed: rng.random(), kind: 0, vis: [start, 0.985], density: rng.range(0.3, 0.75) });
     }
+    // ---- 水冠：竖直高喷在顶点失速后向四周翻出、下坠的水滴（与 jets.js 的水瓣衔接），外圈一团团白水
+    if (J.kind === 'vertical' && h > 0.6) {
+      const top = posAt(J.p0, J.v0, J.apexT);
+      const vh0 = 0.27 * Math.sqrt(G * h);
+      const nC = Math.round((40 + 40 * h) * density);
+      for (let i = 0; i < nC; i++) {
+        const a = rng.random() * Math.PI * 2, vh = vh0 * rng.range(0.35, 1.25), vy = rng.range(-0.3, 0.7) * Math.sqrt(h) * 0.35;
+        const p = [top[0] + Math.cos(a) * J.r0 * 2, top[1] - rng.range(0, 0.05) * h, top[2] + Math.sin(a) * J.r0 * 2];
+        const v = [Math.cos(a) * vh, vy, Math.sin(a) * vh];
+        this.add({ pos: p, vel: v, size: rng.range(0.004, 0.01), life: flight(p[1], v, J.level), phase: rng.random(), seed: rng.random(), kind: 0, vis: [0.0, 0.985], density: rng.range(0.35, 0.8) });
+      }
+      const nK = Math.round((6 + 2 * h) * density);
+      for (let i = 0; i < nK; i++) {
+        const a = (i / Math.max(1, nK)) * Math.PI * 2 + rng.range(-0.3, 0.3), vh = vh0 * rng.range(0.5, 0.9);
+        const p = [top[0] + Math.cos(a) * J.r0 * 3, top[1] - rng.range(0.0, 0.04) * h, top[2] + Math.sin(a) * J.r0 * 3];
+        this.add({ pos: p, vel: [Math.cos(a) * vh, rng.range(0.0, 0.4), Math.sin(a) * vh], size: (0.09 + 0.025 * h) * rng.range(0.7, 1.2), life: rng.range(0.35, 0.6), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 0.9], density: rng.range(0.15, 0.28), gravity: 1 });
+      }
+    }
     // ---- 水花团（破碎段、顶部）
     const nP = Math.round((big ? 8 + 4 * h : 4 + 3 * spd * J.T) * density);
     for (let i = 0; i < nP; i++) {
@@ -221,7 +245,14 @@ export class SprayBuilder {
       for (let i = 0; i < nS; i++) {
         const vy = rng.range(0.6, 1.0) * Math.min(3.2, 0.25 * impactV + 0.4) * (J.hit ? 0.5 : 1);
         const a = rng.random() * Math.PI * 2, vh = rng.range(0.15, 0.6) * vy;
-        this.add({ pos: [L[0] + rng.gauss(0, 0.03), L[1], L[2] + rng.gauss(0, 0.03)], vel: [Math.cos(a) * vh, vy, Math.sin(a) * vh], size: rng.range(0.008, 0.016), life: J.hit ? Math.sqrt(2 * Math.max(0.2, L[1] - J.level) / G) + vy / G : (2 * vy) / G, phase: rng.random(), seed: rng.random(), kind: 3, vis: [0.02, 0.97], density: rng.range(0.4, 0.9) });
+        this.add({ pos: [L[0] + rng.gauss(0, 0.03), L[1], L[2] + rng.gauss(0, 0.03)], vel: [Math.cos(a) * vh, vy, Math.sin(a) * vh], size: rng.range(0.008, 0.016), life: J.hit && !J.hitFoam ? Math.sqrt(2 * Math.max(0.2, L[1] - J.level) / G) + vy / G : (2 * vy) / G, phase: rng.random(), seed: rng.random(), kind: 3, vis: [0.02, 0.97], density: rng.range(0.4, 0.9) });
+      }
+      if (J.hit && J.hitFoam) {
+        // 跌水落进下一级水槽：槽里翻起一小片白沫 + 一团水花（槽窄，白沫小）
+        const fr = 0.06 + 0.02 * impactV;
+        for (let i = 0; i < 2; i++) this.add({ pos: [L[0], L[1] + 0.012, L[2]], vel: [0, 0, 0], size: fr * (i ? 1.5 : 1), life: i ? 2.6 : 1.3, phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: i ? 0.4 : 0.75, gravity: 0 });
+        this.add({ pos: [L[0], L[1] + 0.03, L[2]], vel: [0, 0.15, 0], size: 0.07, life: rng.range(0.5, 0.9), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 1], density: 0.35, gravity: 0 });
+        continue;
       }
       if (J.hit) {
         // 射在铜像身上：溅成一团水花，并顺着身体滴落
@@ -249,6 +280,7 @@ export class SprayBuilder {
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = quad.index;
     geo.setAttribute('position', quad.getAttribute('position'));
+    geo.setAttribute('normal', quad.getAttribute('normal'));   // 占位：有 normal 属性 three 才不按平直着色编译（法线在着色器里换成太阳方向）
     // 绘制顺序：白沫 → 雾 → 水花 → 水滴（大致由远及近的层次）
     const order = { 4: 0, 2: 1, 1: 2, 0: 3, 3: 4 };
     this.items.sort((a, b) => order[a.kind] - order[b.kind]);
@@ -273,24 +305,42 @@ export class SprayBuilder {
       uSkyAmb: { value: new THREE.Color(0.9, 1.0, 1.15) },
       uK: { value: new THREE.Vector4(1.0, 1.0, 1.6, 1.0) },
     };
-    const mat = new THREE.ShaderMaterial({
-      name: 'fountainSpray',
-      uniforms: this.uniforms,
-      vertexShader: VERT, fragmentShader: FRAG,
+    // 宿主材质：MeshLambert（引擎给它注入级联阴影 + 大气 + 云影）。顶点换成粒子面片，法线指向太阳，
+    // 片元里用 Lambert 算出的直射漫射反推阴影系数，再按原来的软粒子散射模型输出预乘颜色。
+    const mat = new THREE.MeshLambertMaterial({
+      name: 'fountainSpray', color: 0xffffff,
       transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
       blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      fog: false,
     });
+    mat.toneMapped = false;
     if (this.debug) mat.defines = { SPRAY_DEBUG: 1 };   // ?sprayDebug=1：按种类着纯色
+    const U = this.uniforms;
+    mat.userData.shaderKey = 'fountainSpray-v2';
+    mat.onBeforeCompile = (shader) => {
+      for (const k of ['uTime', 'uWind', 'uPixK', 'uSunIrr', 'uSkyAmb', 'uK']) shader.uniforms[k] = U[k];
+      for (const k in U) if (!(k in shader.uniforms)) shader.uniforms[k] = U[k];
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\n' + VERT_HEAD)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(uSunDir);')
+        .replace('#include <begin_vertex>', 'vec3 transformed = sprayPos();')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+#ifndef SPRAY_DEBUG
+  if (vA < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
+        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+        .replace('#include <opaque_fragment>', FRAG_BODY)
+        .replace('#include <fog_fragment>', '');
+    };
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'fountainSpray';
     mesh.frustumCulled = false;
     mesh.renderOrder = 10;
-    mesh.castShadow = false; mesh.receiveShadow = false;
-    mesh.userData.castShadow = false; mesh.userData.receiveShadow = false;
-    mesh.userData.noPatch = true;
+    mesh.castShadow = false; mesh.receiveShadow = true;
+    mesh.userData.castShadow = false; mesh.userData.receiveShadow = true;
     this.mesh = mesh;
     this.count = n;
     return mesh;

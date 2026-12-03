@@ -209,7 +209,8 @@ export function balustrade(kit, pts, o = {}) {
   const st = kit.mb(o.matKey || 'marble');
   const H = o.height ?? 1.0, ps = o.postSp ?? 1.55, pw = 0.2;
   const det = o.detail ?? 1;
-  const far = o.lod === 'far' || det < 0.42;
+  // 第 4 轮：中景（detail < 0.6，约 60 m 以外）也用简化栏杆（地栿 + 素望柱 + 栏板 + 寻杖），七开间殿省约 4.5 万三角形
+  const far = o.lod === 'far' || det < 0.6;
   for (let k = 0; k < pts.length - 1; k++) {
     const a = pts[k], b = pts[k + 1];
     const dx = b[0] - a[0], dz = b[2] - a[2], dy = b[1] - a[1];
@@ -439,8 +440,8 @@ const _dgCache = new Map();
  * kind: 'sandou'(一斗三升) | 'wucai'(五踩) | 'qicai'(七踩)；dk: 斗口(m)；pal: 0/1 青绿互换；grade: 'G'(金线)|'W'(墨线白粉)
  * 返回 { mb, height, proj }
  */
-export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false) {
-  const key = `${kind}:${dk.toFixed(3)}:${pal}:${grade}:${corner ? 1 : 0}`;
+export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, hq = false) {
+  const key = `${kind}:${dk.toFixed(3)}:${pal}:${grade}:${corner ? 1 : 0}:${hq === 'lo' ? 'lo' : hq ? 1 : 0}`;
   if (_dgCache.has(key)) return _dgCache.get(key);
   const mb = new MeshBuilder();
   const A = atlasRect('swatch', (pal ? 'green' : 'blue') + grade, 4), B = atlasRect('swatch', (pal ? 'blue' : 'green') + grade, 4);
@@ -448,7 +449,35 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false) 
   const steps = kind === 'qicai' ? 3 : kind === 'wucai' ? 2 : 0;
   const armH = 1.4 * dk, lvl = 2 * dk;
   // 斗：上方下收
-  const dou = (x, y, z, w, d, hh, uv) => {
+  const dou = (x, y, z, w, d, hh, uv, ears = false) => {
+    if (hq === 'lo') {
+      // 中景：斗只做一个上大下小的棱台（12 三角形，原 22）
+      const a = [[x - w * 0.36, y, z - d * 0.36], [x + w * 0.36, y, z - d * 0.36], [x + w * 0.36, y, z + d * 0.36], [x - w * 0.36, y, z + d * 0.36]];
+      const b = [[x - w / 2, y + hh, z - d / 2], [x + w / 2, y + hh, z - d / 2], [x + w / 2, y + hh, z + d / 2], [x - w / 2, y + hh, z + d / 2]];
+      hexa(mb, a, b, () => uv4(uv()), undefined, false);
+      return;
+    }
+    if (hq) {
+      // 第 4 轮：清式斗形分层——斗耳 0.4、斗腰 0.2、斗底 0.4（斗底内收并带鰤（凹弧）），
+      // 斗耳与斗腰之间退进一线；坐斗的斗耳按十字口开槽（四角四块耳）。
+      const yE = y + hh * 0.6, yW = y + hh * 0.4;
+      const wi = w - dk * 0.08, di = d - dk * 0.08;
+      box(mb, [x - wi / 2, yW, z - di / 2], [x + wi / 2, yE, z + di / 2], { uv, faces: { top: false, bottom: false } });
+      if (ears) {
+        const gx = dk * 0.55, gz = dk * 0.55;   // 槽口半宽（容拱 / 翘）
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const xa = sx < 0 ? x - w / 2 : x + gx, xb = sx < 0 ? x - gx : x + w / 2;
+          const za = sz < 0 ? z - d / 2 : z + gz, zb = sz < 0 ? z - gz : z + d / 2;
+          box(mb, [xa, yE, za], [xb, y + hh, zb], { uv, faces: { bottom: false } });
+        }
+        box(mb, [x - w / 2 + dk * 0.04, yE, z - d / 2 + dk * 0.04], [x + w / 2 - dk * 0.04, yE + hh * 0.08, z + d / 2 - dk * 0.04], { uv });
+      } else box(mb, [x - w / 2, yE, z - d / 2], [x + w / 2, y + hh, z + d / 2], { uv, faces: { bottom: false } });
+      // 斗底：两段内收（上缓下急，读成凹弧鰤）
+      const ring = (s, yy) => [[x - w * s / 2, yy, z - d * s / 2], [x + w * s / 2, yy, z - d * s / 2], [x + w * s / 2, yy, z + d * s / 2], [x - w * s / 2, yy, z + d * s / 2]];
+      hexa(mb, ring(0.86, y + hh * 0.16), ring(wi / w, yW), () => uv4(uv()), undefined, true);
+      hexa(mb, ring(0.72, y), ring(0.86, y + hh * 0.16), () => uv4(uv()), undefined, false);
+      return;
+    }
     const t = hh * 0.4, bot = hh * 0.6;
     box(mb, [x - w / 2, y + bot, z - d / 2], [x + w / 2, y + hh, z + d / 2], { uv });
     const a = [[x - w * 0.36, y, z - d * 0.36], [x + w * 0.36, y, z - d * 0.36], [x + w * 0.36, y, z + d * 0.36], [x - w * 0.36, y, z + d * 0.36]];
@@ -479,7 +508,7 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false) 
     for (let i = b0; i < mb.count; i++) { mb.U.a[i * 2] = lerp(r[0], r[2], clamp((mb.P.a[i * 3 + 2] - z0) / (z1 - z0 + dk), 0, 1)); mb.U.a[i * 2 + 1] = lerp(r[1], r[3], clamp((mb.P.a[i * 3 + 1] - y + dk) / (armH + dk), 0, 1)); }
   };
   // 坐斗
-  dou(0, 0, 0, 3 * dk, 3 * dk, 2 * dk, uB);
+  dou(0, 0, 0, 3 * dk, 3 * dk, 2 * dk, uB, true);
   let y = 2 * dk * 0.6 + 0.8 * dk * 0.5;
   y = 1.2 * dk;
   if (steps === 0) {

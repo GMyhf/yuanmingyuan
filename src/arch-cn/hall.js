@@ -331,13 +331,13 @@ export function buildFrame(kit, f) {
   if (big) {
     const yD0 = yC + bh1 * 0.38;
     const kind = dg;
-    let gInfo = dougongGeometry(kind, dk, 0, paint === 'hexi' ? 'G' : 'W');
+    let gInfo = dougongGeometry(kind, dk, 0, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
     dgH = gInfo.height; proj = gInfo.proj;
     const mbP = kit.mb('painted');
     const farLod = f.lod === 'far';
     const place = (x, z, ang, pal) => {
       if (farLod) return;
-      const gi = dougongGeometry(kind, dk, pal, paint === 'hexi' ? 'G' : 'W');
+      const gi = dougongGeometry(kind, dk, pal, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
       mbP.push(); mbP.translate(x, yD0, z); mbP.rotateY(ang); mbP.merge(gi.mb); mbP.pop();
     };
     if (farLod) {

@@ -3,7 +3,7 @@
 // 用 SDF 拼出可辨认的动物造型（src/sculpt/mesher.js 的 surface nets 网格化），每种造型只网格化一次并缓存成 MeshBuilder，
 // 之后按变换并入屋面瓦 builder——几百只走兽也只是复制顶点。
 // 名义尺寸：走兽高 1（坐姿，底面 y=0），面朝 +Z（朝戗脊外端）；正吻高 1，局部 +X 向外（脊端），-X 朝脊内（龙口）。
-import { MeshBuilder } from './geom.js';
+import { MeshBuilder, extrudeXY, lathe } from './geom.js';
 import { meshSDF, sd } from '../sculpt/mesher.js';
 
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
@@ -214,18 +214,193 @@ function bake(key, sdf, min, max, cell) {
 export function beastMesh(kind, q = 1) {
   const key = `b:${kind}:${q}`;
   if (_cache.has(key)) return _cache.get(key);
+  if (kind === 'chuishou') { const mb = chuishouSlab(q); flatUV(mb); _cache.set(key, mb); return mb; }
   const def = (DEF[kind] || DEF.long)();
   return bake(key, unionSDF(def.prims, 0.045, def.subs || []), [-0.32, -0.02, -0.5], [0.32, 1.12, 0.45], q ? 1 / 22 : 1 / 15);
 }
-/** 正吻（龙吻）缓存几何：高 1，厚 w（相对高），+X 向外 */
+/** 正吻（龙吻）缓存几何：高 1，厚 w（相对高），+X 向外。
+ *  第 4 轮：改为"雕刻板"造型——清式大吻本是近乎扁平的琉璃构件，轮廓清晰、两面浮雕。各部件（吻座、吻身、龙头、
+ *  吻尾涡卷、背鳍、剑把、背兽）分别挤出，吻身与龙头带两级倒角；两面浮雕：怒目（眼眶 + 眼珠）、粗眉、双角、
+ *  鳞片、龙爪、尾涡分节。轮廓锐利，4K 近景下读得出五官；三角形约 q1 3.5k / q0 1.2k（第 3 轮 SDF 9.8k / 3.3k）。 */
 export function wenMesh(w = 0.3, q = 1) {
-  const key = `w3:${w.toFixed(2)}:${q}`;
+  const key = `w4:${w.toFixed(2)}:${q}`;
   if (_cache.has(key)) return _cache.get(key);
-  return bake(key, wenSDF(w), [-0.72, -0.02, -w * 0.75], [0.54, 1.2, w * 0.75], q ? 1 / 38 : 1 / 22);
+  const mb = wenSlab(w, q);
+  flatUV(mb);
+  _cache.set(key, mb);
+  return mb;
+}
+
+// ------------------------------------------------------------------ 雕刻板造型工具（第 4 轮）
+/** 瓦面着色器按 uv 画脊筒子接缝；雕刻件用常量 uv，避免表面出现条纹 */
+function flatUV(mb) { for (let i = 0; i < mb.count; i++) { mb.U.a[i * 2] = 0.5; mb.U.a[i * 2 + 1] = 0.25; } }
+const AUXW = [0.15, 0.4, 0, 2];
+function ccw(pts) { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a >= 0 ? pts : pts.slice().reverse(); }
+function inset(pts, d) {
+  const P = ccw(pts), n = P.length;
+  return P.map((p, i) => {
+    const a = P[(i - 1 + n) % n], b = P[(i + 1) % n];
+    // 两条邻边外法线的平均（角平分线方向），按夹角补偿
+    const e1 = [p[0] - a[0], p[1] - a[1]], e2 = [b[0] - p[0], b[1] - p[1]];
+    const l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+    const n1 = [e1[1] / l1, -e1[0] / l1], n2 = [e2[1] / l2, -e2[0] / l2];
+    let mx = n1[0] + n2[0], my = n1[1] + n2[1]; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+    const c = Math.max(0.35, mx * n1[0] + my * n1[1]);
+    return [p[0] - mx * d / c, p[1] - my * d / c];
+  });
+}
+/** 带倒角的挤出：外轮廓厚 ±(t-c)，内缩 c 的轮廓厚 ±t（两级台阶读成斜切边） */
+function slab(mb, pts, t, c = 0) {
+  const P = ccw(pts);
+  if (c > 0) { extrudeXY(mb, P, [], -(t - c), t - c, { aux: AUXW }); extrudeXY(mb, inset(P, c), [], -t, t, { aux: AUXW }); }
+  else extrudeXY(mb, P, [], -t, t, { aux: AUXW });
+}
+/** 两面浮雕：轮廓贴在 z = ±z0，凸起 h */
+function relief(mb, pts, z0, h, sides = [1, -1]) {
+  const P = ccw(pts);
+  for (const s of sides) extrudeXY(mb, P, [], s > 0 ? z0 - 0.002 : -z0 - h, s > 0 ? z0 + h : -z0 + 0.002, { aux: AUXW, back: s < 0, front: s > 0 });
+}
+/** z 向圆顶（眼珠 / 乳钉）：中心 (x, y)，贴在 z = ±z0 */
+function domeZ(mb, x, y, z0, r, h, segs, sides = [1, -1]) {
+  for (const s of sides) {
+    mb.push(); mb.translate(x, y, s * z0); mb.rotateX(s * Math.PI / 2);
+    lathe(mb, [[r, -0.004], [r * 0.92, h * 0.45], [r * 0.6, h * 0.88], [0.001, h]], segs, { aux: AUXW });
+    mb.pop();
+  }
+}
+/** Catmull-Rom 加密折线 */
+function crSpline(pts, sub = 4) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, t2 = t * t, t3 = t2 * t;
+      out.push(p1.map((_, j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+/** 沿中心线（含半宽）生成带状轮廓 */
+function band(path) {
+  const L = [], R = [];
+  for (let i = 0; i < path.length; i++) {
+    const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
+    let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+    const r = path[i][2];
+    L.push([path[i][0] - ty * r, path[i][1] + tx * r]); R.push([path[i][0] + ty * r, path[i][1] - tx * r]);
+  }
+  return [...L, ...R.reverse()];
+}
+// 龙头侧影（朝 -X 张口；正吻与垂兽共用）。坐标：高 1 的正吻局部
+const HEAD = [[-0.04, 0.76], [-0.2, 0.745], [-0.33, 0.715], [-0.45, 0.64], [-0.55, 0.615], [-0.6, 0.665], [-0.655, 0.67], [-0.665, 0.62], [-0.625, 0.55],
+  [-0.575, 0.47], [-0.53, 0.445], [-0.5, 0.465], [-0.47, 0.44], [-0.44, 0.46], [-0.41, 0.435], [-0.37, 0.452], [-0.33, 0.43], [-0.26, 0.42], [-0.18, 0.39],
+  [-0.25, 0.345], [-0.3, 0.33], [-0.34, 0.35], [-0.38, 0.33], [-0.42, 0.345], [-0.47, 0.325], [-0.53, 0.31], [-0.575, 0.27], [-0.56, 0.21], [-0.48, 0.17],
+  [-0.34, 0.15], [-0.18, 0.12], [-0.05, 0.12], [0.02, 0.4], [0.01, 0.62]];
+const BROW = [[-0.47, 0.655], [-0.36, 0.715], [-0.2, 0.72], [-0.12, 0.69], [-0.2, 0.68], [-0.33, 0.67], [-0.43, 0.63]];
+const NOSTRIL = [[-0.62, 0.6], [-0.57, 0.63], [-0.54, 0.6], [-0.57, 0.575]];
+const WHISKER = [[-0.2, 0.35], [-0.08, 0.3], [0.05, 0.22], [0.02, 0.2], [-0.1, 0.27], [-0.2, 0.32]];
+function wenSlab(w, q) {
+  const mb = new MeshBuilder();
+  const hi = q >= 1;
+  const t = w / 2, hw = w * 0.62;
+  // 吻座
+  slab(mb, [[-0.42, 0], [0.36, 0], [0.36, 0.06], [0.33, 0.09], [-0.4, 0.09], [-0.42, 0.06]], t + 0.03, hi ? 0.012 : 0);
+  // 吻身
+  const body = [[-0.08, 0.08], [0.3, 0.08], [0.315, 0.3], [0.3, 0.55], [0.27, 0.74], [0.18, 0.82], [0.08, 0.87], [-0.06, 0.87], [-0.1, 0.72]];
+  slab(mb, body, t, hi ? 0.02 : 0);
+  // 龙头（比吻身厚）
+  slab(mb, HEAD, hw, hi ? 0.025 : 0);
+  // 吻尾：自吻身顶部向上、再向外翻卷成涡
+  const tp = [[0.04, 0.8, 0.14], [0.02, 0.95, 0.12], [0.14, 1.07, 0.1], [0.32, 1.04, 0.088], [0.415, 0.89, 0.078], [0.35, 0.745, 0.068], [0.21, 0.72, 0.056], [0.14, 0.81, 0.046], [0.19, 0.9, 0.036], [0.27, 0.88, 0.026]];
+  const tail = crSpline(tp, hi ? 5 : 3);
+  slab(mb, band(tail), w * 0.42, hi ? 0.016 : 0);
+  // 背鳍（外侧一排锯齿）
+  const fin = [[0.24, 0.2]];
+  for (let i = 0; i < 6; i++) { const y = 0.22 + i * 0.09; fin.push([0.29, y], [0.405 - i * 0.01, y + 0.075], [0.3, y + 0.06]); }
+  fin.push([0.24, 0.78]);
+  slab(mb, fin, 0.032, 0);
+  // 剑把（斜插在背上）：柄、护手、剑首
+  slab(mb, [[-0.11, 0.84], [-0.06, 0.84], [-0.12, 1.12], [-0.17, 1.12]], 0.032, 0);
+  slab(mb, [[-0.19, 0.9], [-0.02, 0.92], [-0.02, 0.96], [-0.19, 0.94]], 0.065, hi ? 0.01 : 0);
+  slab(mb, [[-0.185, 1.1], [-0.11, 1.1], [-0.12, 1.16], [-0.175, 1.16]], 0.05, 0);
+  // 背兽：小兽头朝外（复用套兽造型）
+  {
+    const ts = taoshouMesh(0);
+    mb.push(); mb.translate(0.34, 0.5, 0); mb.rotateY(Math.PI / 2); mb.scale(0.17, 0.17, 0.17);
+    mb.merge(ts);
+    mb.pop();
+  }
+  // 两面：眼、眉、角、鼻、须
+  domeZ(mb, -0.31, 0.6, hw, 0.062, 0.03, hi ? 12 : 6);
+  domeZ(mb, -0.315, 0.6, hw + 0.026, 0.03, 0.026, hi ? 10 : 5);
+  relief(mb, BROW, hw, 0.035);
+  for (const s of [1, -1]) {
+    // 双角：贴在龙头两侧外沿向后上方伸出
+    const horn = ccw([[-0.14, 0.7], [-0.05, 0.735], [0.1, 0.86], [0.17, 0.94], [0.11, 0.92], [0.0, 0.84], [-0.13, 0.765]]);
+    extrudeXY(mb, horn, [], s > 0 ? hw * 0.55 : -hw * 0.55 - 0.05, s > 0 ? hw * 0.55 + 0.05 : -hw * 0.55, { aux: AUXW });
+  }
+  if (hi) {
+    relief(mb, NOSTRIL, hw, 0.022);
+    relief(mb, WHISKER, hw, 0.02);
+    // 上唇线、下颚线（细棱）
+    relief(mb, band(crSpline([[-0.6, 0.56, 0.008], [-0.48, 0.5, 0.008], [-0.3, 0.47, 0.007], [-0.16, 0.45, 0.005]], 3)), hw, 0.012);
+    relief(mb, band(crSpline([[-0.54, 0.24, 0.008], [-0.4, 0.2, 0.008], [-0.22, 0.18, 0.006]], 3)), hw, 0.012);
+    // 鳞片：吻身两面，错行排列的半圆鳞
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+      const cx = 0.07 + c * 0.075 + (r % 2) * 0.037, cy = 0.8 - r * 0.065;
+      if (cx > 0.27 || cy < 0.6) continue;
+      const sc = []; for (let k = 0; k <= 6; k++) { const a = Math.PI * (k / 6); sc.push([cx + Math.cos(a) * 0.032, cy - Math.sin(a) * 0.03]); }
+      relief(mb, sc, t, 0.012);
+    }
+    // 龙爪：前臂 + 三趾
+    relief(mb, band(crSpline([[0.26, 0.62, 0.032], [0.17, 0.56, 0.03], [0.1, 0.5, 0.026]], 3)), t, 0.03);
+    for (let k = -1; k <= 1; k++) relief(mb, band([[0.11, 0.5, 0.018], [0.05 + k * 0.01, 0.47 + k * 0.035, 0.012], [0.02 + k * 0.02, 0.45 + k * 0.05, 0.004]]), t, 0.03);
+    // 尾涡分节棱
+    for (let i = 3; i < tail.length - 3; i += 3) {
+      const a = tail[i - 1], b = tail[i + 1], p = tail[i];
+      let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+      const r = p[2] * 0.95;
+      relief(mb, [[p[0] - ty * r - tx * 0.008, p[1] + tx * r - ty * 0.008], [p[0] - ty * r + tx * 0.008, p[1] + tx * r + ty * 0.008], [p[0] + ty * r + tx * 0.008, p[1] - tx * r + ty * 0.008], [p[0] + ty * r - tx * 0.008, p[1] - tx * r - ty * 0.008]], w * 0.42, 0.014);
+    }
+  }
+  return mb;
 }
 /** 套兽缓存几何（头长约 1，+Z 朝外，原点 = 套筒中心偏前） */
 export function taoshouMesh(q = 1) {
   const key = `t:${q}`;
   if (_cache.has(key)) return _cache.get(key);
   return bake(key, taoshouSDF(), [-0.42, -0.36, -0.56], [0.42, 0.48, 0.58], q ? 1 / 22 : 1 / 11);
+}
+
+/** 垂兽 / 戗兽（第 4 轮）：雕刻板造型——兽座 + 张口龙头侧影（与正吻同一龙头轮廓）+ 后掠双角 + 鬃卷，两面眼、眉浮雕。
+ *  高 1、面朝 +Z（龙口朝戗脊外端），x 为厚度方向。 */
+function chuishouSlab(q) {
+  const mb = new MeshBuilder();
+  const hi = q >= 1;
+  const hw = 0.17;
+  mb.push(); mb.rotateY(Math.PI / 2);
+  // 兽座（脊筒子上的方座）
+  slab(mb, [[-0.36, 0], [0.3, 0], [0.3, 0.2], [0.26, 0.24], [-0.32, 0.24], [-0.36, 0.2]], 0.2, hi ? 0.015 : 0);
+  // 龙头：正吻龙头轮廓整体上移、外移
+  const H2 = HEAD.map(([x, y]) => [x * 0.95 + 0.22, y * 0.95 + 0.14]);
+  slab(mb, H2, hw, hi ? 0.02 : 0);
+  // 后颈与鬃卷（向后上方的一排卷）
+  slab(mb, [[0.18, 0.2], [0.3, 0.24], [0.33, 0.5], [0.3, 0.74], [0.2, 0.86], [0.12, 0.8], [0.2, 0.5]], hw * 0.8, hi ? 0.015 : 0);
+  const mane = crSpline([[0.24, 0.84, 0.05], [0.34, 0.95, 0.04], [0.42, 0.9, 0.032], [0.4, 0.82, 0.024], [0.35, 0.84, 0.014]], hi ? 4 : 2);
+  slab(mb, band(mane), hw * 0.55, 0);
+  for (const s2 of [1, -1]) {
+    const horn = ccw([[0.02, 0.83], [0.1, 0.86], [0.26, 1.0], [0.32, 1.06], [0.25, 1.04], [0.1, 0.95], [-0.02, 0.88]]);
+    extrudeXY(mb, horn, [], s2 > 0 ? hw * 0.5 : -hw * 0.5 - 0.05, s2 > 0 ? hw * 0.5 + 0.05 : -hw * 0.5, { aux: AUXW });
+  }
+  const ex = (x) => x * 0.95 + 0.22, ey = (y) => y * 0.95 + 0.14;
+  domeZ(mb, ex(-0.31), ey(0.6), hw, 0.06, 0.03, hi ? 10 : 6);
+  domeZ(mb, ex(-0.315), ey(0.6), hw + 0.026, 0.03, 0.026, hi ? 8 : 5);
+  relief(mb, BROW.map(([x, y]) => [ex(x), ey(y)]), hw, 0.035);
+  if (hi) {
+    relief(mb, NOSTRIL.map(([x, y]) => [ex(x), ey(y)]), hw, 0.022);
+    relief(mb, WHISKER.map(([x, y]) => [ex(x), ey(y)]), hw, 0.02);
+  }
+  mb.pop();
+  return mb;
 }

@@ -17,9 +17,10 @@ import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, NOISE_TEX_HEAD, noiseTexture } from '.
 
 export const GLAZE = {
   yellow: { c: [0.56, 0.36, 0.05], rough: 0.22, glazed: 1 },
-  green: { c: [0.06, 0.22, 0.09], rough: 0.22, glazed: 1 },
-  blue: { c: [0.03, 0.07, 0.24], rough: 0.22, glazed: 1 },
-  purple: { c: [0.16, 0.05, 0.14], rough: 0.24, glazed: 1 },
+  // 第 4 轮：绿琉璃压深、偏黄绿（俯视不再被天光洗成薄荷色）；紫琉璃改为 ref5 的灰紫（低饱和、偏暗）
+  green: { c: [0.042, 0.15, 0.062], rough: 0.3, glazed: 1 },
+  blue: { c: [0.03, 0.065, 0.2], rough: 0.24, glazed: 1 },
+  purple: { c: [0.085, 0.054, 0.08], rough: 0.34, glazed: 1 },
   black: { c: [0.02, 0.02, 0.022], rough: 0.2, glazed: 1 },
   grey: { c: [0.105, 0.108, 0.112], rough: 0.82, glazed: 0 },
 };
@@ -95,8 +96,16 @@ const COLOR = /* glsl */ `
     c.g *= 1.0 + 0.12 * (h3 - 0.5);
     // 窑变：少量瓦偏深偏褐
     c = mix(c, c * vec3(0.62, 0.55, 0.5), step(0.93, h2) * 0.8);
-    // 低频不均
-    c *= 0.88 + 0.22 * lo.x;
+    // 第 4 轮：釉色不均——个别瓦釉薄发白（素胎透出）、个别偏橙红（火候高）
+    c = mix(c, c * vec3(1.18, 1.12, 1.25) + vec3(0.03), step(0.955, h3) * 0.7);
+    c = mix(c, c * vec3(1.1, 0.82, 0.6), smoothstep(0.82, 0.9, h1) * step(0.5, h2) * 0.6);
+    // 每块瓦内的流釉：上端釉薄偏淡，下端积釉偏深偏饱和
+    float fvG = fract(vCnUv.y / L);
+    c *= mix(1.08, 0.86, smoothstep(0.15, 0.95, fvG));
+    // 低频不均（成片的批次色差 + 中频斑驳）
+    c *= 0.84 + 0.26 * lo.x;
+    c = mix(c, c * vec3(1.06, 0.95, 0.85), smoothstep(0.55, 0.8, lo.y) * 0.5);
+    c *= 0.93 + 0.14 * mi.x;
   } else {
     // 布瓦：灰黑、偏蓝灰或偏暖灰，大片低频不均
     c *= 0.72 + 0.52 * h1;
@@ -204,7 +213,7 @@ export function tileMaterial(o = {}) {
       name: `tile-${field}${edge !== field ? '-' + edge : ''}`,
       type: anyGlazed ? 'physical' : 'standard',
       params: anyGlazed
-        ? { color: 0xffffff, roughness: 0.25, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.18 }
+        ? { color: 0xffffff, roughness: 0.25, metalness: 0, clearcoat: 0.38, clearcoatRoughness: 0.24, specularIntensity: 0.75 }
         : { color: 0xffffff, roughness: 0.82, metalness: 0 },
       uniforms: {
         uField: { value: new THREE.Vector3(...F.c) },

@@ -10,8 +10,8 @@
 //     brightness should scale their env contribution by 1 / SKY.uEnvScale (engine.registry.skyEnvScale).
 import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
-import { ATMO } from './atmosphere.js';
-import { SKY, createSky, ensureCloudTextures } from './sky.js';
+import { ATMO, stableTexture, installCloudShadowChunk } from './atmosphere.js';
+import { SKY, createSky, ensureCloudTextures, renderCloudShadow } from './sky.js';
 import { LENS } from './pipeline.js';
 
 export const SUN = {
@@ -52,6 +52,7 @@ export class Lighting {
       shadowBias: -0.00012,
     });
     this.csm.fade = true;
+    installCloudShadowChunk(); // lookdev r4：必须在 CSM 替换 lights_pars_begin 之后
     for (const l of this.csm.lights) {
       l.shadow.normalBias = 0.06;
       l.color.copy(SUN.color);
@@ -65,6 +66,42 @@ export class Lighting {
     this.refreshCSM();
     try { ensureCloudTextures(engine.renderer); } catch (e) { console.warn('[sky] cloud noise generation failed', e); }
     this._syncSkyUniforms();
+    // lookdev r4：云影图（见 sky.js renderCloudShadow / atmosphere.js cgCloudShadow）
+    const n = quality.name === 'preview' ? 768 : 1536;
+    this.cloudShadowRT = new THREE.WebGLRenderTarget(n, n, {
+      type: THREE.UnsignedByteType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false,
+    });
+    stableTexture(this.cloudShadowRT.texture);
+    this._csKey = '';
+    this._csBox = [0, 0, 1];
+  }
+
+  /**
+   * lookdev r4：按需重画云影图。覆盖机位前方 14 km 见方（中心在视线方向 5 km 处）；
+   * 太阳、云参数、时间或机位变了才重画（约 1–3 ms），每次都重设 uniform（applyShot 会把 ATMO 还原成默认值）。
+   */
+  updateCloudShadow() {
+    const on = ATMO.uCloudShadow.value > 0 && SKY.uCloudReady.value > 0.5;
+    const box = ATMO.uCloudShadowBox.value;
+    if (!on) { box.w = 0; return; }
+    const cam = this.engine.camera;
+    const f = new THREE.Vector3(); cam.getWorldDirection(f); f.y = 0;
+    if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
+    const size = 14000, ahead = 5000;
+    const q = (v, k) => Math.round(v / k) * k;
+    const cx = q(cam.position.x + f.x * ahead, 250), cz = q(cam.position.z + f.z * ahead, 250);
+    const r4 = (v) => v.toFixed(4);
+    const key = [cx, cz, r4(SUN.dir.x), r4(SUN.dir.y), r4(SUN.dir.z), q(cam.position.x, 50), q(cam.position.z, 50),
+      SKY.uCloudOffset.value.toArray().join(), SKY.uCloudCover.value, SKY.uCloudScale.value, SKY.uCloudBase.value, SKY.uCloudThick.value,
+      SKY.uCloudSigma.value, SKY.uCloudFar.value.toArray().join(), SKY.uCloudSat.value.toArray().join(), SKY.uSkyTime.value.toFixed(2)].join('|');
+    if (key !== this._csKey) {
+      this._csKey = key;
+      this._csBox = [cx, cz, size];
+      renderCloudShadow(this.engine.renderer, this.cloudShadowRT, this._csBox, cam.position, SUN.dir);
+    }
+    ATMO.tCloudShadow.value = this.cloudShadowRT.texture;
+    box.set(this._csBox[0], this._csBox[1], 1 / this._csBox[2], 1);
   }
 
   /** call after camera projection (fov/near/far/aspect) changes */
@@ -119,6 +156,7 @@ export class Lighting {
     }
     this.csm.lightDirection.copy(d).negate();
     this.csm.update();
+    this.updateCloudShadow();
     // volumetrics decorrelate their ray-march jitter per accumulated sub-frame
     SKY.uFrame.value = (SKY.uFrame.value + 1) % 4096;
     this.updateLens();

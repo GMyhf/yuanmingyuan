@@ -479,6 +479,20 @@ export function farLand(x, z) {
     }
     h = Math.max(h, base);
   }
+  // terrain r4：园北中景低丘（圆浑的土丘，长轴随走向旋转；相邻丘之间平滑相接）
+  if (F.lowhills) {
+    for (const [cx, cz, H, ra, rb, az] of F.lowhills) {
+      const dx = x - cx, dz = z - cz;
+      if (dx * dx + dz * dz > (ra * 1.7) ** 2) continue;
+      const a = (az * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
+      const u = (dx * ux + dz * uz) / ra, v = (dz * ux - dx * uz) / rb;
+      const wob = 0.12 * nMtn2.fbm2(x / 420 + cx * 1e-3, z / 420, 2);
+      const q = Math.hypot(u, v) * (1 + wob);
+      if (q > 1.6) continue;
+      const hh = H * Math.max(0, 1 - (q * q) / 2.56) ** 1.8 * (0.86 + 0.24 * nMtn2.fbm2(x / 300 + 7.1, z / 300, 3));
+      h = h + hh - h * hh / Math.max(h + hh, 1) * 0.6; // 软并集：重叠处略高于单丘，不出折线
+    }
+  }
   return h * smoothstep(500, 1800, gs);
 }
 

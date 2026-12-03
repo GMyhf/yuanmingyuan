@@ -14,6 +14,7 @@ import { ATMO_GLSL } from '../core/atmosphere.js';
 import { NOISE_GLSL } from '../core/glsl.js';
 import { hashString } from '../core/rng.js';
 import { SKY } from '../core/sky.js';
+import { PlanarReflection, ALL_WATER } from './reflection.js';
 
 // ------------------------------------------------------------------ 公共 GLSL
 export const WATER_COMMON_GLSL = /* glsl */`
@@ -394,6 +395,7 @@ function pairMeshes(geo, uniforms, common) {
   absorb.castShadow = false; absorb.receiveShadow = false;
   absorb.userData.castShadow = false; absorb.userData.receiveShadow = false;
   absorb.userData.noPatch = true; absorb.userData.isWater = true;
+  ALL_WATER.add(surface); ALL_WATER.add(absorb);
   return { surface, absorb, material: mat, absorbMaterial: absorbMat };
 }
 
@@ -431,9 +433,11 @@ export const POOL_SHARED = { ocean: null, time: { value: 0 } };
  * @param {Engine} [o.engine]
  * @param {number[]} [o.tint]    r3：体散射色（线性 RGB，如墨绿 [0.008, 0.03, 0.022]），给院内小池调深色；缺省沿用湖水
  * @param {number[]} [o.absorb]  r3：吸收系数（每米，RGB），越大越浑、越深色
+ * @param {boolean|'auto'} [o.reflect='auto'] r4：自带平面反射（按本池水位）。'auto' = 水面面积 ≥ 3000 m² 时开启
+ *   （谐奇趣南湖这类开阔湖面：镜头 6 要倒映楼体）；池面在画面里很小时自动跳过反射 pass
  * @returns {THREE.Group} 含 surface（受光）+ absorb（乘法染池底）；group.userData.uniforms 可调
  */
-export async function createPoolWater({ geometry, shape, level = 0, depth = 0.8, calm = 0.35, engine = null, tint = null, absorb = null } = {}) {
+export async function createPoolWater({ geometry, shape, level = 0, depth = 0.8, calm = 0.35, engine = null, tint = null, absorb = null, reflect = 'auto' } = {}) {
   if (!POOL_SHARED.ocean) {
     const { OceanTile } = await import('./ocean.js');
     POOL_SHARED.ocean = new OceanTile({ n: 128, size: 12, wind: 3.0, windDir: 0.9, seed: 5 });
@@ -450,14 +454,43 @@ export async function createPoolWater({ geometry, shape, level = 0, depth = 0.8,
   p.needsUpdate = true;
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
-  const { common, uniforms } = baseUniforms({ level, poolDepth: Math.max(0.05, depth), ocean: POOL_SHARED.ocean, time: POOL_SHARED.time, engine });
+  // r4：开阔的池面自带平面反射
+  let area = 0;
+  {
+    const ix = geo.index, P = geo.attributes.position;
+    const tri = ix ? ix.count : P.count;
+    for (let t = 0; t + 2 < tri; t += 3) {
+      const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2;
+      area += Math.abs((P.getX(b) - P.getX(a)) * (P.getZ(c) - P.getZ(a)) - (P.getX(c) - P.getX(a)) * (P.getZ(b) - P.getZ(a))) * 0.5;
+    }
+  }
+  const useRefl = engine && (reflect === true || (reflect === 'auto' && area >= 3000)) && engine.params?.get?.('poolRefl') !== '0';
+  const reflection = useRefl ? new PlanarReflection(engine, { level, scale: engine.quality?.name === 'preview' ? 0.6 : 0.7 }) : null;
+  const { common, uniforms } = baseUniforms({ level, poolDepth: Math.max(0.05, depth), ocean: POOL_SHARED.ocean, time: POOL_SHARED.time, engine, reflection });
   uniforms.uWaveAmp.value.multiplyScalar(calm / 0.35);
   uniforms.uCalm.value = 0.35;
   if (tint) { uniforms.uScatter.value.fromArray(tint); uniforms.uScatter2.value.fromArray(tint); }
   if (absorb) uniforms.uAbsorb.value.fromArray(absorb);
   const { surface, absorb: absorbMesh } = pairMeshes(geo, uniforms, common);
+  if (reflection) {
+    // 池面投影太小（< 画面高度 6%）时不做反射 pass，倒影退回天空 IBL
+    const _s = new THREE.Sphere(), _v = new THREE.Vector3();
+    surface.onBeforeRender = (renderer, scene, camera) => {
+      _s.copy(geo.boundingSphere).applyMatrix4(surface.matrixWorld);
+      camera.getWorldPosition(_v);
+      const d = Math.max(1, _v.distanceTo(_s.center) - _s.radius * 0.5);
+      const fovR = (camera.fov * Math.PI) / 180;
+      const frac = _s.radius / (d * Math.tan(fovR / 2));
+      if (frac < 0.06) { uniforms.uReflOn.value = 0; return; }
+      uniforms.uReflOn.value = 1;
+      reflection.update(renderer, scene, camera);
+      uniforms.uReflPix.value = (2 * Math.tan(fovR / 2)) / reflection.rt.height;
+    };
+    console.log(`[water] 小水面 ${Math.round(area)} m² 水位 ${level.toFixed(2)}：开启平面反射`);
+  }
   const g = new THREE.Group();
   g.name = 'poolWater';
+  g.userData.reflection = reflection;
   g.add(absorbMesh, surface);
   g.userData.uniforms = uniforms;
   return g;

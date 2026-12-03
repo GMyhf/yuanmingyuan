@@ -12,6 +12,7 @@
 //   leaf.<k>         槅扇（整扇：棂心/绦环板/裙板），k = 0..7（0 步步锦 1 灯笼框 2 龟背锦 3 冰裂纹，4..7 绿边框版本）
 //   plaque           匾额底（蓝地金边）
 //   railing.<k>      木栏杆/倒挂楣子（透空图案做在贴图里，0 楣子 1 坐凳栏杆）
+//   dizhu.<k>        滴珠板 / 挂檐板彩画长条（16:1；0 绿地青如意，1 青地绿如意；第 4 轮）
 // 颜色按 ART_BIBLE 线性反照率换算为 sRGB 绘制（纹理 colorSpace = sRGB）。
 import * as THREE from 'three';
 import { proceduralMaterial, cached } from '../core/materials.js';
@@ -35,6 +36,9 @@ RECTS.plaque = [0, LEAF_Y + 256, 512, 192];
 RECTS['railing.0'] = [0, LEAF_Y + 448, 512, 128];
 RECTS['railing.1'] = [0, LEAF_Y + 576, 512, 128];
 for (let k = 0; k < 8; k++) RECTS['leaf.' + k] = [LEAF_X + k * LEAF_W, LEAF_Y, LEAF_W, LEAF_H];
+// 第 4 轮：滴珠板 / 挂落彩画板（16:1 长条，绿地如意云头 + 金边），占用色块行右半的空白区
+RECTS['dizhu.0'] = [1024, SW_Y, 1024, 32];   // 绿地青如意（楼阁平坐滴珠板）
+RECTS['dizhu.1'] = [1024, SW_Y + 32, 1024, 32]; // 青地绿如意 + 金点（平坐枋 / 挂檐板）
 
 /** UV 矩形 [u0, v0, u1, v1]（three 纹理 flipY：v=1 在图片顶部）；inset 像素内缩防渗色 */
 export function atlasRect(kind, name, inset = 1.5) {
@@ -116,9 +120,10 @@ function dragon(P, x, y, w, h, rnd, o = {}) {
   const c = P.c;
   if (o.flip) { P.save(); P.tf((g) => { g.translate(x + w, 0); g.scale(-1, 1); }); x = 0; }
   const rise = o.rise ?? 0; // 升降龙：龙身沿对角线（>0 头在上）
-  const T0 = h * (o.thick ?? 0.1);
-  const amp = h * (o.amp ?? 0.2), ph0 = rnd() * 0.5;
-  const C0 = (t) => [x + w * (0.2 + 0.74 * t), y + h * (0.55 - rise * (0.3 - 0.55 * t)) + Math.sin(t * Math.PI * 2.2 + 0.6 + ph0) * amp * (0.55 + 0.45 * t)];
+  // 第 4 轮：比例重调——龙身更粗、起伏更大（约 1.3 个波，振幅 ≈ 0.28 h，"蜿蜒"而不是"爬行"），龙头加大到身长的 1/5 左右
+  const T0 = h * (o.thick ?? 0.1) * 1.22;
+  const amp = h * (o.amp ?? 0.2) * 1.75, ph0 = rnd() * 0.4;
+  const C0 = (t) => [x + w * (0.22 + 0.72 * t), y + h * (0.55 - rise * (0.3 - 0.55 * t)) + Math.sin(t * Math.PI * 2.7 + 0.35 + ph0) * amp * (0.75 + 0.25 * t)];
   const th = (t) => T0 * (0.75 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 2.2 + 0.25))) * (1 - 0.8 * Math.pow(t, 1.6)) + T0 * 0.1;
   const N = 72;
   const pts = [], nrm = [];
@@ -133,8 +138,8 @@ function dragon(P, x, y, w, h, rnd, o = {}) {
     // 一条腿：肩 → 肘 → 腕 → 四爪
     const [px, py] = pts[i], [nx, ny] = nrm[i], t = th(i / N);
     const sx = px + nx * t * 0.6 * sg, sy = py + ny * t * 0.6 * sg;
-    const ex = sx + nx * T0 * 1.5 * sg + T0 * bend, ey = sy + ny * T0 * 1.5 * sg;
-    const wx = ex + T0 * reach, wy = ey + ny * T0 * 0.5 * sg;
+    const ex = sx + nx * T0 * 1.7 * sg + T0 * bend, ey = sy + ny * T0 * 1.7 * sg;
+    const wx = ex + T0 * reach * 1.2, wy = ey + ny * T0 * 0.6 * sg;
     const wl = T0 * 0.55;
     P.stroke(C.goldD, wl * 1.45, (g) => { g.moveTo(sx, sy); g.quadraticCurveTo(ex - T0 * 0.3 * Math.sign(reach), ey, wx, wy); }, true);
     P.stroke(C.gold, wl, (g) => { g.moveTo(sx, sy); g.quadraticCurveTo(ex - T0 * 0.3 * Math.sign(reach), ey, wx, wy); }, true);
@@ -184,7 +189,7 @@ function dragon(P, x, y, w, h, rnd, o = {}) {
   for (let f = 0; f < 5; f++) P.fill(f % 2 ? C.goldD : C.gold, (g) => { const a = (f - 2) * 0.35; g.moveTo(tx, ty); g.quadraticCurveTo(tx + T0 * 1.2, ty + (tn[1] * a) * T0 * 2, tx + T0 * (1.6 + 0.2 * f), ty + a * T0 * 2.2 - T0 * 0.6); g.quadraticCurveTo(tx + T0 * 0.8, ty + a * T0 * 0.6, tx, ty + T0 * 0.15); }, true);
   // 龙头（朝左）
   const [hx, hy] = pts[0];
-  const s = T0 * 1.25;
+  const s = T0 * 1.5;
   // 鬃毛：向后上方飘的火焰
   for (let f = 0; f < 6; f++) P.fill(f % 2 ? C.goldD : '#c08a2c', (g) => { const a = -0.2 - f * 0.28; g.moveTo(hx + s * 0.3, hy - s * 0.4); g.quadraticCurveTo(hx + s * (1.2 + Math.cos(a) * 0.4), hy + s * Math.sin(a) * 1.6, hx + s * (2.2 + f * 0.18), hy + s * (Math.sin(a) * 1.5 + 0.1)); g.quadraticCurveTo(hx + s * 1.3, hy + s * Math.sin(a) * 0.5, hx + s * 0.5, hy + s * 0.2); }, true);
   // 双角
@@ -588,6 +593,35 @@ function drawLeaf(P, k, x, y, w, h) {
   P.h = h0; P.hg = hg0;
 }
 
+/** 滴珠板：上下金线，连续如意云头（白粉勾边、退晕），云头之间金点 */
+function drawDizhu(P, k, x, y, w, h) {
+  const ground = k === 0 ? C.lvD : C.qingD, cloud = k === 0 ? C.qing : C.lv, cloudL = k === 0 ? '#6f93b3' : '#77b096';
+  P.rect(ground, x, y, w, h);
+  const n = 16, cw = w / n;
+  for (let i = 0; i < n; i++) {
+    const cx = x + (i + 0.5) * cw, cy = y + h * 0.56, r = h * 0.3;
+    // 如意头：三瓣云 + 下垂尖
+    const ruyi = (g, s2) => {
+      const rr = r * s2;
+      g.moveTo(cx - rr * 1.9, cy + rr * 0.2);
+      g.quadraticCurveTo(cx - rr * 2.0, cy - rr * 1.2, cx - rr * 0.9, cy - rr * 0.9);
+      g.quadraticCurveTo(cx - rr * 0.6, cy - rr * 2.0, cx, cy - rr * 1.5);
+      g.quadraticCurveTo(cx + rr * 0.6, cy - rr * 2.0, cx + rr * 0.9, cy - rr * 0.9);
+      g.quadraticCurveTo(cx + rr * 2.0, cy - rr * 1.2, cx + rr * 1.9, cy + rr * 0.2);
+      g.quadraticCurveTo(cx + rr * 0.8, cy + rr * 0.3, cx, cy + rr * 1.35);
+      g.quadraticCurveTo(cx - rr * 0.8, cy + rr * 0.3, cx - rr * 1.9, cy + rr * 0.2);
+    };
+    P.at(150, () => P.fill(C.white, (g) => ruyi(g, 1.12)));
+    P.at(130, () => P.fill(cloudL, (g) => ruyi(g, 1.0)));
+    P.at(115, () => P.fill(cloud, (g) => ruyi(g, 0.72)));
+    P.at(100, () => P.fill(k === 0 ? C.qingD : C.lvD, (g) => ruyi(g, 0.36)));
+    // 云头之间金点
+    P.fill(C.gold, (g) => g.arc(x + i * cw, y + h * 0.42, h * 0.07, 0, Math.PI * 2), true);
+  }
+  P.goldRect(x, y, w, 2.2); P.goldRect(x, y + h - 2.2, w, 2.2);
+  P.rect(C.white, x, y + 2.2, w, 1.2); P.rect(C.white, x, y + h - 3.4, w, 1.2);
+}
+
 function drawRailing(P, k, x, y, w, h) {
   // 透空图案：背景用暗色（阴影里看到的远处），格子用绿/红漆
   P.rect('#2a2a26', x, y, w, h);
@@ -628,6 +662,8 @@ function atlasTextures() {
   drawPlaque(P, ...RECTS.plaque);
   drawRailing(P, 0, ...RECTS['railing.0']);
   drawRailing(P, 1, ...RECTS['railing.1']);
+  drawDizhu(P, 0, ...RECTS['dizhu.0']);
+  drawDizhu(P, 1, ...RECTS['dizhu.1']);
   for (let k = 0; k < 8; k++) drawLeaf(P, k, ...RECTS['leaf.' + k]);
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;

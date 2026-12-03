@@ -1,0 +1,99 @@
+// 园墙（第 4 轮，arch 代理）：沿三园外界（heightfield.gardenSD = −2.5 的等值线）一圈虎皮石墙 + 布瓦墙帽，
+// 开 5 座门楼（圆明园西、北，长春园北、东，绮春园南——宫门前）。大宫门处不砌墙：南墙在中轴两侧各折向北，
+// 接 jiuzhou 大宫门两侧的红墙（门外朝房广场留在墙外，与史实"大宫门在园墙上"一致）。
+// 避让：水面（河道穿墙处断开）、已登记的建筑/院落占地（jiuzhou、fuhai、changchun 先于本函数构建）。
+// LOD：按镜头可见距离（site.viewDistance）——园墙近景只多一线勾头滴水；门楼 <250 m 用 detail 0.6，再远 lod 'far'。
+import * as THREE from 'three';
+import * as ARCH from '../../arch-cn/index.js';
+import { gardenSD, heightAt, waterSDF } from '../../world/heightfield.js';
+import { viewDistance } from './site.js';
+
+const ISO = -2.5;   // 园墙中线：园界内 2.5 m
+
+/** 把点投影到 gardenSD = ISO 等值线上（数值梯度牛顿迭代） */
+function project([x, z]) {
+  for (let k = 0; k < 6; k++) {
+    const d = gardenSD(x, z) - ISO;
+    if (Math.abs(d) < 0.01) break;
+    const e = 0.5;
+    const gx = (gardenSD(x + e, z) - gardenSD(x - e, z)) / (2 * e), gz = (gardenSD(x, z + e) - gardenSD(x, z - e)) / (2 * e);
+    const g2 = gx * gx + gz * gz || 1;
+    x -= (d * gx) / g2; z -= (d * gz) / g2;
+  }
+  return [x, z];
+}
+
+/** 园墙中线（世界 [x, z]）：自中轴西侧 (−60, 南界) 起，向西→北→东→南绕一圈，回到中轴东侧 (60, 南界) */
+function wallPath() {
+  const C = [[-60, 650], [-650, 650], [-650, -700], [1200, -700], [1200, -780], [2150, -780], [2150, 1050], [1200, 1050], [1200, 650], [60, 650]];
+  const pts = [];
+  for (let i = 0; i < C.length - 1; i++) {
+    const [ax, az] = C[i], [bx, bz] = C[i + 1];
+    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 12));
+    for (let k = 0; k < n; k++) pts.push(project([ax + (bx - ax) * k / n, az + (bz - az) * k / n]));
+  }
+  pts.push(project(C[C.length - 1]));
+  // 去掉过密点（凸角处投影后会挤在一起）
+  const out = [pts[0]];
+  for (const p of pts) { const q = out[out.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 6) out.push(p); }
+  return out;
+}
+
+export function buildGardenWalls(engine) {
+  const t0 = performance.now();
+  const zS = project([-60, 650])[1];
+  // 接大宫门两侧红墙（jiuzhou：(±46, 610) 起向北）：中轴两侧南墙折向北
+  const zDa = 610;
+  const west = [[-47.2, zDa + 0.6], [-60, zDa + 0.6], [-60, zS]];
+  const east = [[60, zS], [60, zDa + 0.6], [47.2, zDa + 0.6]];
+  const path2 = [...west, ...wallPath().slice(1, -1), ...east];
+  const P = path2.map(([x, z]) => [x, heightAt(x, z), z]);
+  // 沿线距离
+  const S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][2] - P[i - 1][2]));
+  const sAt = (x, z) => { let b = 0, bd = 1e9; for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - x, P[i][2] - z); if (d < bd) { bd = d; b = i; } } return S[b]; };
+  // 门楼：[x, z, 朝向（朝园外）]
+  const GATES = [
+    { at: [-650, 40], heading: 270, name: '西南门' },
+    { at: [330, -700], heading: 0, name: '北门' },
+    { at: [1660, -780], heading: 0, name: '长春园北门' },
+    { at: [2150, -255], heading: 90, name: '长春园东门' },
+    { at: [1580, 1050], heading: 180, name: '绮春园宫门外门' },
+  ];
+  const F = engine.footprints;
+  const blocked = (x, z, r) => (F ? F.query(x, z, r).some((it) => !/grove|gardenwall/.test(it.tag || '')) : false);
+  const gates = [];
+  for (const G of GATES) {
+    const [x, z] = project(G.at);
+    if (waterSDF(x, z) < 6 || blocked(x, z, 6)) continue;
+    const vd = viewDistance(x, z, 12);
+    gates.push({ at: sAt(x, z), heading: G.heading, name: G.name, bays: [4.2, 3.4], detail: vd < 250 ? 0.6 : 0.35, lod: vd < 250 ? 'near' : 'far' });
+  }
+  const vdMin = Math.min(...[0, 0.25, 0.5, 0.75].map((f) => { const p = P[Math.floor(f * (P.length - 1))]; return viewDistance(p[0], p[2], 400); }));
+  const wall = ARCH.buildGardenWall(P, {
+    style: 'tiger', height: 3.6, thickness: 0.9, chunk: 600, step: 10, gates,
+    detail: engine.quality.detail, lod: vdMin < 300 ? 'near' : 'far', rng: engine.rng('gardenwall'),
+    skip: (x, z) => waterSDF(x, z) < 1.5 || blocked(x, z, 1.4),
+  });
+  // 登记占地（墙段 + 门楼），植被不会长在墙上
+  if (F) {
+    for (const R of wall.userData.runs) F.addPath(R, 0.9, 'gardenwall');
+    for (const g of wall.userData.gates) { g.group.updateMatrixWorld(true); ARCH.footprintTo(engine, g.group); }
+  }
+  // 门楼合并成一个 Group；墙块各自一组（视锥 / 阴影剔除）
+  const gateGroups = wall.userData.gates.map((g) => g.group);
+  for (const g of gateGroups) wall.remove(g);
+  let tris = 0;
+  if (gateGroups.length) {
+    const merged = ARCH.mergeByMaterial(gateGroups, { name: 'gardenwall-gates' });
+    for (const g of gateGroups) g.traverse((m) => { if (m.isMesh && m.geometry) m.geometry.dispose(); });
+    engine.add(merged, { castShadow: true, receiveShadow: true });
+    tris += merged.userData.triangles;
+  }
+  for (const c of wall.children) { for (const m of c.children) if (m.isMesh) m.userData.shadowCascades = 3; tris += c.userData.triangles || 0; }
+  engine.add(wall, { castShadow: true, receiveShadow: true });
+  const nRuns = wall.userData.runs.length;
+  console.log(`[changchun] 园墙: ${(wall.userData.length / 1000).toFixed(2)} km, ${nRuns} 段, ${gateGroups.length} 座门楼, ${(tris / 1e3).toFixed(0)} k tris, ${Math.round(performance.now() - t0)} ms`);
+  engine.registry.gardenWall = { length: wall.userData.length, gates: wall.userData.gates.map((g) => ({ pos: g.pos, heading: g.heading })), runs: wall.userData.runs };
+  return tris;
+}
+void THREE;

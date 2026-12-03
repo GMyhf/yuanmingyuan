@@ -53,6 +53,8 @@ export const SKY = {
   uEnvSat: { value: 0.65 },         // IBL saturation (refs: near shadows are warm-neutral grey, not sky-blue)
   uSkyTime: { value: 0 },
   uCloudSteps: { value: 24 },
+  // lookdev r4（perf 请求）：云内细步进的步长倍数。1 = 正式渲染；交互运动时可设 2–3 降精度（代替直接关云）
+  uCloudFine: { value: 1.0 },
   // ---- shared by every volumetric (sky clouds, mountain banks, mist)
   uFrame: { value: 0 },                                   // sub-frame index (jitter decorrelation)
   uSunIrr: { value: new THREE.Vector3(8, 7, 6) },  // sun irradiance = colour * intensity (set by lighting)
@@ -138,10 +140,8 @@ void main() {
 }
 `;
 
-const frag = /* glsl */ `
-varying vec3 vDir;
-uniform float uSunDisk;
-uniform float uSunSize;
+// lookdev r4：积云密度场单独成块，天空与云影图（renderCloudShadow）共用
+const CU_UNIFORMS = /* glsl */ `
 uniform float uCloudCover;
 uniform float uCloudScale;
 uniform vec2 uCloudOffset;
@@ -156,25 +156,9 @@ uniform vec2 uCloudWind;
 uniform float uCloudAmbient;
 uniform float uCloudPowder;
 uniform float uCloudErode;
-uniform vec3 uCirrus;
-uniform float uEnvPass;
-uniform float uEnvScale;
-uniform float uEnvBlue;
-uniform float uEnvSat;
 uniform float uSkyTime;
-uniform float uCloudSteps;
-${ATMO_GLSL}
-${NOISE_GLSL}
-${CLOUD_GLSL}
-${SKY_GLSL}
-
-const float RE = 6360000.0;
-float raySphereFar(vec3 ro, vec3 rd, float R){
-  float b = dot(ro, rd), c = dot(ro, ro) - R * R, disc = b * b - c;
-  if (disc < 0.0) return -1.0;
-  return -b + sqrt(disc);
-}
-
+`;
+const CU_GLSL = /* glsl */ `
 // ---- 第 2 轮（lookdev）：北京初夏淡积云（cumulus humilis）
 // 原 athenaion 版本用阈值化的 3D 噪声，近看成了"噪声贴片"（小、碎、边缘镂空）。改为显式的云团：
 // 三套错开、旋转的格网（大朵 / 中朵 / 碎云），每格至多一朵：平底、腰部最宽、穹顶，
@@ -273,6 +257,33 @@ float skyDensity(vec3 p, bool detail, out float sd, out float hn){
   return dens;
 }
 
+`;
+
+const frag = /* glsl */ `
+varying vec3 vDir;
+uniform float uSunDisk;
+uniform float uSunSize;
+${CU_UNIFORMS}
+uniform vec3 uCirrus;
+uniform float uEnvPass;
+uniform float uEnvScale;
+uniform float uEnvBlue;
+uniform float uEnvSat;
+uniform float uCloudSteps;
+uniform float uCloudFine;
+${ATMO_GLSL}
+${NOISE_GLSL}
+${CLOUD_GLSL}
+${SKY_GLSL}
+
+const float RE = 6360000.0;
+float raySphereFar(vec3 ro, vec3 rd, float R){
+  float b = dot(ro, rd), c = dot(ro, ro) - R * R, disc = b * b - c;
+  if (disc < 0.0) return -1.0;
+  return -b + sqrt(disc);
+}
+
+${CU_GLSL}
 float skyLightOD(vec3 p, float alt){
   float od = 0.0, ds = 30.0, t = 0.0, sd, hn;
   for (int j = 0; j < 6; j++) {
@@ -315,7 +326,7 @@ vec4 skyClouds(vec3 cam, vec3 rd, float steps, float jit, out float dist){
     float sd, hn;
     gCloudDetail = 1.0 - smoothstep(3000.0, 14000.0, t);
     float dens = skyDensity(p, fine && t < 14000.0, sd, hn);
-    float stc = clamp(min(st, gCloudR * 0.15), 8.0, 45.0); // 在光线步进覆盖 gCloudR 之前取值
+    float stc = clamp(min(st, gCloudR * 0.15), 8.0, 45.0) * max(uCloudFine, 1.0); // 在光线步进覆盖 gCloudR 之前取值
     if (!fine) {
       // 粗步进：接近云面（考虑鼓包外凸）就退半步转入细步进
       if (sd > -max(dt * 0.6, 60.0)) { fine = true; t = max(tIn, t - dt); fineUntil = t + dt * 2.5; continue; }
@@ -419,6 +430,59 @@ export function createSky() {
   mesh.castShadow = false; mesh.receiveShadow = false;
   mesh.userData.noPatch = true;
   return mesh;
+}
+
+// ------------------------------------------------------------------------------------------
+// lookdev r4：云影图。正交俯视一块以 box 为范围的地面（y = 0），每个纹素沿太阳方向穿过积云层积分光学厚度，
+// 存直射光透射率 T（R 通道）。与天空里看到的云是同一个密度场（同 uCloudOffset / 风 / 机位远处少云），
+// 所以云影落在它的云正下方（沿太阳方向）。材质端在 atmosphere.js 的 cgCloudShadow() 里查。确定性：无抖动。
+const SHADOW_FRAG = /* glsl */ `
+varying vec2 vUv;
+uniform vec4 uBox;     // 中心 x、z，边长，未用
+uniform vec3 uSunD;    // 指向太阳
+uniform vec3 uCamPos;
+${CU_UNIFORMS}
+${NOISE_GLSL}
+${CLOUD_GLSL}
+${CU_GLSL}
+void main(){
+  vec2 g = uBox.xy + (vUv - 0.5) * uBox.z;
+  gCamQ = (uCamPos.xz + uCloudOffset * 1000.0 + uCloudWind * uSkyTime) / uCloudScale;
+  float sy = max(uSunD.y, 0.05);
+  float t0 = uCloudBase / sy, t1 = (uCloudBase + uCloudThick) / sy;
+  const int N = 28;
+  float dt = (t1 - t0) / float(N);
+  float od = 0.0;
+  for (int i = 0; i < N; i++) {
+    vec3 p = vec3(g.x, 0.0, g.y) + uSunD * (t0 + (float(i) + 0.5) * dt);
+    float sd, hn;
+    od += skyDensity(p, false, sd, hn) * dt;
+  }
+  float T = exp(-od * uCloudSigma);
+  gl_FragColor = vec4(T, T, T, 1.0);
+}
+`;
+let shadowMat = null, shadowQuad = null;
+/**
+ * 渲染云影图到 rt（2D、RGBA8、线性过滤）。box = [中心 x, 中心 z, 边长]（m），camPos / sunDir 为 THREE.Vector3。
+ * 调用方负责在需要时（太阳、云参数、机位变了）才调用；本函数保存并恢复渲染目标。
+ */
+export function renderCloudShadow(renderer, rt, box, camPos, sunDir) {
+  if (!shadowMat) {
+    shadowMat = new THREE.ShaderMaterial({
+      uniforms: { ...SKY, uBox: { value: new THREE.Vector4() }, uSunD: { value: new THREE.Vector3() }, uCamPos: { value: new THREE.Vector3() } },
+      vertexShader: GEN_VERT, fragmentShader: SHADOW_FRAG, depthTest: false, depthWrite: false,
+    });
+    shadowQuad = new FullScreenQuad(shadowMat);
+  }
+  const U = shadowMat.uniforms;
+  U.uBox.value.set(box[0], box[1], box[2], 0);
+  U.uSunD.value.copy(sunDir).normalize();
+  U.uCamPos.value.copy(camPos);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  shadowQuad.render(renderer);
+  renderer.setRenderTarget(prev);
 }
 
 // ------------------------------------------------------------------------------------------

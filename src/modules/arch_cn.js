@@ -19,9 +19,11 @@ export async function test(engine) {
   const det = engine.quality.detail;
   const groups = [];
   const put = (g, x, y, z, heading = 180) => { ARCH.placeOnSite(engine, g, [x, y, z], heading); groups.push(g); return g; };
+  if (engine.params.get('tris')) triReport(engine);
   if (engine.params.get('set') === '2') return testSet2(engine, put, groups, det, t0);
   if (engine.params.get('set') === '3') return testSet3(engine, put, groups, det, t0);
   if (engine.params.get('set') === '4') return testSet4(engine, put, groups, det, t0);
+  if (engine.params.get('set') === '5') return testSet5(engine, put, groups, det, t0);
   // 七开间歇山大殿（黄琉璃剪边绿心、五踩斗拱、和玺彩画、汉白玉台基栏杆）
   put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('hall7'), detail: det }), 0, 0, 0);
   // 卷棚歇山殿（灰瓦、苏式彩画、无斗拱、前廊）
@@ -156,4 +158,45 @@ function testSet4(engine, put, groups, det, t0) {
       { pos: [49, 4.8, 15], target: [45, 4.8, 9], fov: 45 },          // 10 卷棚歇山山面转角
     ],
   };
+}
+
+// 第五组（第 4 轮）：六角两层楼（自鸣钟楼式）、八角三层琉璃楼阁、紫琉璃 / 绿琉璃 / 黄琉璃殿（釉色核对）、园墙与门楼。
+function testSet5(engine, put, groups, det, t0) {
+  put(ARCH.buildTower({ plan: 'hex', size: 8, storeys: 2, lower: 'gallery', tiles: 'yellow_green_edge', dougong: 'sandou', painting: 'xuanzi', platform: { height: 0.9, material: 'marble', balustrade: true }, balcony: { pattern: 'gui' }, rng: engine.rng('hx'), detail: det }), 0, 0, 0);
+  put(ARCH.buildTower({ plan: 'oct', size: 9, storeys: 3, lower: 'gallery', tiles: 'green_yellow_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.2, material: 'marble', balustrade: true, steps: 'all' }, rng: engine.rng('oc'), detail: det }), 26, 0, -4);
+  put(ARCH.buildHall({ bays: [4.4, 3.8], depth: 10, roof: 'xieshan', tiles: { field: 'purple', edge: 'green' }, dougong: 'wucai', painting: 'hexi', platform: { height: 0.9, material: 'marble' }, rng: engine.rng('pu'), detail: det }), -26, 0, -2);
+  put(ARCH.buildHall({ bays: [4.4, 3.8], depth: 10, roof: 'xieshan', tiles: 'green', dougong: 'sandou', painting: 'xuanzi', platform: { height: 0.9, material: 'bluestone' }, rng: engine.rng('gr'), detail: det }), -26, 0, 26);
+  put(ARCH.buildHall({ bays: [4.4, 3.8], depth: 10, roof: 'wudian', tiles: 'yellow', dougong: 'wucai', painting: 'hexi', platform: { height: 0.9, material: 'marble' }, rng: engine.rng('ye'), detail: det }), 2, 0, 28);
+  // 园墙 + 门楼
+  const wallPts = [[30, 18], [46, 22], [62, 22], [78, 30]];
+  const gw = ARCH.buildGardenWall(wallPts.map(([x, z]) => [x, 0, z]), { gates: [{ at: 28 }], detail: det, rng: engine.rng('gw') });
+  for (const c of gw.children) groups.push(c);
+  const merged = ARCH.mergeByMaterial(groups, { name: 'arch_cn_test5' });
+  engine.add(merged);
+  console.log(`[arch_cn] set5 built in ${Math.round(performance.now() - t0)} ms, ${(merged.userData.triangles / 1e6).toFixed(2)} M tris, ${merged.children.length} meshes`);
+  return {
+    views: [
+      { pos: [10, 22, 58], target: [8, 6, 4], fov: 50 },             // 0 全景
+      { pos: [6, 6, 17], target: [0, 7, 0], fov: 50 },               // 1 六角楼近景
+      { pos: [36, 13, 14], target: [26, 11, -4], fov: 50 },          // 2 八角三层楼（平坐、斗拱、角科）
+      { pos: [-14, 13, 10], target: [-26, 7, -2], fov: 45 },         // 3 紫琉璃
+      { pos: [-12, 14, 42], target: [-10, 6, 26], fov: 50 },         // 4 绿 / 黄琉璃俯视（镜头 4/5 的俯角）
+      { pos: [54, 4, 40], target: [56, 3, 22], fov: 55 },            // 5 园墙与门楼
+      { pos: [29.5, 5.3, 4.5], target: [27, 6.4, -1], fov: 45 },     // 6 斗拱斗形（八角楼底层仰视）
+    ],
+  };
+}
+
+// 三角形分项（开发用，?tris=1）：七开间和玺殿、三层楼阁在 detail 1 / 0.5 / far 下按材质键的三角形数
+function triReport(engine) {
+  const mk = {
+    hall7: (d, lod) => ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: 'h7', detail: d, lod }),
+    tower3: (d, lod) => ARCH.buildTower({ storeys: 3, bays: [4.2, 3.6, 3.2], depth: 11, tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.2, material: 'marble', balustrade: true }, rng: 't3', detail: d, lod }),
+    jp5: (d, lod) => ARCH.buildHall({ bays: [3.8, 3.3, 3.0], depth: 8, roof: 'juanpeng_xieshan', tiles: 'grey', painting: 'suzhi', porch: 1.4, rng: 'jp', detail: d, lod }),
+  };
+  for (const [name, f] of Object.entries(mk)) for (const [d, lod] of [[1, 'near'], [0.5, 'near'], [0.4, 'far']]) {
+    const g = f(d, lod);
+    const parts = g.children.map((m) => [m.userData.matKey, Math.round(m.geometry.index.count / 3 / 100) / 10]).sort((a, b) => b[1] - a[1]);
+    console.log(`[arch_cn:tris] ${name} d${d} ${lod}: ${(g.userData.triangles / 1e3).toFixed(1)} k = ${parts.map(([k, v]) => k + ' ' + v + 'k').join(', ')}`);
+  }
 }

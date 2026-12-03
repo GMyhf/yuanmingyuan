@@ -128,16 +128,17 @@ export function buildMaze(o = {}) {
     B.pop();
   }
   // 亭：8 根爱奥尼柱 + 檐部 + 鼓座 + 穹顶 + 灯亭
-  const r = 3.8, colH = 5.2;
-  const { geometry: cg } = columnGeometry({ order: 'ionic', height: colH, diameter: 0.42, detail: d * 0.8 });
+  // r4：亭身收瘦（ref7 的八角亭比 r3 的瘦高）：半径 3.8 → 3.3，柱高 5.2 → 6.0，穹顶拉高
+  const r = 3.3, colH = 6.0;
+  const { geometry: cg } = columnGeometry({ order: 'ionic', height: colH, diameter: 0.38, detail: d * 0.8 });
   for (const [x, z] of polyVerts(8, r)) B.addInstance('mzcol', cg, new THREE.Matrix4().makeTranslation(x, ph + 0.35, z), 'marble');
   sweep(B.marble, plinthProfile(0.35, 0.1), polyVerts(8, r + 0.5), ph, { closed: true });
   // r3：柱间砌墙（ref7 亭身是围合的八角殿，每面开一拱窗，南北两面开门）；墙退在柱内侧
   eachFace(B, 8, r - 0.12, (k, L) => {
     const door = k === 3 || k === 7;
     B.push(); B.translate(0, ph + 0.35, 0);
-    wallWithHoles(B, -L / 2 + 0.2, L / 2 - 0.2, 0, colH, 0.25, [door ? { x0: -0.85, x1: 0.85, y0: 0.0, y1: 3.4, top: 'arch', kind: 'door' } : { x0: -0.7, x1: 0.7, y0: 1.0, y1: 3.6, top: 'arch', kind: 'window' }]);
-    const m = B.carved; m.push(); m.translate(0, (door ? 3.4 : 3.6) + 0.75, 0.03); shell(m, 0.42, { depth: 0.15, detail: d * 0.6 }); m.pop();
+    wallWithHoles(B, -L / 2 + 0.2, L / 2 - 0.2, 0, colH, 0.25, [door ? { x0: -0.8, x1: 0.8, y0: 0.0, y1: 4.0, top: 'arch', kind: 'door' } : { x0: -0.62, x1: 0.62, y0: 1.2, y1: 4.3, top: 'arch', kind: 'window' }]);
+    const m = B.carved; m.push(); m.translate(0, (door ? 4.0 : 4.3) + 0.7, 0.03); shell(m, 0.38, { depth: 0.15, detail: d * 0.6 }); m.pop();
     B.pop();
   });
   const ye = ph + 0.35 + colH;
@@ -155,7 +156,7 @@ export function buildMaze(o = {}) {
   const domeR = r * 0.74, y0d = yDr + 1.6;
   // 葱头式穹顶：下段外鼓、上段收成尖，八条脊
   const domeProf = (v) => (v < 0.55 ? Math.sin((Math.PI / 2) * (0.35 + v / 0.55 * 0.65)) * (1 + 0.08 * Math.sin(Math.PI * v / 0.55)) : Math.pow(Math.max(0, 1 - (v - 0.55) / 0.45), 1.3) * 1.0);
-  const domeH = domeR * 1.5;
+  const domeH = domeR * 1.8;
   surface(B.m('roofB'), (u, v, out) => {
     const a = u * Math.PI * 2;
     const rr = domeR * domeProf(v) * (1 + 0.035 * Math.abs(Math.cos(a * 4)) ** 6) + 0.005;

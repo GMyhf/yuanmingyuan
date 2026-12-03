@@ -197,6 +197,24 @@ if (outside > 0.0) {
   vcol = mix(vcol, vec3(0.028, 0.045, 0.02), smoothstep(0.5, 0.7, treesN) * 0.5);
   float vm = village * mix(crown, 1.0, smoothstep(0.4, 0.9, village)) * mix(1.0, 0.6 + 0.4 * crown, 1.0 - fMid);
   crop = mix(crop, mix(vec3(0.09, 0.085, 0.07), vcol, 0.4 + 0.6 * crown), vm);
+  // r4：园外林地——大片连贯的杂木林（离园越远越多），北望镜头 2、3 里 1–5 km 的平原读成"林地 + 田块 + 村落"
+  // 而不是满地散树；scatter.js 的 farWood() 用同一公式在林地里种树（3.6 km 以内），更远处只靠这里的树冠纹理
+  float wdN = cgVfbm2(xz * 0.0021 + vec2(13.1, 4.7), 3) - mix(0.6, 0.5, smoothstep(600.0, 2600.0, gsd));
+  float wood = smoothstep(-0.012, 0.03, wdN + 0.05 * (cgVfbm2(xz * 0.03, 2) - 0.5));
+  // 园外低丘（layout.FAR.lowhills 等）：坡上不开田，草坡灌丛 + 成片林地（高出平原 6–22 m 起渐入）
+  float hillM = smoothstep(6.0, 22.0, y - 3.0 - 18.0 * smoothstep(2000.0, 14000.0, gsd));
+  if (hillM > 0.0) {
+    vec3 scrubH = mix(vec3(0.075, 0.08, 0.045), vec3(0.055, 0.068, 0.034), cgVfbm2(xz * 0.02 + 4.0, 3));
+    crop = mix(crop, scrubH, hillM);
+    wood = max(wood, hillM * smoothstep(0.3, 0.42, cgVfbm2(xz * 0.0045 + 3.3, 3)));
+  }
+  if (wood > 0.0) {
+    vec3 wc = cgVoronoi2(xz / 6.0 + 2.7);
+    float wcr = 1.0 - smoothstep(0.3, 0.75, wc.x);
+    vec3 wcol = mix(vec3(0.028, 0.044, 0.021), vec3(0.046, 0.062, 0.029), wc.z) * (0.62 + 0.45 * wcr);
+    wcol = mix(wcol, vec3(0.024, 0.04, 0.02), smoothstep(0.55, 0.75, treesN) * 0.5);
+    crop = mix(crop, wcol, wood * mix(1.0, 0.9 + 0.1 * wcr, fMid));
+  }
   // 树行：沿田块长边的防护林带
   float treeLine = (1.0 - smoothstep(1.5, 4.5, eb.x)) * step(0.7, cgHash12(fid.yx + 5.0));
   crop = mix(crop, vec3(0.03, 0.048, 0.022), treeLine * 0.85);

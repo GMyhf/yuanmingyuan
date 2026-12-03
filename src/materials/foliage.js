@@ -136,11 +136,13 @@ const SPECIES = {
   bai: { relief: 0.6, amb: 1.0, gain: 2.6, up: 0.18, color: '#a3a896', rough: 0.8, tip: [1.35, 1.3, 0.75], deep: [0.95, 1.0, 0.95], dry: [1.08, 1.02, 0.85], tipAmt: 0.85, deepK: 0.42, transl: 0.45, vari: 1.1 },
   pine: { amb: 1.05, gain: 1.65, up: 0.3, color: '#949e86', rough: 0.7, tip: [1.25, 1.22, 0.8], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.82], tipAmt: 0.6, deepK: 0.4, transl: 0.45, vari: 0.8 },
   baipi: { amb: 1.05, gain: 1.9, up: 0.3, color: '#9aa68a', rough: 0.7, tip: [1.25, 1.22, 0.85], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.85], tipAmt: 0.6, deepK: 0.42, transl: 0.45, vari: 0.8 },
-  willow: { amb: 1.1, gain: 1.35, up: 0.35, color: '#a8ac86', rough: 0.6, tip: [1.3, 1.25, 0.7], deep: [0.85, 0.95, 0.85], dry: [1.12, 1.05, 0.8], tipAmt: 0.7, deepK: 0.47, transl: 0.85, vari: 0.8 },
-  huai: { amb: 1.1, gain: 2.0, up: 0.3, color: '#9aa07a', rough: 0.6, tip: [1.38, 1.3, 0.7], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.75, deepK: 0.44, transl: 0.7, vari: 0.9 },
-  elm: { amb: 1.1, gain: 2.0, up: 0.3, color: '#949a74', rough: 0.6, tip: [1.35, 1.28, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.7, deepK: 0.43, transl: 0.65, vari: 0.9 },
-  ginkgo: { amb: 1.1, gain: 1.4, up: 0.3, color: '#9aa47e', rough: 0.55, tip: [1.3, 1.28, 0.72], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.06, 0.78], tipAmt: 0.7, deepK: 0.45, transl: 0.8, vari: 0.8 },
-  wutong: { amb: 1.1, gain: 1.7, up: 0.3, color: '#9ca27c', rough: 0.55, tip: [1.3, 1.26, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.04, 0.8], tipAmt: 0.7, deepK: 0.44, transl: 0.85, vari: 0.85 },
+  // r4：柳色由亮黄绿收为沉一些的橄榄绿（ref3/ref4）：去掉嫩黄梢、降低逆光透射与反照率，略带灰
+  willow: { amb: 1.05, gain: 1.12, up: 0.35, color: '#a2a286', rough: 0.62, tip: [1.1, 1.08, 0.84], deep: [0.86, 0.94, 0.88], dry: [1.08, 1.03, 0.86], tipAmt: 0.45, deepK: 0.5, transl: 0.5, vari: 0.75 },
+  // r4：槐、榆收成中绿——向阳梢的黄色减弱（4K 下树冠顶读成一片黄绿高光）
+  huai: { amb: 1.1, gain: 1.9, up: 0.3, color: '#979f7c', rough: 0.6, tip: [1.26, 1.24, 0.8], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.62, deepK: 0.44, transl: 0.6, vari: 0.9 },
+  elm: { amb: 1.1, gain: 1.9, up: 0.3, color: '#929a78', rough: 0.6, tip: [1.24, 1.22, 0.8], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.6, deepK: 0.43, transl: 0.58, vari: 0.9 },
+  ginkgo: { amb: 1.1, gain: 1.32, up: 0.3, color: '#98a280', rough: 0.55, tip: [1.2, 1.2, 0.8], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.06, 0.78], tipAmt: 0.7, deepK: 0.45, transl: 0.8, vari: 0.8 },
+  wutong: { amb: 1.1, gain: 1.6, up: 0.3, color: '#9aa27e', rough: 0.55, tip: [1.22, 1.2, 0.8], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.04, 0.8], tipAmt: 0.7, deepK: 0.44, transl: 0.85, vari: 0.85 },
   peach: { amb: 1.1, gain: 1.7, up: 0.3, color: '#a0a49c', rough: 0.6, tip: [1.15, 1.15, 1.0], deep: [0.85, 0.95, 0.9], dry: [1.05, 1.0, 0.95], tipAmt: 0.5, deepK: 0.4, transl: 0.7, vari: 0.9 },
   bamboo: { amb: 1.1, gain: 1.6, up: 0.3, color: '#a0a87e', rough: 0.55, tip: [1.3, 1.26, 0.7], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.05, 0.75], tipAmt: 0.7, deepK: 0.38, transl: 0.85, vari: 0.9 },
   shrub: { amb: 1.1, gain: 2.1, up: 0.3, color: '#8a9270', rough: 0.72, tip: [1.38, 1.3, 0.7], deep: [0.8, 0.95, 0.9], dry: [1.15, 1.02, 0.75], tipAmt: 0.75, deepK: 0.34, transl: 0.5, vari: 1.0 },

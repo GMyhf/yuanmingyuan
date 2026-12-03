@@ -40,6 +40,7 @@ export class Site {
       const f = make({ ...ctx, rng: this.engine.rng(`${this.name}-far-${this.count++}`), lod: 'far', detail: ctx.detail * 0.5 });
       A.ARCH.placeOnSite(this.engine, f, pos, heading, { footprint: false, slots: false });
       this.farGroups.push(f);
+      g.userData.fhTwin = f; // 第 4 轮：按空间格子合并时近 / 远两版落在同一格
     } else g.userData.fhBoth = true;
     return g;
   }

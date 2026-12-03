@@ -293,7 +293,7 @@ export function stairs(kit, x, z, rotY, w, yTop, yBot, o = {}) {
 }
 
 // ------------------------------------------------------------------ 垂带栏杆踏跺、栏杆留口
-/** 踏跺 + 两侧垂带上的斜置汉白玉栏杆（ref5 水中亭各向踏跺） */
+/** 踏跺 + 两侧垂带上的汉白玉垂带栏杆（ref5 水中亭各向踏跺）。第 4 轮：望柱竖直、栏板为平行四边形华板，下端抱鼓石 */
 export function railStairs(kit, x, z, rotY, w, yTop, yBot) {
   const L2 = stairs(kit, x, z, rotY, w, yTop, Math.max(yBot, -0.05), { cheeks: true });
   const fx = Math.sin(rotY), fz = Math.cos(rotY), sx = Math.cos(rotY), sz = -Math.sin(rotY);
@@ -301,10 +301,73 @@ export function railStairs(kit, x, z, rotY, w, yTop, yBot) {
   for (const s of [-1, 1]) {
     const o = s * (w / 2 + 0.25);
     const a = [x + sx * o, z + sz * o], b = [a[0] + fx * L2, a[1] + fz * L2];
-    const yAt = (px, pz) => { const t = Math.min(1, Math.max(0, ((px - a[0]) * fx + (pz - a[1]) * fz) / L2)); return yTop + 0.03 + (yb - yTop - 0.03) * t; };
-    balustrade(kit, [a, b], yAt, { h: 0.85, spacing: 1.2 });
+    slopeRail(kit, a, b, yTop + 0.03, yb, { h: 0.85, spacing: 1.2 });
   }
   return L2;
+}
+
+/**
+ * 斜栏杆（垂带栏杆）：a→b 水平投影，栏杆底线自 ya 线性降到 yb。望柱竖直，地栿、华板、寻杖扶手都是
+ * 平行四边形棱柱（竖直端面、上下沿随坡），低端加抱鼓石。o.h 栏高、o.spacing 望柱水平间距。
+ */
+export function slopeRail(kit, a, b, ya, yb, o = {}) {
+  const mb = kit.b('marble');
+  const h = o.h ?? 0.85, sp = o.spacing ?? 1.2;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (L < 0.3) return;
+  const rot = Math.atan2(b[0] - a[0], b[1] - a[1]);
+  const k = Math.max(1, Math.round(L / sp));
+  const yAt = (s) => ya + (yb - ya) * (s / L);
+  const postAux = [0.1, 0.5, 0.3, 0], panAux = [0.15, 0.3, 0.2, 0];
+  const pw = 0.18;
+  mb.push(); mb.translate(a[0], 0, a[1]); mb.rotateY(rot);
+  // 望柱（最低一根由抱鼓石代替）
+  for (let j = 0; j < k; j++) {
+    const s = (L * j) / k, y = yAt(s);
+    mb.push(); mb.translate(0, y, s);
+    box(mb, [-pw / 2, 0, -pw / 2], [pw / 2, h + 0.12, pw / 2], 0.02, postAux);
+    lathe(mb, [[0.0, h + 0.12], [0.11, h + 0.14], [0.12, h + 0.24], [0.08, h + 0.35], [0.0, h + 0.41]], 8, { masonry: 0 });
+    mb.pop();
+  }
+  // 栏板：每跨一组平行四边形棱柱
+  for (let j = 0; j < k; j++) {
+    const s0 = (L * j) / k + pw / 2, s1 = (L * (j + 1)) / k - (j === k - 1 ? 0.05 : pw / 2);
+    const y0 = yAt(s0), y1 = yAt(s1);
+    shearBox(mb, s0, s1, y0, y1, 0, 0.12, 0.24, panAux);                 // 地栿
+    shearBox(mb, s0, s1, y0, y1, 0.12, 0.12 + h * 0.46, 0.09, panAux);    // 华板
+    shearBox(mb, s0 + 0.04, s1 - 0.04, y0, y1, 0.17, 0.12 + h * 0.41, 0.115, [0.15, 0.45, 0.2, 0]); // 华板盒子心（略凸）
+    shearBox(mb, s0, s1, y0, y1, h * 0.8, h * 0.91, 0.12, panAux);         // 寻杖扶手
+    // 荷叶净瓶（竖直短柱，随坡就位）
+    for (const f of [0.25, 0.5, 0.75]) {
+      const sm = s0 + (s1 - s0) * f, ym = yAt(sm);
+      boxAt(mb, 0, ym + (0.12 + h * 0.46 + h * 0.8) / 2, sm, 0.08, h * 0.8 - 0.12 - h * 0.46, 0.1, panAux);
+    }
+  }
+  // 抱鼓石：栏杆下端的半圆鼓形石（鼓轴横向）
+  {
+    const y = yAt(L), R = 0.36;
+    mb.push(); mb.translate(0, y, L - 0.3);
+    shearBox(mb, -0.3, 0.32, 0, 0, 0, 0.18, 0.26, panAux);
+    mb.translate(0, 0.18 + R * 0.92, 0); mb.rotateZ(Math.PI / 2);
+    lathe(mb, [[0, -0.1], [R * 0.9, -0.1], [R, -0.06], [R, 0.06], [R * 0.9, 0.1], [0, 0.1]], 12, { masonry: 0 });
+    mb.pop();
+  }
+  mb.pop();
+}
+
+/** 平行四边形棱柱：局部 z ∈ [s0, s1]（沿栏杆），底线 y 从 y0 线性到 y1，自底线起 [hb, ht]，横向厚 t */
+function shearBox(mb, s0, s1, y0, y1, hb, ht, t, aux) {
+  const x0 = -t / 2, x1 = t / 2;
+  const P = (x, s, top) => [x, (s === s0 ? y0 : y1) + (top ? ht : hb), s];
+  const A = P(x0, s0, 0), B = P(x0, s1, 0), C = P(x0, s1, 1), D = P(x0, s0, 1);
+  const E = P(x1, s0, 0), F = P(x1, s1, 0), G = P(x1, s1, 1), H = P(x1, s0, 1);
+  const sl = (y1 - y0) / Math.max(1e-6, s1 - s0);
+  quadOut(mb, A, B, C, D, [-1, 0, 0], [aux, aux, aux, aux]);
+  quadOut(mb, E, F, G, H, [1, 0, 0], [aux, aux, aux, aux]);
+  quadOut(mb, D, C, G, H, [0, 1, -sl], [aux, aux, aux, aux]);
+  quadOut(mb, A, B, F, E, [0, -1, sl], [aux, aux, aux, aux]);
+  quadOut(mb, A, D, H, E, [0, 0, -1], [aux, aux, aux, aux]);
+  quadOut(mb, B, C, G, F, [0, 0, 1], [aux, aux, aux, aux]);
 }
 
 /** 在折线上按若干 [点, 半宽] 断开，返回多段折线（用于栏杆留口） */

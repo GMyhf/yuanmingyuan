@@ -46,6 +46,26 @@ vec3 cgEngHash(vec3 p) {
   return fract((p.xxy + p.yxx) * p.zyx);
 }
 /**
+ * v8：连续的錾刻发丝——相量噪声（phasor noise）。每个格点一个沿毛流拉长的 Gabor 核，相位 = 2π·F·(横向位移) + 随机相位；
+ * 取复数和的辐角得到条纹：方向一律取本像素的毛流，所以发丝跨格连续、没有接缝，只有自然的分岔与汇合。返回 0..1（0 为槽底）。
+ */
+float cgStrands(vec3 p, vec3 f, vec3 a, float F) {
+  float C2 = 2.2 / F;
+  vec3 cell = floor(p / C2);
+  vec2 acc = vec2(0.0);
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int l = -1; l <= 1; l++) {
+    vec3 cc = cell + vec3(float(i), float(j), float(l));
+    vec3 hh = cgEngHash(cc + 41.3);
+    vec3 d = p - (cc + hh) * C2;
+    float u = dot(d, a), v = dot(d, f);
+    float g = exp(-(u * u + v * v * 0.2) / (C2 * C2 * 0.45));
+    float ph = 6.2832 * (F * u + hh.z);
+    acc += g * vec2(cos(ph), sin(ph));
+  }
+  float s = 0.5 + 0.5 * sin(atan(acc.y, acc.x + 1e-6));
+  return smoothstep(0.05, 0.42, s);
+}
+/**
  * 錾刻纹高度场（稀疏卷积）：在名义坐标的三维抖动格点上撒"绺"，每绺沿本像素的毛流 f 排布——
  * 绺根低、绺梢高（梢压在下一绺上），宽度向梢收拢，绺内 nS 道平行发丝；几绺重叠时取最高者。
  * 只用相对格点的小位移，没有全局参数，所以没有接缝；格点以模型为参照，随像移动。
@@ -62,8 +82,8 @@ float cgEngrave(vec3 N, out float k) {
   f = fl > 1e-3 ? f / fl : normalize(cross(N, vec3(0.0, 0.0, 1.0)) + vec3(1e-4));
   vec3 a = cross(N, f);
   float W, L, nS;
-  if (type < 1.5) { W = 0.012; L = 0.034; nS = 4.0; }        // 短毛
-  else if (type < 2.5) { W = 0.018; L = 0.075; nS = 6.0; }   // 长鬃
+  if (type < 1.5) { W = 0.02; L = 0.045; nS = 5.0; }         // 短毛（绺只做成组的起伏，发丝由 cgStrands 连续刻出）
+  else if (type < 2.5) { W = 0.024; L = 0.08; nS = 6.0; }    // 长鬃
   else if (type < 3.5) { W = 0.018; L = 0.026; nS = 8.0; }   // 羽枝
   else { W = 0.028; L = 0.012; nS = 1.0; }                   // 皱纹
   float C = max(W, L) * 0.55;
@@ -74,10 +94,11 @@ float cgEngrave(vec3 N, out float k) {
     vec3 hh = cgEngHash(cc + type * 17.0);
     vec3 d = p - (cc + hh) * C;
     float u = dot(d, a), v = dot(d, f);
-    // 每绺略有偏转与长短（不像复制粘贴）
-    float rot = (hh.z - 0.5) * 0.24;
+    // 每绺略有偏转与长短（不像复制粘贴）；v8 偏转减小，长短按 3×3 格的组取值——相邻几绺成组、有节奏
+    vec3 hg = cgEngHash(floor(cc / 3.0) + type * 5.0 + 0.5);
+    float rot = (hh.z - 0.5) * 0.1;
     float u2 = u * cos(rot) - v * sin(rot), v2 = u * sin(rot) + v * cos(rot);
-    float Lk = L * (0.75 + 0.5 * hh.x);
+    float Lk = L * (0.75 + 0.5 * mix(hh.x, hg.x, 0.7));
     float t = v2 / Lk + 0.5;
     if (t < 0.0 || t > 1.0) continue;
     float wid = 0.5 * W * (1.0 - 0.55 * t * t) * (0.8 + 0.4 * hh.y);
@@ -91,6 +112,14 @@ float cgEngrave(vec3 N, out float k) {
   float kS = 1.0 - smoothstep(0.3, 0.6, pix * nS / W);
   k = kL;
   if (type > 3.5) return 1.0 - max(top, 0.0) * 0.9;           // 皱纹：一道道短刻线
+  if (type < 2.5) {
+    // 短毛 / 长鬃：成组的绺（起伏）+ 连续的发丝刻线
+    float F = type < 1.5 ? 1.0 / 0.0032 : 1.0 / 0.0038;
+    float kF = 1.0 - smoothstep(0.25, 0.5, pix * F);
+    float sh = kF > 0.001 ? cgStrands(p, f, a, F) : 0.5;
+    float lock = top < 0.0 ? 0.12 : 0.3 + 0.7 * top;
+    return lock * mix(1.0, 0.35 + 0.65 * sh, kF);
+  }
   if (top < 0.0) return 0.0;                                  // 绺间的槽
   float st;
   if (type > 2.5) st = 0.5 + 0.5 * cos(6.2832 * (abs(tx) * 0.6 + tt * 0.9) * nS * 0.5);   // 羽枝：人字形斜纹

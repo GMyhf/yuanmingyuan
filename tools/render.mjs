@@ -19,6 +19,8 @@
 //   --timeout <sec>   page timeout (default 900)
 //   --profile         每个镜头渲染后按模块剖析三角形 / draw call（主通道与阴影分开），写 perfN.json；
 //                     --profile light 只给总数和 CPU 估算的重网格，不逐模块隐藏重渲
+//   --cache-used [文件]  导出本页用到的烘焙名（generated/*.bin），默认 out/cache-used.json
+//   --ab <开关,...>   页内 A/B：正常出图后关掉这些开关（src/test/perf.js AB_TOGGLES）再出 shotN_A.png
 //
 // A GPU lock (out/.gpu.lock) serialises renders across concurrent processes/agents.
 import puppeteer from 'puppeteer-core';
@@ -152,7 +154,7 @@ async function main() {
       let ids = String(args.shot || '1');
       if (ids === 'all') ids = (await import('../src/world/shots.js')).SHOTS.map((s) => s.id).join(',');
       // 多个镜头时 --out 视为目录（如 --out out/director → out/director/shot3.png），避免多个代理互相覆盖
-      const multi = ids.includes(',');
+      const multi = ids.includes(',') || (typeof args.out === 'string' && !/\.png$/i.test(args.out)); // --out 不以 .png 结尾也按目录
       const outDir = args.out && multi ? path.resolve(args.out.endsWith('.png') ? path.dirname(args.out) : args.out) : OUT;
       if (multi) fs.mkdirSync(outDir, { recursive: true });
       for (const id of ids.split(',')) {
@@ -181,6 +183,14 @@ async function main() {
       fs.mkdirSync(path.dirname(job.out), { recursive: true });
       fs.writeFileSync(job.out, Buffer.from(dataUrl.split(',')[1], 'base64'));
       console.log(`[render] wrote ${path.relative(ROOT, job.out)} in ${((Date.now() - t1) / 1000).toFixed(1)}s`);
+      if (job.kind === 'shot' && args.ab) {
+        // 页内 A/B：关掉开关再渲一张 shotN_A.png（见 src/test/perf.js AB_TOGGLES），然后恢复
+        const urlA = await page.evaluate(async (id, n) => { window.__abSet(n, false); try { return await window.__renderShot(id); } finally { window.__abSet(n, true); } }, job.id, String(args.ab));
+        const outA = job.out.replace(/\.png$/i, '_A.png');
+        fs.writeFileSync(outA, Buffer.from(urlA.split(',')[1], 'base64'));
+        console.log(`[render] A/B: wrote ${path.relative(ROOT, outA)} (${args.ab} off)`);
+        await page.evaluate(async (id) => await window.__renderShot(id), job.id);
+      }
       if (job.kind === 'shot' && args.profile) {
         // 按模块剖析三角形 / draw call（src/test/perf.js），写 perfN.json 到输出目录
         const prof = await page.evaluate(async (id, pm) => await window.__perf(id, { perModule: pm }), job.id, args.profile !== 'light');
@@ -190,12 +200,22 @@ async function main() {
           `${prof.mTris} M tris (main ${prof.mainMTris} M, shadow ${prof.shadowMTris} M = ${prof.cascadeMTris?.join(' + ')} by cascade, widths ${prof.cascadeWidths?.join('/')} m)`);
         for (const m of prof.modules) console.log(`[perf]   ${m.module.padEnd(11)} ${String(m.mTris).padStart(7)} M (main ${String(m.mainMTris).padStart(6)} M)  calls ${m.calls} (main ${m.mainCalls})`);
         for (const t of prof.top.slice(0, 15)) console.log(`[perf]   top ${t.module.padEnd(11)} ${String(t.mTris).padStart(7)} M  ×${t.calls}  ${t.key}`);
+        if (prof.shadowByModule) console.log('[perf]   shadow by module ' + Object.entries(prof.shadowByModule).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
+        for (const t of (prof.shadowTop || []).slice(0, 15)) console.log(`[perf]   shadow ${String(t.mTris).padStart(7)} M  [${t.byCascade.join(' ')}] ×${t.objs}  ${t.key}`);
       }
       if (job.kind === 'shot' && !args.nocompare) {
         const cmp = job.out.replace(/\.png$/i, '_cmp.png');
         writeCompare(path.join(ROOT, 'refs', `ref${job.id}.png`), job.out, cmp);
         if (fs.existsSync(cmp)) console.log(`[render] compare ${path.relative(ROOT, cmp)}`);
       }
+    }
+    if (args['cache-used']) {
+      // 本页通过 loadOrBuild 请求过的烘焙文件名（清理 generated/ 前核对"当前在用"）
+      const used = await page.evaluate(() => [...new Set(window.__CACHE_USED || [])].sort());
+      const f = path.resolve(typeof args['cache-used'] === 'string' ? args['cache-used'] : path.join(OUT, 'cache-used.json'));
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify(used, null, 1));
+      console.log(`[render] cache used: ${used.length} names → ${path.relative(ROOT, f)}`);
     }
     const stats = await page.evaluate(() => window.__STATS || null);
     if (stats) console.log('[render] stats', JSON.stringify(stats));

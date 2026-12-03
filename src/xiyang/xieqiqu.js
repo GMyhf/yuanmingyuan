@@ -107,36 +107,58 @@ export function buildXieqiqu(o = {}) {
   { const mb = B.carved; mb.push(); mb.translate(0, 3.0, 0.05); shell(mb, 1.25, { depth: 0.4, detail: d }); mb.pop(); }
   B.pop();
   // 平台栏杆（前 + 两侧回转）
-  balustrade(B, [[-tx + 0.2, tz0 + 3.6], [-tx + 0.2, tz1 - 0.2], [tx - 0.2, tz1 - 0.2], [tx - 0.2, tz0 + 3.6]], yT, 1.05, { postEvery: 2.2, finial: 'urn', finialH: 1.2, solid: true, detail: d });
-  // 两跑台阶：沿 ±X 向外下行（台阶正面朝外）
+  // (r4) 两侧中段让出弧形台阶的阶口（z 2.9–5.9），前沿与两侧前端回转
+  balustrade(B, [[-tx + 0.2, 6.0], [-tx + 0.2, tz1 - 0.2], [tx - 0.2, tz1 - 0.2], [tx - 0.2, 6.0]], yT, 1.05, { postEvery: 2.2, finial: 'urn', finialH: 1.2, solid: true, detail: d });
+  for (const s of [-1, 1]) balustrade(B, [[s * (tx - 0.2), 0.35], [s * (tx - 0.2), 2.8]], yT, 1.05, { postEvery: 2.4, finial: 'urn', finialH: 1.2, solid: true, detail: d });
+  // (r4) 弧形对称双跑台阶（ref6）：两跑自平台两侧（x = ±tx，z 2.9–5.9）向外出阶，沿四分之一圆弧一面下行
+  // 一面向南（镜头）转出，阶脚落在楼前场院、正对海棠池。弧心 (±tx, zc)，内外半径 rI / rO；
+  // 踏步 = 扇形踏面 + 径向踢面，内外两侧是实心阶墙（墙顶随踏步阶梯状），外沿宝瓶栏杆、内沿实心栏板。
+  const zc = 11.9, rI = 6.0, rO = 9.0, Th = Math.PI / 2;
+  const nSt = Math.round((yT - yG) / 0.16), hSt = (yT - yG) / nSt;
+  const arcP = (s, th, r) => [s * (tx + r * Math.sin(th)), zc - r * Math.cos(th)];
+  const thAt = (x, z) => Math.atan2(Math.abs(x) - tx, zc - z);
+  const yStair = (x, z) => yG + (yT - yG) * (1 - Math.min(1, Math.max(0, thAt(x, z) / Th)));
   for (const s of [-1, 1]) {
-    B.push(); B.translate(s * tx, yG, 1.9); B.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
-    // 局部：台阶上行方向为 -Z，即朝向平台
-    B.translate(0, 0, 0);
-    const len = (yT - yG) / 0.16 * 0.33;
-    B.pop();
-    B.push(); B.translate(s * (tx + len), yG, 1.9); B.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
-    stairs(B.stone, 3.2, 0, yT - yG, { rise: 0.16, tread: 0.33, cheeks: false });
-    // 台阶下的实心台体（侧墙）
-    box(B.marble, [-1.7, 0, -len], [1.7, 0.01, 0], 0, [0.2, 0, 0, 0]);
-    B.pop();
-    // 台阶外侧栏杆（倾斜）
-    const x0 = s * tx, x1 = s * (tx + len);
-    const zz = 1.9 + 1.75;
-    balustrade(B, [[x0, zz], [x1, zz]], (x) => yG + lerp(yT - yG, 0.0, Math.abs(x - x0) / len), 1.0, { postEvery: 2.6, finial: 'pine', finialH: 0.9, detail: d * 0.8 });
-    // 台阶侧墙（三角实体）
-    const mb = B.marble;
-    const p0 = [x0, yG, 0.25], p1 = [x1, yG, 0.25];
-    mb.push();
-    const tri = (z, flip) => { const a = [x0, yT, z], b = [x0, yG, z], c = [x1, yG, z]; if ((s > 0) !== flip) mb.triP(a, b, c); else mb.triP(a, c, b); };
-    tri(zz + 0.05, false); tri(0.25, true);
-    mb.pop();
-    void p0; void p1;
+    const st = B.stone, mw = B.marble;
+    for (let i = 0; i < nSt; i++) {
+      const t0 = (i / nSt) * Th, t1 = ((i + 1) / nSt) * Th;
+      const yt = yT - i * hSt;
+      const q = [arcP(s, t0, rI), arcP(s, t0, rO), arcP(s, t1 + 0.003, rO), arcP(s, t1 + 0.003, rI)];
+      flatPoly(st, orient(q), yt, [0.05, 0.5, 0, 5.06]);
+      // 踢面（踏面前缘的径向竖面，双面）与内外阶墙（自地面到踏面，双面）
+      const [a0, a1, a2, a3] = q;
+      const yb = yt - hSt - 0.02;
+      st.quadP([a3[0], yb, a3[1]], [a2[0], yb, a2[1]], [a2[0], yt, a2[1]], [a3[0], yt, a3[1]], [0.1, 0.35, 0.2, 0]);
+      st.quadP([a2[0], yb, a2[1]], [a3[0], yb, a3[1]], [a3[0], yt, a3[1]], [a2[0], yt, a2[1]], [0.1, 0.35, 0.2, 0]);
+      for (const [u, v] of [[a0, a3], [a2, a1]]) {
+        mw.quadP([u[0], yG, u[1]], [v[0], yG, v[1]], [v[0], yt, v[1]], [u[0], yt, u[1]], [0.15, 0.2, 0.3, 3.04]);
+        mw.quadP([v[0], yG, v[1]], [u[0], yG, u[1]], [u[0], yt, u[1]], [v[0], yt, v[1]], [0.15, 0.2, 0.3, 3.04]);
+      }
+    }
+    const outer = [], inner = [];
+    for (let k = 0; k <= 16; k++) { outer.push(arcP(s, (k / 16) * Th, rO + 0.12)); inner.push(arcP(s, (k / 16) * Th, rI - 0.12)); }
+    // 外沿：宝瓶栏杆（随踏步下行，栏头松果）；内沿：实心雕花栏板
+    balustrade(B, outer, yStair, 1.0, { postEvery: 2.0, finial: 'urn', finialEvery: 2, finialH: 0.8, detail: d * 0.8 });
+    balustrade(B, inner, yStair, 0.95, { postEvery: 2.2, solid: true, detail: d * 0.7 });
+    // 阶脚两端的大花瓶墩（ref6：台阶起步处的瓶饰）
+    for (const r of [rI - 0.1, rO + 0.1]) {
+      const [x, z] = arcP(s, Th, r);
+      box(mw, [x - 0.45, yG, z - 0.45], [x + 0.45, yG + 1.25, z + 0.45], 0.03, [0.2, 0.4, 0.3, 0]);
+      const cv = B.carved; cv.push(); cv.translate(x, yG + 1.25, z); finial(cv, 1.3, 'urn', { detail: d * 0.8 }); cv.pop();
+    }
+  }
+  // 平台正面下的半圆承水池（ref6：龛前一排弧形喷水落入的浅池）
+  {
+    const half = [[-tx, tz1 + 0.05]];
+    for (let i = 1; i < 20; i++) { const a = Math.PI * (i / 20); half.push([-Math.cos(a) * tx, tz1 + 0.05 + Math.sin(a) * 3.4]); }
+    half.push([tx, tz1 + 0.05]);
+    const lvF = poolBasin(B, half, yG, { rim: 0.55, curbW: 0.4 });
+    pools.push({ name: '谐奇趣龛前池', outline: offsetPoly(orient(half), -0.4), level: lvF });
   }
 
   // ------------------------------------------------------------------ 海棠式水池
   // r3：海棠池放大（ref6：池宽约为两八角楼厅间距的 2/3）
-  const poolC = [0, 21.5];
+  const poolC = [0, 23.5]; // r4：南移 2 m，给弧形台阶的阶脚留出场地
   const outline = haitangOutline(poolC[0], poolC[1], 19.5, 9.6, 140, 4, 0.14);
   const lvl = poolBasin(B, outline, yG, { rim: 0.65, curbW: 0.6 });
   pools.push({ name: '谐奇趣海棠池', outline: offsetPoly(orient(outline), -0.6), level: lvl });
@@ -173,8 +195,8 @@ export function buildXieqiqu(o = {}) {
     jets.push({ pos: [vx, yG + 1.65 + 3.0, vz], dir: [0, 1, 0], height: 2.5, kind: 'tier', pool: '谐奇趣海棠池', rim: 0.57, lip: yG + 1.65 + 0.6 * 3.0 });
   }
   for (let i = 0; i < 9; i++) {
-    const x = (i - 4) * 2.3;
-    jets.push({ pos: [x, yG + 0.9, tz1 + 0.6], dir: [0, 0.55, 1], height: 2.0, kind: 'arc', pool: '谐奇趣海棠池' });
+    const x = (i - 4) * 1.25;
+    jets.push({ pos: [x, yG + 1.6, tz1 + 0.35], dir: [0, 0.5, 1], height: 1.4, kind: 'arc', pool: '谐奇趣龛前池' });
   }
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
@@ -244,7 +266,7 @@ export function buildXieqiqu(o = {}) {
   // ------------------------------------------------------------------ 修剪树
   let v = 0;
   for (const s of [-1, 1]) {
-    for (const [x, z, h, k] of [[21, 9.5, 3.8, 'tcone'], [22.5, 34.5, 3.4, 'tcone'], [14, 36, 2.6, 'tiered'], [29.5, 24.5, 3.0, 'cone'], [8.5, 9.2, 2.2, 'sphere'], [36.5, 37, 3.6, 'tcone'], [30, 36.5, 2.8, 'tiered']]) {
+    for (const [x, z, h, k] of [[21, 9.5, 3.8, 'tcone'], [22.5, 34.5, 3.4, 'tcone'], [14, 36, 2.6, 'tiered'], [29.5, 24.5, 3.0, 'cone'], [36.5, 37, 3.6, 'tcone'], [30, 36.5, 2.8, 'tiered']]) {
       // 方形花盆台
       box(B.marble, [s * x - 0.55, yG, z - 0.55], [s * x + 0.55, yG + 0.55, z + 0.55], 0.03, [0.2, 0.4, 0.3, 0]);
       addTopiary(B, k, [s * x, yG + 0.5, z], h, { variant: v++, detail: d });

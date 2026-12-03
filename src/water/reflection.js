@@ -12,6 +12,10 @@ import * as THREE from 'three';
 import { ATMO } from '../core/atmosphere.js';
 import { SKY } from '../core/sky.js';
 
+/** r4：全部水面网格（大湖 + 各小水池）：任一反射 pass 里都隐藏，避免水面互相嵌套反射 */
+export const ALL_WATER = new Set();
+let BUSY = false; // 同一时刻只做一个反射 pass（小水池的反射 pass 里，大湖的 onBeforeRender 不再嵌套渲染）
+
 export class PlanarReflection {
   constructor(engine, { level = 0, scale = 0.5 } = {}) {
     this.engine = engine;
@@ -51,17 +55,18 @@ export class PlanarReflection {
 
   /** call from onBeforeRender of the water mesh */
   update(renderer, scene, camera) {
-    if (!this.enabled || this._inPass) return;
+    if (!this.enabled || this._inPass || BUSY) return;
     const key = this._frameKey(camera);
     if (key === this._key) return;
     this._key = key;
     this._inPass = true;
+    BUSY = true;
 
     const level = this.level;
     const normal = new THREE.Vector3(0, 1, 0);
     const planePt = new THREE.Vector3(0, level, 0);
     const camPos = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    if (camPos.y < level + 0.05) { this._inPass = false; return; }
+    if (camPos.y < level + 0.05) { this._inPass = false; BUSY = false; return; }
 
     // mirror the camera
     const vc = this.camera;
@@ -113,8 +118,9 @@ export class PlanarReflection {
     const prevXR = renderer.xr.enabled;
     const prevAtmo = ATMO.uAtmoEnabled.value;
     const prevDisk = SKY.uSunDisk ? SKY.uSunDisk.value : 0;
-    const vis = this.hidden.map((o) => o.visible);
-    for (const o of this.hidden) o.visible = false;
+    const hide = [...new Set([...this.hidden, ...ALL_WATER])];
+    const vis = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
     renderer.xr.enabled = false;
     renderer.shadowMap.autoUpdate = false;
     ATMO.uAtmoEnabled.value = 0;
@@ -130,9 +136,10 @@ export class PlanarReflection {
     ATMO.uAtmoEnabled.value = prevAtmo;
     renderer.shadowMap.autoUpdate = prevShadow;
     renderer.xr.enabled = prevXR;
-    this.hidden.forEach((o, i) => { o.visible = vis[i]; });
+    hide.forEach((o, i) => { o.visible = vis[i]; });
     const vp = camera.viewport; if (vp !== undefined) renderer.state.viewport(vp);
     this.renders++;
     this._inPass = false;
+    BUSY = false;
   }
 }

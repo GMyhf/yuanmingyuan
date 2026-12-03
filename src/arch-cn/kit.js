@@ -12,9 +12,14 @@ import { goldMaterial, bronzeMaterial } from '../materials/metal.js';
 import { cached } from '../core/materials.js';
 
 /**
+ * 不投影的材质键（第 4 轮，压阴影三角形）：彩画（梁枋、斗拱、槅扇、挂落——都在屋檐的阴影里）、天花暗面、地面铺装。
+ * 网格设 userData.castShadow = false（engine.add 会尊重它）。需要恢复时：Kit / mergeByMaterial 的 o.castAll = true。
+ */
+export const NO_CAST = /^(painted|dark|paving|path|pebble)$/;
+/**
  * 材质键：
  *   red green dark black wood blue white  木作油饰（lacquer.js；white 第 3 轮新增）
- *   painted                           彩画图集（painted.js）
+ *   painted                           彩画图集（painted.js；不投影）；painted:cast 同材质、投影（山花板）
  *   tile                              屋面瓦（由 kit.tiles 决定釉色，见 glazed.js tileSpec）
  *   tile:<field>:<edge>               指定釉色的瓦（同一 kit 里混用多种瓦时）
  *   marble bluestone                  汉白玉 / 青白石（marble.js）
@@ -84,6 +89,7 @@ export class Kit {
       mesh.name = `${this.name}:${k}`;
       mesh.userData.matKey = k;
       mesh.castShadow = true; mesh.receiveShadow = true;
+      if (!o.castAll && NO_CAST.test(k)) { mesh.castShadow = false; mesh.userData.castShadow = false; }
       g.add(mesh);
       tris += b.triangles;
     }
@@ -99,7 +105,7 @@ export class Kit {
  * 一个院落几十座建筑 → 十来个 draw call。原对象不再需要（几何被复制烘焙）。
  * 只合并带 userData.matKey 的 Mesh（本库产物）；其余对象（例如别人挂上的灯笼）原样移入结果 Group。
  * @param {THREE.Object3D[]} objects
- * @param {object} [o] { name, relativeTo: Object3D（默认世界坐标） }
+ * @param {object} [o] { name, relativeTo: Object3D（默认世界坐标）, castAll: true 时彩画/铺装也投影 }
  */
 export function mergeByMaterial(objects, o = {}) {
   const out = new THREE.Group();
@@ -161,6 +167,7 @@ export function mergeByMaterial(objects, o = {}) {
     mesh.name = `${out.name}:${k}`;
     mesh.userData.matKey = k;
     mesh.castShadow = true; mesh.receiveShadow = true;
+    if (!o.castAll && NO_CAST.test(k)) { mesh.castShadow = false; mesh.userData.castShadow = false; }
     out.add(mesh);
     tris += ni / 3;
   }

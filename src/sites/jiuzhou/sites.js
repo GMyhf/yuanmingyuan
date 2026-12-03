@@ -8,7 +8,7 @@ const { heightAt, waterSDF } = HF;
 import { Geo } from './geo.js';
 import { C } from './materials.js';
 import * as ARCH from '../../arch-cn/index.js';
-import { hallCN, towerCN, pavCN } from './archcn.js';
+import { hallCN, towerCN, pavCN, hexTowerCN } from './archcn.js';
 import { Ground } from './ground.js';
 import { box } from '../../arch-cn/geom.js';
 import { SHOTS } from '../../world/shots.js';
@@ -132,6 +132,14 @@ class Site {
       if (spec.apron !== false) this.apronFor(grp, x, z, face);
     } else {
       const grp = hallCN(spec, opt);
+      // r4 plaqueFront：前廊殿的匾挂到外檐（檐柱额枋正中，前移 porch），否则俯视镜头里被廊下额枋遮住
+      if (spec.plaqueFront && spec.porch > 0) {
+        const colTop = (spec.platH ?? 0.6) + (spec.colH ?? 4);
+        for (const q of grp.userData.slots?.plaque || []) {
+          q.pos = [q.pos[0], colTop - 0.05, q.pos[2] + spec.porch + 0.22];
+          if (Array.isArray(q.size)) q.size = [q.size[0] * spec.plaqueFront, q.size[1] * spec.plaqueFront];
+        }
+      }
       this.place(grp, x, 0, z, face, { slots });
       const fp = grp.userData.footprint || { hw: 5, hd: 5 };
       r = { plat: [fp.hw, fp.hd], platH: spec.platH ?? 0.6, eaveY: grp.userData.eaveY, hd: (spec.d || 6) / 2 };
@@ -196,8 +204,18 @@ class Site {
     const gk = this.gd.finalize([this.origin[0], this.level, this.origin[1]], this.rotY);
     if (gk.children.length) { gk.updateMatrixWorld(true); this.groups.push(gk); }
     if (this.groups.length) {
-      const merged = ARCH.mergeByMaterial(this.groups, { name: 'jz:' + this.name + ':arch' });
-      out.push(merged);
+      // r4（perf 请求）：按 128 m 世界格子分桶后再按材质合并，视锥 / 阴影级联剔除才能按块生效
+      const CELL = 128, cells = new Map(), bb = new THREE.Box3(), c = new THREE.Vector3();
+      for (const g of this.groups) {
+        bb.setFromObject(g);
+        if (bb.isEmpty()) c.set(this.origin[0], 0, this.origin[1]); else bb.getCenter(c);
+        const key = `${Math.floor(c.x / CELL)},${Math.floor(c.z / CELL)}`;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(g);
+      }
+      for (const [key, gs] of [...cells].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+        out.push(ARCH.mergeByMaterial(gs, { name: `jz:${this.name}:arch:${key}` }));
+      }
     }
     return out;
   }
@@ -333,7 +351,7 @@ function zhengda(engine, M) {
   const S = new Site(engine, M, '正大光明', L.ZHENGDA_GUANGMING.center, 180, [100, 80]);
   const det = S.det;
   // 正大光明殿：七开间单檐歇山，灰筒瓦，五踩斗拱，三出陛
-  const hall = S.bld(0, 0, 'S', { name: '正大光明', n: 7, mb: 5.4, dec: 0.93, d: 15, colH: 5.3, platH: 1.6, porch: 2.4, front: 'mixed', back: 'windows', dougong: true, roof: 'xieshan', balustrade: true, steps: 'triple', beasts: 5, detail: det, paint: 0 });
+  const hall = S.bld(0, 0, 'S', { name: '正大光明', n: 7, mb: 5.4, dec: 0.93, d: 15, colH: 5.3, platH: 1.6, porch: 2.4, front: 'mixed', back: 'windows', dougong: true, roof: 'xieshan', balustrade: true, steps: 'triple', beasts: 5, detail: det, paint: 0, plaqueFront: 1.25 });
   // 殿前月台香炉、铜鹤（props 消费）
   for (const sx of [-1, 1]) {
     S.slot('urn', sx * 7.5, hall.platH, hall.plat[1] - 1.2, { size: 1.4, tag: 'tripod' });
@@ -348,13 +366,18 @@ function zhengda(engine, M) {
   for (const sx of [-1, 1]) {
     // 东西配殿（五开间卷棚歇山，面向中院）
     S.bld(sx * 31.5, 38, sx < 0 ? 'E' : 'W', { name: sx < 0 ? '西配殿' : '东配殿', n: 5, mb: 3.6, dec: 0.94, d: 7.6, colH: 3.6, platH: 0.7, porch: 1.4, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true });
-    // 中院古松（树池），配殿前一对铜鼎式香炉
-    for (const z of [24, 46, 61]) S.tree(sx * 15.5, z, 'pine', { size: 1.35, pit: true });
+    // 中院古松（树池）：r4 退到院子南半、靠两侧（镜头 1 自东南俯视，殿前 ~40 m 内的高树会挡住正殿前檐与匾额）；
+    // 尺度收小（vegetation 对正大光明台地内的松再 ×1.3）。配殿前一对铜鼎式香炉
+    for (const z of [47, 63]) S.tree(sx * 18.5, z, 'pine', { size: 1.08, pit: true });
     S.slot('urn', sx * 22.5, 0.05, 38, { size: 0.9, tag: 'censer', face: sx < 0 ? 90 : -90 });
-    // 配殿外侧草地：白皮松、侧柏成排（不铺地）
-    const row = [[40.5, 8, 'baipi'], [40.5, 25, 'bai'], [41, 33, 'baipi'], [41, 45, 'bai'], [40.5, 57, 'baipi'], [33, 58, 'bai'], [40, 66, 'bai'], [32, 67, 'baipi']];
+    // 配殿外侧草地：白皮松、侧柏成排（不铺地）。东侧南段（镜头 1 机位正南方，视线直落东配殿）不种，
+    // 并登记 'clearing' 占地，让 vegetation 的院内随机填充也让开
+    const row = sx < 0
+      ? [[40.5, 8, 'baipi'], [40.5, 25, 'bai'], [41, 33, 'baipi'], [41, 45, 'bai'], [40.5, 57, 'baipi'], [33, 58, 'bai'], [40, 66, 'bai'], [32, 67, 'baipi']]
+      : [[40.5, 8, 'baipi'], [41, 22, 'bai'], [42, 31, 'bai'], [43, 46, 'bai'], [42.5, 61, 'bai']];
     for (const [x, z, sp] of row) S.slot('specimen_tree', sx * x, 0.05, z, { size: sp === 'bai' ? 1.0 : 1.1, species: sp });
   }
+  S.fpRect(33.5, 56, 6, 16, 'clearing');
   // 东西两侧的横向甬路（通两山游廊 / 值房、勤政亲贤）
   S.path(-44, zc0 + 2, -3.4, zc0 + 2, 2.4, { y: 0.09 });
   S.path(3.4, zc0 + 2, 44, zc0 + 2, 2.4, { y: 0.09 });
@@ -473,6 +496,14 @@ function jiuzhouQingyan(engine, M) {
     S.gd.stoneRail([[-14, 0.06, zS + 0.5], [-3, 0.06, zS + 0.5]]); S.gd.stoneRail([[3, 0.06, zS + 0.5], [14, 0.06, zS + 0.5]]);
     S.gd.steps(0, zS + 0.6, Math.PI, { w: 5, top: 0.06, bottom: yWj - 0.3 });
   }
+  // r4：南面临水草坪（码头月台两侧）孤植：月台旁一对槐、外侧一对油松、近水一对垂柳；
+  // 都在圆明园殿两山以外（|x| ≥ 21），镜头 2 自南俯视时不挡殿身
+  for (const sx of [-1, 1]) {
+    for (const [x, dz, sp, s] of [[21, -6, 'huai', 1.0], [33, -9, 'pine', 1.05], [27, -2.5, 'willow', 0.95]]) {
+      const z = zS + dz;
+      if (S.water(sx * x, z) > 3 && S.ground(sx * x, z) > -0.6) S.slot('specimen_tree', sx * x, S.ground(sx * x, z) + 0.02, z, { size: s, species: sp });
+    }
+  }
   // 北面（后湖）临水平台：九州清晏殿后
   let zN = -40; while (zN > -75 && S.water(0, zN - 2) > 0.5) zN -= 1;
   const zb = -31 - h3.plat[1];
@@ -579,6 +610,7 @@ function shangxia(engine, M) {
       gd.stiltBridge(pts, bridgeO);
       S.fpPath(pts, bw / 2 + 0.4, 'bridge');
     }
+    bridgeHead(S, tail[tail.length - 2], tail[tail.length - 1], by, bw);
     // 桥亭台（水上木构平台）+ 栏杆（东西接桥处留口）
     gd.stiltDeck(px, pz, ph, ph, { deckY: by, yW, postSp: 2.5 });
     S.fpRect(px, pz, ph + 0.4, ph + 0.4, 'pier');
@@ -608,6 +640,25 @@ function shangxia(engine, M) {
   S.slot('specimen_tree', -16, 0.05, 6, { size: 1, species: 'willow' });
   S.slot('specimen_tree', 18, 0.05, 4, { size: 1, species: 'willow' });
   return S;
+}
+
+/**
+ * r4 桥头：曲桥落岸处的青石月台（压住桥面端头，向下砌到岸土以下）+ 顺桥向下的青石踏步（桥面高出岸上地坪时）。
+ * a → e：桥最后一段（局部坐标），e 为桥端；deckY 桥面高；bw 桥宽
+ */
+function bridgeHead(S, a, e, deckY, bw) {
+  const dx = e[0] - a[0], dz = e[1] - a[1], l = Math.hypot(dx, dz) || 1;
+  const ux = dx / l, uz = dz / l;
+  const rot = Math.atan2(-ux, -uz); // gd.at 的局部 -z = 桥的前进方向（朝岸）
+  const LH = 0.9;                   // 月台半长（顺桥向）
+  const cx = e[0] - ux * 0.3, cz = e[1] - uz * 0.3;
+  const gAt = (t) => S.ground(e[0] + ux * t, e[1] + uz * t);
+  const gMin = Math.min(gAt(-1), gAt(0), gAt(1.5));
+  S.gd.plinth(cx, cz, bw / 2 + 0.45, LH, { y0: Math.min(gMin, deckY) - 0.6, y1: deckY + 0.03, rot, key: 'bluestone' });
+  const sx = cx + ux * LH, sz = cz + uz * LH;
+  const gFoot = S.ground(sx + ux * 1.2, sz + uz * 1.2);
+  if (deckY + 0.03 - gFoot > 0.1) S.gd.steps(sx, sz, rot, { w: bw, top: deckY + 0.03, bottom: gFoot });
+  S.fpRect(cx + ux * 0.8, cz + uz * 0.8, 2.4, 2.4, 'stair');
 }
 
 // ------------------------------------------------------------------ 后湖诸岛
@@ -713,8 +764,22 @@ function ciyun(engine, M) {
   S.bld(0, 18, 'S', { name: '慈云普护', n: 3, mb: 4.0, d: 7, colH: 3.6, platH: 0.7, front: 'mixed', back: 'mixed', roof: 'xieshan', juan: true, steps: 'both' });
   S.bld(0, -6, 'S', { name: '欢喜佛场', n: 5, mb: 3.8, d: 9, colH: 3.8, platH: 0.9, porch: 1.5, front: 'mixed', roof: 'xieshan', dougong: true, beasts: 3 });
   S.bld(20, 2, 'W', { name: '龙王殿', n: 3, mb: 3.6, d: 7, colH: 3.4, platH: 0.6, front: 'mixed', roof: 'xieshan', juan: true });
-  // 自鸣钟楼：三层楼阁（arch-cn buildTower，一开间方楼，逐层退进）
-  S.bld(-18, 4, 'S', { name: '自鸣钟', storeys: 3, thirdH: 2.6, setback: [0.3, 0.3], balcony: 0.5, lower: { n: 1, mb: 4.6, d: 4.6, colH: 3.6, platH: 0.7, front: 'doors', back: 'windows', sideWalls: 'wall' }, upper: { n: 1, mb: 4.6, d: 4.6, colH: 3.0, front: 'windows', back: 'windows', roof: 'xieshan' }, plaque: true }, 'tower');
+  // 自鸣钟楼：六角三层，逐层内收（r4）
+  {
+    const [wx, wz] = S.w(-18, 4);
+    const L0 = S.lodAt(wx, wz);
+    let grp = null;
+    // arch-cn 第 4 轮 buildTower({ plan:'hex' })（多边形楼阁）；不可用时退回本模块的 hexTowerCN
+    try {
+      const g = ARCH.buildTower({ name: '自鸣钟', plan: 'hex', storeys: 3, size: 6.4, heights: [3.6, 3.0, 2.6], lower: 'closed', setback: [0.45, 0.45],
+        balcony: { out: 0.5, pattern: 'wan', style: 'xunzhang' }, tiles: 'grey', painting: 'suzhi', columnColor: 'red', lattice: 'red',
+        platform: { height: 0.7, material: 'bluestone', balustrade: false, steps: 'front' }, plaque: false, beasts: 0, rng: S.rngFor('自鸣钟'), ...L0 });
+      if (g && g.userData?.footprint?.r) grp = g;
+    } catch (e) { console.warn('[jiuzhou] buildTower(plan:hex) 不可用，改用 hexTowerCN：', e.message); }
+    if (!grp) grp = hexTowerCN({ name: '自鸣钟', R: 3.0, heights: [3.6, 3.0, 2.6], setback: 0.45, platH: 0.7 }, { rng: S.rngFor('自鸣钟'), ...L0 });
+    S.place(grp, -18, 0, 4, 'S', { slots: [] });
+    S.count++;
+  }
   S.pave(0, 6, 14, 5, { mode: 0 });
   S.wall([[-3, 23], [-28, 23], [-28, -20], [28, -20], [28, 23], [3, 23]], { style: 'white', h: 3.0, t: 0.5 });
   S.slot('urn', 0, 0.9, 1.2, { size: 1.0, tag: 'censer' });
@@ -882,10 +947,8 @@ async function pondWater(engine) {
     const W = engine.registry.water;
     if (W && W.createPoolWater && p.shape) {
       try {
-        const g = await W.createPoolWater({ shape: p.shape, level: p.y, depth: Math.max(0.3, p.y - (p.floor ?? p.y - 1)), calm: 0.2 });
-        // 院内小池背光、水深：散射色压暗（否则在俯视下像一块亮绿毡），保留天空反射
-        const u = g.userData.uniforms;
-        if (u?.uScatter?.value?.multiplyScalar) { u.uScatter.value.multiplyScalar(0.45); u.uScatter2?.value?.multiplyScalar?.(0.45); }
+        // r4：院内小池墨绿深色（tint 体散射、absorb 加大吸收 → 池底很快看不见），保留天空反射
+        const g = await W.createPoolWater({ shape: p.shape, level: p.y, depth: Math.max(0.3, p.y - (p.floor ?? p.y - 1)), calm: 0.2, tint: [0.006, 0.022, 0.015], absorb: [2.2, 1.1, 1.7] });
         out.push(g); continue;
       } catch (e) { console.warn('[jiuzhou] createPoolWater 失败，改用简易水面', e.message); }
     }
@@ -910,7 +973,8 @@ function triCount(o) {
 export async function buildSites(engine, M) {
   const sites = [];
   const fns = [zhengda, jiuzhouQingyan, shangxia, loueyue, tianran, bitong, ciyun, xinghua, tantan, rugu];
-  let tris = 0, meshes = 0, buildings = 0;
+  let tris = 0, meshes = 0, buildings = 0, draws = 0;
+  const cnt = (m) => m.traverse((o) => { if (o.isMesh) draws++; });
   const reg = (engine.registry.jiuzhou = { sites: {} });
   const per = [];
   for (const fn of fns) {
@@ -920,13 +984,13 @@ export async function buildSites(engine, M) {
     reg.sites[S.name] = { origin: S.origin, heading: S.heading, level: S.level };
     buildings += S.count;
     let st = 0;
-    for (const m of S.meshes()) { const t = triCount(m); st += t; tris += t; engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; }
+    for (const m of S.meshes()) { const t = triCount(m); st += t; tris += t; engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; cnt(m); }
     per.push([S.name, st, S.gd.kit.triangles]);
   }
   const br = bridges(engine, M);
-  for (const m of br.G.meshes('jz:bridges').concat(br.groups.length ? [ARCH.mergeByMaterial(br.groups, { name: 'jz:bridges:arch' })] : [])) { tris += triCount(m); engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; }
+  for (const m of br.G.meshes('jz:bridges').concat(br.groups.length ? [ARCH.mergeByMaterial(br.groups, { name: 'jz:bridges:arch' })] : [])) { tris += triCount(m); engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; cnt(m); }
   for (const m of await pondWater(engine)) { engine.add(m, { castShadow: false, receiveShadow: true }); meshes++; }
   reg.bridges = br.n;
   if (engine.params?.get?.('jzStats')) console.log('[jiuzhou] 各景区三角形（总 / 地面小品）：' + per.map(([n, t, g]) => `${n} ${(t / 1e3).toFixed(0)}k/${(g / 1e3).toFixed(0)}k`).join('，'));
-  return { sites: sites.length, buildings, tris, meshes };
+  return { sites: sites.length, buildings, tris, meshes, draws };
 }

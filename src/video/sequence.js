@@ -10,22 +10,23 @@ export const FPS = 30;
 export const XFADE = 0.8;      // seconds of cross-dissolve between consecutive segments
 export const SHUTTER = 0.5;    // 180° shutter: motion blur over half the frame interval
 
-// perf r3：按 11 个定稿镜头重排，约 61 s（各段时长之和 69 s − 10 次 0.8 s 交叉溶解）。
-// 叙事：全园鸟瞰开场 → 宫门中轴（正大光明、九州清晏）→ 后湖（上下天光）→ 福海（蓬岛瑶台、方壶胜境）
-// → 西洋楼（谐奇趣、万花阵、海晏堂、远瀛观）→ 大水法收尾。
-// 运镜幅度按机位距离给：远景（11、2、4、5）几十米，近景（6–10）几米；每段中点正好是定稿构图。
+// perf r4（定稿）：按 COMPOSITION.md §6.2 导演的运镜建议编排，11 段合计 66 s − 10 × 0.8 s 交叉溶解 = 58 s。
+// 原则（导演）：每段中点为定稿构图；四十景图镜头"缓推 + 微降"或横移，不做大角度摇；西洋楼镜头幅度在几米以内；
+// 镜头 4 东岛贴右缘，横移只向左。段间交叉溶解 XFADE 秒（tools/render-video.mjs --transition fadeblack 可改为
+// 经黑场），片头淡入、片尾淡出。
+// 4K high spp16 实测约 4.4 s/帧（M4 Max，不含帧间休息），整片 1980 帧 ≈ 2.4 h（默认帧间休息 1.5 s 时 ≈ 3.3 h）。
 export const SEQUENCE = [
-  { shot: 11, dur: 8.0, time: 0, move: { dolly: 70, crane: -18, pan: -2 }, ease: 'inout' }, // 东北高空缓缓推近、下降
-  { shot: 1, dur: 6.5, time: 0, move: { dolly: 14, crane: -4 }, ease: 'linear' },            // 大宫门外推向出入贤良门
-  { shot: 2, dur: 6.5, time: 0, move: { truck: 14 }, ease: 'linear' },                        // 前湖上空横移看九州清晏
-  { shot: 3, dur: 6.0, time: 0, move: { dolly: 8, crane: -2 }, ease: 'linear' },              // 后湖北岸推向上下天光
-  { shot: 4, dur: 6.0, time: 0, move: { orbit: 5 }, ease: 'linear' },                         // 绕蓬岛瑶台
-  { shot: 5, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },             // 方壶胜境
-  { shot: 6, dur: 6.0, time: 0, move: { dolly: 5 }, ease: 'linear' },                         // 隔南湖望谐奇趣
-  { shot: 7, dur: 5.5, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },               // 万花阵俯瞰
-  { shot: 8, dur: 6.0, time: 0, move: { truck: -4, crane: 0.5 }, ease: 'linear' },            // 海晏堂西立面、十二生肖
-  { shot: 10, dur: 5.5, time: 0, move: { dolly: 3 }, ease: 'linear' },                        // 远瀛观
-  { shot: 9, dur: 7.0, time: 0, move: { dolly: -6, tilt: 1 }, ease: 'out' },                  // 大水法：后拉收尾
+  { shot: 11, dur: 8.0, time: 0, move: { dolly: 80, crane: -20, pan: -2 }, ease: 'inout' }, // 开场：东北高空缓推下降，三园同框
+  { shot: 1, dur: 6.0, time: 0, move: { dolly: 16, crane: -5 }, ease: 'linear' },            // 沿视线推向出入贤良门与正殿
+  { shot: 2, dur: 6.0, time: 0, move: { truck: 16, tilt: 0.5 }, ease: 'linear' },            // 前湖上空自左向右横移，远山浮现
+  { shot: 3, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },            // 向上下天光缓推微降，楼后土山视差
+  { shot: 4, dur: 6.0, time: 0, move: { orbit: 5, truck: -6, dolly: 8 }, ease: 'linear' },   // 绕蓬岛小幅环绕推近，只向左横移
+  { shot: 5, dur: 6.0, time: 0, move: { dolly: 12, crane: -4 }, ease: 'linear' },            // 推向方壶水中三亭
+  { shot: 6, dur: 5.5, time: 0, move: { dolly: 5, crane: -1 }, ease: 'linear' },             // 隔南湖缓推谐奇趣
+  { shot: 7, dur: 5.0, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },              // 万花阵俯瞰缓升
+  { shot: 8, dur: 5.5, time: 0, move: { truck: -4, crane: 0.5 }, ease: 'linear' },           // 沿生肖池横移
+  { shot: 10, dur: 5.0, time: 0, move: { dolly: 3 }, ease: 'linear' },                       // 远瀛观缓推
+  { shot: 9, dur: 7.0, time: 0, move: { dolly: -6, tilt: 1 }, ease: 'out' },                 // 大水法后拉收尾
 ];
 
 export function totalDuration() {

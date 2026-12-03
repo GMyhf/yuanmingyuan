@@ -582,8 +582,9 @@ export function willowAtlas() {
   const S = ATLAS_SIZE, W = CELL;
   const cv = makeCanvas(S, S);
   const ctx = cv.getContext('2d');
-  const rng = new RNG('ymy-willow-atlas-v2');
-  const top = ['#2c4614', '#8fae3e'], bot = ['#617a3e', '#a8b97a'];
+  const rng = new RNG('ymy-willow-atlas-v2');  // （种子不变：r4 只改颜色）
+  // r4：橄榄绿（原 #8fae3e 嫩黄绿在 4K 下读成荧光黄绿）
+  const top = ['#2a3c18', '#76874a'], bot = ['#56643e', '#929a76'];
   const strand = (x0, len, sway, density, k0, bright) => {
     const n = 48;
     const pts = [];
@@ -592,7 +593,7 @@ export function willowAtlas() {
       pts.push([x0 + Math.sin(t * 2.3 + k0) * sway * t + (rng.random() - 0.5) * 1.5, 4 + t * len]);
     }
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#4e5428'; ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#4a4c2c'; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (const p of pts) ctx.lineTo(p[0], p[1]); ctx.stroke();
     const leaves = [];
     for (let i = 1; i < n; i++) {
@@ -611,7 +612,7 @@ export function willowAtlas() {
     for (const l of leaves) {
       const under = rng.random() < 0.25;
       // 越靠末梢越嫩黄；整根柳丝的明暗随 bright 变化（前后层次）
-      const hiC = mixToHex(top[1], '#b9c95a', l.t * 0.55);
+      const hiC = mixToHex(top[1], '#97a058', l.t * 0.5);
       const tt = under ? bot : [mixToHex('#0e1808', top[0], 0.5 + 0.5 * bright), mixToHex(top[0], hiC, 0.35 + 0.65 * bright)];
       drawLeaf(ctx, l.x, l.y, l.a, l.L, l.L * 0.22, tt, bot, under, 'lance', rng);
     }
@@ -632,7 +633,7 @@ export function willowAtlas() {
   {
     const ox = WILLOW.patch * W;
     ctx.save(); ctx.beginPath(); ctx.rect(ox, 0, W, S); ctx.clip();
-    ctx.fillStyle = '#1d2c10'; ctx.fillRect(ox, 0, W, S);
+    ctx.fillStyle = '#1e2a14'; ctx.fillRect(ox, 0, W, S);
     const src = makeCanvas(S, S); src.getContext('2d').drawImage(cv, 0, 0);
     for (let i = 0; i < 46; i++) {
       const t = i / 46;

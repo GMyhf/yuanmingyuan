@@ -14,7 +14,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST")
 RPATH='export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH'
 
-push() { rsync -az --delete --exclude node_modules --exclude out --exclude .git --exclude 'generated/*.bin.tmp' "$ROOT/" "$HOST:$RDIR/"; }
+push() { rsync -az --delete --exclude node_modules --exclude out --exclude .git --exclude generated/ "$ROOT/" "$HOST:$RDIR/"; }
 # 远端：把比 JPEG 新的 PNG 转成 out/jpg/<同名>.jpg
 TOJPG='cd out 2>/dev/null || exit 0; find . -name "*.png" -not -path "./jpg/*" | while read -r f; do j="jpg/${f#./}"; j="${j%.png}.jpg"; if [ ! -f "$j" ] || [ "$f" -nt "$j" ]; then mkdir -p "$(dirname "$j")"; ffmpeg -loglevel error -y -i "$f" -q:v 3 "$j"; fi; done'
 pull() {

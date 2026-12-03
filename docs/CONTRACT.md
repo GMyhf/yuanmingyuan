@@ -20,9 +20,9 @@ ANGLE Metal）上执行：它会先把代码 rsync 过去，跑完把结果的 *
 - 放大对比：`tools/remote.sh node tools/crop.mjs --cmp <shot> x y w h out/<你>/crop.png`（坐标基于 1672×941）。
 - render.mjs 会打印页面日志（console.log / 报错 / GLSL 编译错误带行号）。**你引入的每个报错和警告都要修掉。**
 - 需要 PNG 原图：`tools/remote.sh --get out/<你>/shot3.png`（尽量少用）。
-- 持久会话（世界只构建一次，然后每 ~5 s 渲染一个机位/调色变体）：
-  `tools/remote.sh node tools/session.mjs --port <唯一端口> &` 后用 snap.mjs；用完 `--quit`（会占一个 GPU 槽）。
-  注意 remote.sh 每次都会先同步代码；会话内用 `--reload` 才会加载新代码。
+- 持久会话（session.mjs/snap.mjs）在远程模式下暂不使用：直接用 render.mjs（构建很快，单帧 < 1 s）。
+- 远端没有实现的模块（MODULE_ORDER 里还没人写的）会被静默跳过。
+- 其他代理也在同时改代码：全世界渲染里看到别人的模块出错不用管，用 `only=` 隔离你自己的内容。
 
 ## 模块约定
 每个世界模块在 `src/modules/<name>.js`，导出：

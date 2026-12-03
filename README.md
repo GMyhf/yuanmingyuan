@@ -14,7 +14,7 @@ The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js.
 - 离线渲染：抖动累积采样（抗锯齿、软阴影、运动模糊）、AgX 色调映射、泛光与调色
 
 参考图为《圆明园四十景图》（1744）和西洋楼铜版画（1783–1786），见 [refs/SOURCES.md](refs/SOURCES.md)。
-规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`。
+规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`；机器配置与 GPU 用时见 [docs/HARDWARE.md](docs/HARDWARE.md)。
 
 ## 运行
 

@@ -62,7 +62,7 @@ export function buildChunk(leaf, nbK = [1, 1, 1, 1]) {
       nor[dst] = nor[src]; nor[dst + 1] = nor[src + 1]; nor[dst + 2] = nor[src + 2];
     }
   }
-  const idx = new Uint32Array(n * n * 6 + 4 * n * 6);
+  const idx = new Uint32Array(n * n * 6 + 4 * n * 12);
   let o = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const a = j * N + i, b = a + 1, c = a + N, d = c + 1;
@@ -70,14 +70,15 @@ export function buildChunk(leaf, nbK = [1, 1, 1, 1]) {
     if ((i + j) & 1) { idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d; }
     else { idx[o++] = a; idx[o++] = c; idx[o++] = d; idx[o++] = a; idx[o++] = d; idx[o++] = b; }
   }
-  // 裙边三角形（双面不必：朝外的一面绕序正确即可；四边绕序各自处理）
+  // 裙边三角形
   for (let e = 0; e < 4; e++) {
     const ss = skirtStart[e];
     for (let k = 0; k < n; k++) {
       const t0 = edges[e](k), t1 = edges[e](k + 1), b0 = ss + k, b1 = ss + k + 1;
       // 北边/东边与南边/西边的外法线方向相反，绕序相反
-      if (e === 0 || e === 3) { idx[o++] = t0; idx[o++] = t1; idx[o++] = b0; idx[o++] = t1; idx[o++] = b1; idx[o++] = b0; }
-      else { idx[o++] = t0; idx[o++] = b0; idx[o++] = t1; idx[o++] = t1; idx[o++] = b0; idx[o++] = b1; }
+      // 两面都画（terrain r2，water 请求）：浅水处从湖面看进分块缝隙时，不会透过单面裙边看到湖底以下
+      idx[o++] = t0; idx[o++] = t1; idx[o++] = b0; idx[o++] = t1; idx[o++] = b1; idx[o++] = b0;
+      idx[o++] = t0; idx[o++] = b0; idx[o++] = t1; idx[o++] = t1; idx[o++] = b0; idx[o++] = b1;
     }
   }
   return { ox, oz, position: pos, normal: nor, index: idx, hmin, hmax };

@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import * as L from '../world/layout.js';
 import { siteLevel } from '../xiyang/site.js';
+import { waterSDF, heightAt } from '../world/heightfield.js';
+import { buildFanghe, buildSouthLake } from '../xiyang/waterworks.js';
 import { buildXieqiqu } from '../xiyang/xieqiqu.js';
 import { buildMaze } from '../xiyang/maze.js';
 import { buildHaiyantang } from '../xiyang/haiyantang.js';
@@ -21,6 +23,14 @@ function pushSlot(engine, tag, s) { (engine.slots[tag] ||= []).push({ ...s, tag 
 function place(engine, res, name, pos, heading, stats, opt = {}) {
   const rotY = L.headingToRotY(heading);
   const g = res.B.finalize({ position: pos, rotY, ao: false });
+  // 另成网格的附件（贴图画面等）：局部矩阵，挂在建筑组下
+  for (const e of res.extras || []) {
+    const mesh = new THREE.Mesh(e.geometry, e.material);
+    mesh.matrixAutoUpdate = false; mesh.matrix.copy(e.matrix);
+    mesh.castShadow = false; mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  g.updateMatrixWorld(true);
   engine.add(g);
   stats.tris += res.B.triangles;
   const m = g.matrixWorld;
@@ -28,13 +38,23 @@ function place(engine, res, name, pos, heading, stats, opt = {}) {
   const P = (p) => new THREE.Vector3(...p).applyMatrix4(m).toArray().map((v) => +v.toFixed(3));
   const D = (d) => new THREE.Vector3(...d).applyMatrix3(R).normalize().toArray().map((v) => +v.toFixed(4));
   const H = (f) => ((((f ?? 0) + heading - 180) % 360) + 360) % 360; // 局部罗盘角 → 世界罗盘角
-  for (const j of res.jets || []) pushSlot(engine, 'jet', { ...j, pos: P(j.pos), dir: D(j.dir) });
+  // jet：tier 型带 rim（盘沿半径，m）与 lip（盘沿顶面世界高度）；其余型号 rim 缺省
+  for (const j of res.jets || []) {
+    const s = { ...j, pos: P(j.pos), dir: D(j.dir) };
+    if (j.lip != null) s.lip = +(j.lip + pos[1]).toFixed(3);
+    pushSlot(engine, 'jet', s);
+  }
+  // pool：level = 静水面世界高度（= 池壁压顶顶面 rimY − 0.16）；rimY = 压顶顶面世界高度
   for (const p of res.pools || []) {
     const outline = p.outline.map(([x, z]) => { const w = P([x, 0, z]); return [w[0], w[2]]; });
-    pushSlot(engine, 'pool', { name: p.name, outline, level: +(p.level + pos[1]).toFixed(3) });
+    const s = { name: p.name, outline, level: +(p.level + pos[1]).toFixed(3) };
+    s.rimY = +((p.rimY ?? p.level + 0.16) + pos[1]).toFixed(3); // 所有池子都由 site.poolBasin 砌出：水面 = 压顶 − 0.16
+    pushSlot(engine, 'pool', s);
   }
   for (const z of res.zodiac || []) pushSlot(engine, 'zodiac', { ...z, pos: P(z.pos), facing: H(z.facing) });
   for (const a of res.deer || []) pushSlot(engine, 'deer', { ...a, pos: P(a.pos), facing: H(a.facing) });
+  // 孤植树挂点（vegetation 按 pos/species/size 种植；y = 建筑地坪）
+  for (const t of res.trees || []) pushSlot(engine, 'specimen_tree', { ...t, pos: P(t.pos) });
   for (const a of res.hound || []) pushSlot(engine, 'hound', { ...a, pos: P(a.pos), facing: H(a.facing) });
   // 世界包围盒
   const bb = new THREE.Box3();
@@ -50,6 +70,18 @@ function place(engine, res, name, pos, heading, stats, opt = {}) {
   return g;
 }
 
+/** 自砌湖面：优先用 water 模块的小水面（受光、细波纹），没有 water 时退回 fountains 的池面槽位 */
+async function addLakeWater(engine, shape, level, name) {
+  const W = engine.registry.water;
+  if (W?.createPoolWater && engine.params?.get?.('lakeWater') !== 'pool') {
+    const g = await W.createPoolWater({ shape, level, depth: 1.4, calm: 0.55, engine });
+    g.name = name + ':水面';
+    engine.add(g);
+  } else {
+    pushSlot(engine, 'pool', { name, outline: shape, level, rimY: level + 0.3 });
+  }
+}
+
 const SITES = {
   xieqiqu: (d) => buildXieqiqu({ detail: d }),
   maze: (d) => buildMaze({ detail: d }),
@@ -59,7 +91,7 @@ const SITES = {
   yuanyingguan: (d) => buildYuanyingguan({ detail: d }),
   yangquelong: (d) => buildYangquelong({ detail: d }),
   fangwaiguan: (d) => buildFangwaiguan({ detail: d }),
-  xianfashan: (d) => buildXianfashan({ detail: d, center: [0, 0] }),
+  xianfashan: (d) => buildXianfashan({ detail: d, center: [0, 0], gateW: -62, gateE: 52 }),
   xianfahua: (d) => buildXianfahua({ detail: d }),
 };
 
@@ -68,12 +100,25 @@ export async function build(engine) {
   const d = engine.quality.detail ?? 1;
   const stats = { tris: 0 };
   const X = L.XIYANGLOU;
-  // 谐奇趣：局部原点 = 主楼南立面中点（主楼进深 14 m → 中心北移 7 m）
+  // 谐奇趣：局部原点 = 主楼南立面中点（主楼进深 14 m → 中心北移 7 m）。
+  // 南面是浅湖（ref6 前景；平面图 1 号一带）：terrain 未挖水体时由本模块砌湖，场院抬高到湖面以上 1 m，
+  // 场院前缘的码头台阶正好下到水面。
   {
     const c = X.xieqiqu.center;
     const o = [c[0], c[1] + 7];
-    const y = siteLevel(o[0] - 44, o[1] - 18, o[0] + 44, o[1] + 40) + 0.12;
+    const lake = { hw: 58, z0: 40.2, z1: 86 }; // 局部（相对 o）
+    const carved = waterSDF(o[0], o[1] + 60) < -3; // terrain 已有水面则不再砌湖
+    let yW = null;
+    if (!carved) yW = siteLevel(o[0] - lake.hw - 8, o[1] + lake.z0, o[0] + lake.hw + 8, o[1] + lake.z1 + 8) + 0.5;
+    const y = Math.max(siteLevel(o[0] - 44, o[1] - 18, o[0] + 44, o[1] + 40) + 0.12, yW != null ? yW + 1.0 : -Infinity);
     place(engine, SITES.xieqiqu(d), '谐奇趣', [o[0], y, o[1]], X.xieqiqu.heading, stats);
+    if (!carved) {
+      const res = buildSouthLake({ ...lake, yW, yTop: y, yGround: yW - 0.5, detail: d });
+      // 几何直接写世界高度：组 y = 0
+      place(engine, res, '谐奇趣南湖', [o[0], 0, o[1]], 180, stats);
+      const shape = res.ring.map(([x, z]) => [o[0] + x, o[1] + z]);
+      await addLakeWater(engine, shape, yW, '谐奇趣南湖');
+    }
   }
   // 黄花阵：局部原点 = 迷宫中心
   {
@@ -99,6 +144,28 @@ export async function build(engine) {
     const tS = c[1] - 6 - yy[1]; // 高台南沿落在石龛背后
     const yTop = Math.max(yD + 3.4, siteLevel(yy[0] - 27, yy[1] - 26, yy[0] + 27, yy[1] + tS) + 3.0);
     place(engine, buildYuanyingguan({ detail: d, terraceH: yTop - yD + 0.6, terraceSouth: tS }), '远瀛观', [yy[0], yTop, yy[1]], X.yuanyingguan.heading, stats);
+    (engine.registry.xiyanglou ||= { buildings: {}, pools: [] }).levels = { dashuifa: yD, yuanyingguan: yTop };
+  }
+  // 黄花阵、谐奇趣周边的林木（ref7 迷宫背后的林丘、两侧树带；ref6 两侧大树）：以挂点交给 vegetation
+  {
+    const R = engine.rng('xiyanglou-grove');
+    const sp = ['pine', 'huai', 'elm', 'pine', 'locust', 'cypress'];
+    const add = (x, z, size, species) => {
+      if (waterSDF(x, z) < 3) return;
+      const y = heightAt(x, z);
+      pushSlot(engine, 'specimen_tree', { pos: [+x.toFixed(2), +y.toFixed(2), +z.toFixed(2)], species, size });
+    };
+    const m = X.huanghuazhen.center;
+    for (let i = 0; i < 34; i++) { // 北侧林带（迷宫北墙外 8–40 m）
+      const x = m[0] + (R.random() - 0.5) * 96, z = m[1] - 52 - R.random() * 34;
+      add(x, z, 9 + R.random() * 6, sp[Math.floor(R.random() * sp.length)]);
+    }
+    for (const sd of [-1, 1]) for (let i = 0; i < 12; i++) { // 东西两侧树带
+      const x = m[0] + sd * (38 + R.random() * 12), z = m[1] - 44 + R.random() * 80;
+      add(x, z, 8 + R.random() * 5, sp[Math.floor(R.random() * sp.length)]);
+    }
+    const c = X.xieqiqu.center;
+    for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) add(c[0] + sd * (52 + R.random() * 10), c[1] + 4 + i * 7 + R.random() * 3, 11 + R.random() * 5, i % 2 ? 'huai' : 'elm');
   }
   // 养雀笼（西向门楼，进深 9 m）
   {
@@ -115,8 +182,14 @@ export async function build(engine) {
   // 线法山（几何直接按地形贴合，组 y = 0）
   {
     const c = X.xianfashan.center;
-    place(engine, buildXianfashan({ detail: d, center: c }), '线法山', [c[0], 0, c[1]], 180, stats, { footprint: false });
+    place(engine, buildXianfashan({ detail: d, center: c, gateW: -62, gateE: 52 }), '线法山', [c[0], 0, c[1]], 180, stats, { footprint: false });
     engine.footprints?.addCircle?.(c[0], c[1], 5, 'xiyanglou');
+  }
+  // 方河：条石驳岸（水面由 terrain/water 按 fanghe.center/size 挖出）
+  {
+    const f = X.fanghe;
+    const yTop = siteLevel(f.center[0] - f.size[0] / 2 - 3, f.center[1] - f.size[1] / 2 - 3, f.center[0] + f.size[0] / 2 + 3, f.center[1] + f.size[1] / 2 + 3, 4) + 0.1;
+    place(engine, buildFanghe({ size: f.size, yW: L.WATER_LEVEL, yTop, detail: d }), '方河', [f.center[0], 0, f.center[1]], 180, stats);
   }
   // 线法画（方河东端）
   {
@@ -150,6 +223,10 @@ export async function test(engine) {
     haiyantang: [
       { pos: [0, 6, 120], target: [0, 9, 0], fov: 38, sun: { azimuth: 225, elevation: 30 } },
       { pos: [-14, 4, 34], target: [0, 4, 6], fov: 50, sun: { azimuth: 225, elevation: 30 } },
+      { pos: [75, 40, -110], target: [0, 6, -45], fov: 45, sun: { azimuth: 150, elevation: 35 } },
+      { pos: [-70, 14, -20], target: [0, 8, -25], fov: 45, sun: { azimuth: 225, elevation: 35 } },
+      { pos: [27, 5, 27], target: [10, 3, 8], fov: 55, sun: { azimuth: 225, elevation: 30 } },
+      { pos: [-6.5, 11.0, 5.5], target: [-6.9, 12.0, 0], fov: 30, sun: { azimuth: 235, elevation: 30 } },
     ],
     dashuifa: [
       { pos: [0, 5, 75], target: [0, 9, -10], fov: 40, sun: { azimuth: 140, elevation: 35 } },
@@ -164,7 +241,8 @@ export async function test(engine) {
     ],
     yangquelong: [{ pos: [10, 5, 30], target: [0, 5, -3], fov: 50, sun: { azimuth: 140, elevation: 35 } }],
     fangwaiguan: [{ pos: [14, 6, 30], target: [0, 5, 0], fov: 50, sun: { azimuth: 140, elevation: 35 } }],
-    xianfahua: [{ pos: [-10, 3, 0], target: [20, 2.5, 0], fov: 55, sun: { azimuth: 140, elevation: 35 } }],
+    xianfahua: [{ pos: [-10, 3, 0], target: [20, 2.5, 0], fov: 55, sun: { azimuth: 140, elevation: 35 } }, { pos: [6, 2.5, -3], target: [12, 3, -12], fov: 55, sun: { azimuth: 200, elevation: 35 } }],
+    xianfashan: [{ pos: [-75, 6, 10], target: [-62, 4, 0], fov: 55, sun: { azimuth: 200, elevation: 35 } }],
     maze: [
       { pos: [0, 45, 95], target: [0, 2, -10], fov: 45, sun: { azimuth: 150, elevation: 40 } },
       { pos: [8, 6, 10], target: [0, 5, -8], fov: 55, sun: { azimuth: 150, elevation: 40 } },

@@ -9,7 +9,7 @@ import { planChunks, neighborFactors } from '../terrain/lod.js';
 import { buildChunk } from '../terrain/chunks.js';
 import { buildShores, buildTrails, buildMaskData } from '../terrain/masks.js';
 import { terrainMaterial, maskTexture } from '../terrain/material.js';
-import { generateFarGrid } from '../terrain/farfield.js';
+import { loadFarGrid } from '../terrain/farfield.js';
 import { SHOTS } from '../world/shots.js';
 import * as L from '../world/layout.js';
 import * as HF from '../world/heightfield.js';
@@ -60,7 +60,7 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
   const q = engine.quality;
   const hi = q.terrainRes >= 1;
   // 远山侵蚀网格（西山、军都山）→ 注册给 heightfield；水体 SDF 栅格（首次调用时构建）
-  HF.setFarGrid(generateFarGrid({ cell: 160, log: (m) => console.log(m) }));
+  HF.setFarGrid(await loadFarGrid({ cell: 160, log: (m) => console.log(m) }));
   const tf = performance.now();
   HF.waterSDF(0, 0);
   const tg = performance.now();
@@ -112,6 +112,10 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
     pads: HF.PADS,
     /** 土山：layout.HILLS 的顶点位置 */
     hills: L.HILLS.map(([x, z, r, h]) => ({ center: [x, z], top: HF.heightAt(x, z), radius: r, height: h })),
+    /** 叠山陡坎：[{ name, pts:[{x,z,nx,nz}…]（坎脚线，n 朝外）, yF 坎脚高, H 坎高, az }]（rockery 沿此垒黄石峭壁） */
+    scarps: HF.scarpLines(),
+    /** 坦坦荡荡金鱼池的下挖范围：{ center, inner, outer, floor }（地形在 inner 内挖到 floor） */
+    tantanPond: HF.tantanPond(),
     sites: {
       yuquanPagoda: { pos: [pagoda[0], HF.heightAt(pagoda[0], pagoda[1]), pagoda[1]] },
       wanshoushan: { pos: [L.FAR.wanshoushan.center[0], HF.heightAt(L.FAR.wanshoushan.center[0], L.FAR.wanshoushan.center[1]), L.FAR.wanshoushan.center[1]] },

@@ -51,6 +51,8 @@ export function revetment(batch, rng, pts, o) {
   if (total.length < 3) return fp;
   const at = (s) => total[Math.min(total.length - 1, Math.max(0, Math.round(s / 0.25)))];
   const len = total[total.length - 1].s;
+  // r2：按景区等级的驳岸变体：'ashlar' 条石规整驳岸（宫苑核心、御河）、'rubble' 虎皮石墙（一般院落临水）
+  if (o.style === 'ashlar' || o.style === 'rubble') return dressedRevetment(batch, rng, total, len, at, o, fp, bottom, face);
   // 两皮石：下皮（入水）与上皮（压顶），接缝错开；偶有通高的大石
   for (const course of [0, 1]) {
     let s = rng.range(0, 0.6);
@@ -101,6 +103,42 @@ export function revetment(batch, rng, pts, o) {
     batch.add(set, v, [px, y, pz], rng.range(0, Math.PI * 2), [k, k * rng.range(0.7, 1.1), k], [rng.range(-0.06, 0.06), rng.range(-0.06, 0.06)]);
     fp.push({ x: px, z: pz, r: sz * 0.6 });
     s += rng.range(6, 16);
+  }
+  return fp;
+}
+
+/** 规整驳岸：条石（同皮等高、长条、对缝错开、墙面齐平）或虎皮石（小块乱石多皮、面平缝乱） */
+function dressedRevetment(batch, rng, total, len, at, o, fp, bottom, face) {
+  const ashlar = o.style === 'ashlar';
+  const lod0 = o.lod(total[0].x, total[0].z);
+  const set0 = lod0 ? 'qingLo' : 'qing';
+  // 岸顶高按段取一次（规整驳岸顶面平直）
+  const tops = [];
+  for (let s = 0; s <= len; s += 4) { const m = at(s); const [nx, nz] = o.toWater(m.x, m.z); tops.push(o.ground(m.x - nx * 1.4, m.z - nz * 1.4)); }
+  const topAt = (s) => tops[Math.min(tops.length - 1, Math.round(s / 4))];
+  const courses = ashlar ? 3 : 4;
+  for (let c = 0; c < courses; c++) {
+    let s = ashlar ? (c % 2) * rng.range(0.6, 0.9) : rng.range(0, 0.5);
+    while (s < len - 0.2) {
+      const L = ashlar ? rng.range(1.5, 2.3) : rng.range(0.45, 1.05);
+      const m = at(s + L / 2);
+      const [nx, nz] = o.toWater(m.x, m.z);
+      const lod = o.lod(m.x, m.z);
+      const set = lod ? 'qingLo' : set0;
+      const top = topAt(s) + (ashlar ? 0.06 : 0.02);
+      const H = Math.max(0.6, top - bottom);
+      const hC = H / courses;
+      const y0 = bottom + c * hC + (ashlar ? 0 : rng.range(-0.1, 0.1) * hC);
+      const h = ashlar ? hC * 1.02 : hC * rng.range(0.85, 1.35);
+      const dep = ashlar ? rng.range(0.7, 0.9) : rng.range(0.5, 0.8);
+      const f = face + (ashlar ? 0.04 : rng.range(0.0, 0.08)) - c * (ashlar ? 0.03 : 0.0);
+      const cx = m.x + nx * (f - dep / 2), cz = m.z + nz * (f - dep / 2);
+      const v = batch.pick(set, L, h, dep, rng);
+      const yaw = yawOf(m.tx, m.tz) + (ashlar ? rng.range(-0.015, 0.015) : rng.range(-0.06, 0.06));
+      batch.add(set, v, [cx, y0, cz], yaw, fit(batch, set, v, L * (ashlar ? 1.04 : 1.12), h, dep), ashlar ? [0, 0] : [rng.range(-0.03, 0.03), rng.range(-0.04, 0.04)]);
+      if (c === courses - 1) fp.push({ x: cx, z: cz, r: Math.max(L, dep) * 0.55 });
+      s += L * (ashlar ? 0.97 : rng.range(0.82, 0.95));
+    }
   }
   return fp;
 }
@@ -192,7 +230,7 @@ export function yellowBand(batch, rng, line, o) {
   };
   for (let t = 0; t < tiers; t++) {
     // 上层缩短：两端随机收进
-    const trim = t ? 0.25 : 0.06;
+    const trim = (o.trim ?? 1) * (t ? 0.25 : 0.06);
     const i0 = Math.floor(rng.range(0, trim) * n), i1 = n - 1 - Math.floor(rng.range(0, trim) * n);
     let i = i0;
     while (i <= i1) {
@@ -203,11 +241,11 @@ export function yellowBand(batch, rng, line, o) {
       if (inGap(mid) && t < tiers) { i += step; continue; }
       const below = t ? tops[mid] : -1e9;
       if (t > 0 && below < -1e8) { i += step; continue; }
-      const inset = t * rng.range(0.6, 1.2) + rng.range(-0.3, 0.3);
+      const inset = o.setback ? o.setback(t, rng) : t * rng.range(0.6, 1.2) + rng.range(-0.3, 0.3);
       const dep = rng.range(1.2, 1.9) + t * 0.4;
       const gF = o.ground(p.x - p.nx * inset + p.nx * 0.2, p.z - p.nz * inset + p.nz * 0.2);
       const y0 = Math.max(gF - 0.35, below - rng.range(0.15, 0.4));
-      const h = rng.range(ha, hb) * (1 - 0.15 * t) * (t === 0 && rng.chance(0.18) ? 1.45 : 1);
+      const h = rng.range(ha, hb) * (1 - 0.15 * Math.min(t, 2)) * (t === 0 && rng.chance(0.18) ? 1.45 : 1);
       put(p, W, h, dep, inset, y0, false);
       for (let k = i; k < Math.min(n, i + step); k++) tops[k] = Math.max(t ? tops[k] : -1e9, y0 + h);
       // 接缝处的小填石（略靠前、略低）

@@ -1,7 +1,8 @@
 // FUHAI：福海景区——湖心蓬岛瑶台（一大两小三岛）、东北岸方壶胜境、沿岸景点（平湖秋月、接秀山房、涵虚朗鉴、雷峰夕照等）。
 // 归属：fuhai 代理。构件实现见 src/sites/fuhai/*。
 // 导出：build(engine)、test(engine)。
-// 发布：engine.registry.fuhai = { islands, surfaceAt(x,z), sites }；slots：lantern / plaque / rock / specimen_tree / boat。
+// 发布：engine.registry.fuhai = { islands, surfaceAt(x,z), sites }；slots：lantern / plaque / urn / statue / boat / rock / specimen_tree。
+// 第 2 轮：两层楼阁改用 arch-cn storeys:2；西岸拱桥（arch1）+ 爬山廊（arch-cn 游廊三元组折线）；蓬岛岛岸点缀、北岛高台；沿岸景点近景 LOD。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

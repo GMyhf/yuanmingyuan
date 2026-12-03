@@ -225,16 +225,19 @@ export function buildPine(seed, style = 'old') {
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 1, [7, 4], 0.04);
     const rC = new RNG('pc1' + seed + style);
-    for (const pd of pads) emitPadBlob(blob, pd, [8, 4], 0.86, 0.3, 0.35, pd.rnd, -0.05);
-    emitClusterBlobs(blob, [5, 3], 0.9, 0.35, rC);
-    emitCards(card, rC, 1, 1.1, 0.5);
+    // r2：云片不再是一张光滑扁盘——收小的暗色底盘 + 大部分针叶簇各自鼓起的小团，边缘起伏成"云头"
+    for (const pd of pads) emitPadBlob(blob, pd, [8, 4], 0.74, 0.34, 0.45, pd.rnd, -0.1);
+    emitClusterBlobs(blob, [5, 3], 1.05, 0.8, rC);
+    emitCards(card, rC, 1, 1.15, 0.6);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD2
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 1, [5, 3], 0.06);
-    for (const pd of pads) emitPadBlob(blob, pd, [7, 4], 1.0, 0.32, 0.4, pd.rnd);
-    emitCards(card, new RNG('pc2' + seed + style), 1, 1.7, 0.3);
+    const rC2 = new RNG('pc2' + seed + style);
+    for (const pd of pads) emitPadBlob(blob, pd, [7, 4], 0.88, 0.38, 0.55, pd.rnd, -0.04);
+    emitClusterBlobs(blob, [4, 3], 1.3, 0.38, rC2);
+    emitCards(card, rC2, 1, 1.7, 0.3);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD3

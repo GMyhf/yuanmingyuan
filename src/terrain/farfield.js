@@ -8,8 +8,11 @@
 import { mountainEnvelope } from '../world/heightfield.js';
 import { streamPower, thermal } from './erosion.js';
 import { Simplex } from '../core/noise.js';
+import { loadOrBuild } from '../core/cache.js';
+import * as THREE from 'three';
 
 export const FAR_VERSION = 'v1';
+
 export const FAR_DOMAIN = { x0: -36000, z0: -42000, x1: 40000, z1: 18000 };
 
 export function boxBlur(src, nx, nz, r, passes = 2) {
@@ -83,4 +86,27 @@ export function generateFarGrid(o = {}) {
   for (let c = 0; c < N; c++) h[c] *= Math.min(1, E[c] / 40);
   log(`[terrain] far grid ${nx}x${nz} @ ${cell} m: init ${Math.round(ti - t0)} ms, erosion ${Math.round(ts - ti)} ms, total ${Math.round(performance.now() - t0)} ms`);
   return { x0: D.x0, z0: D.z0, cell, nx, nz, data: h };
+}
+
+/**
+ * 远山网格的烘焙缓存（terrain r2）：node tools/bake.mjs terrain → generated/terrain-far-<版本>-<格距>.bin。
+ * 网格以 BufferGeometry 的属性 h（高度）+ meta（x0,z0,cell,nx,nz）存放；没有烘焙文件时运行时生成。
+ * 生成器或 layout.FAR 改了要改 FAR_VERSION。
+ */
+export async function loadFarGrid(o = {}) {
+  const cell = o.cell ?? 160;
+  const t0 = performance.now();
+  const name = `terrain-far-${FAR_VERSION}-${cell}`;
+  const geo = await loadOrBuild(name, () => {
+    const g = generateFarGrid({ ...o, cell });
+    const b = new THREE.BufferGeometry();
+    b.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0]), 3));
+    b.setAttribute('h', new THREE.BufferAttribute(g.data, 1));
+    b.setAttribute('meta', new THREE.BufferAttribute(new Float32Array([g.x0, g.z0, g.cell, g.nx, g.nz]), 1));
+    return b;
+  });
+  const m = geo.attributes.meta.array;
+  const grid = { x0: m[0], z0: m[1], cell: m[2], nx: m[3], nz: m[4], data: geo.attributes.h.array };
+  (o.log || (() => {}))(`[terrain] far grid ${name}: ${Math.round(performance.now() - t0)} ms`);
+  return grid;
 }

@@ -316,3 +316,55 @@ export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * 
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 export const len = (a) => Math.hypot(a[0], a[1], a[2]);
+
+/**
+ * 用线性函数 f(x,y,z) ≥ 0 裁剪一个 MeshBuilder 的全部三角形（属性线性插值），返回新的 MeshBuilder。
+ * 用于游廊转角：两翼屋面各自按角平分面裁掉，截面形状相同，所以严丝合缝（外角成戗、内角成窝角沟）。
+ * fs：多个裁剪函数依次应用。
+ */
+export function clipBuilder(src, fs) {
+  let cur = src;
+  for (const f of fs) cur = clipOnce(cur, f);
+  return cur;
+}
+function clipOnce(src, f) {
+  const out = new MeshBuilder();
+  const P = src.P.a, N = src.N.a, U = src.U.a, A = src.A.a, I = src.I.a;
+  const nV = src.count;
+  const d = new Float32Array(nV);
+  for (let i = 0; i < nV; i++) d[i] = f(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+  const map = new Int32Array(nV).fill(-1);
+  const copy = (i) => {
+    if (map[i] < 0) map[i] = out.v(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], U[i * 2], U[i * 2 + 1], [A[i * 4], A[i * 4 + 1], A[i * 4 + 2], A[i * 4 + 3]]);
+    return map[i];
+  };
+  const edgeCache = new Map();
+  const inter = (i, j) => {
+    const key = i < j ? i * 4194304 + j : j * 4194304 + i;
+    const c = edgeCache.get(key); if (c !== undefined) return c;
+    const t = d[i] / (d[i] - d[j]);
+    const L = (a, s) => a[i * s] ;
+    void L;
+    const lp = (arr, s, k) => arr[i * s + k] + (arr[j * s + k] - arr[i * s + k]) * t;
+    let nx = lp(N, 3, 0), ny = lp(N, 3, 1), nz = lp(N, 3, 2); const l = Math.hypot(nx, ny, nz) || 1;
+    const v = out.v(lp(P, 3, 0), lp(P, 3, 1), lp(P, 3, 2), nx / l, ny / l, nz / l, lp(U, 2, 0), lp(U, 2, 1), [lp(A, 4, 0), lp(A, 4, 1), lp(A, 4, 2), lp(A, 4, 3)]);
+    edgeCache.set(key, v);
+    return v;
+  };
+  for (let t = 0; t < src.I.n; t += 3) {
+    const tri = [I[t], I[t + 1], I[t + 2]];
+    const inside = tri.map((i) => d[i] >= 0);
+    const nIn = inside.filter(Boolean).length;
+    if (nIn === 0) continue;
+    if (nIn === 3) { out.I.ensure(3); out.I.a[out.I.n++] = copy(tri[0]); out.I.a[out.I.n++] = copy(tri[1]); out.I.a[out.I.n++] = copy(tri[2]); continue; }
+    // 多边形裁剪（保持绕序）
+    const poly = [];
+    for (let k = 0; k < 3; k++) {
+      const a = tri[k], b = tri[(k + 1) % 3];
+      if (inside[k]) poly.push(copy(a));
+      if (inside[k] !== inside[(k + 1) % 3]) poly.push(inter(a, b));
+    }
+    for (let k = 1; k < poly.length - 1; k++) { out.I.ensure(3); out.I.a[out.I.n++] = poly[0]; out.I.a[out.I.n++] = poly[k]; out.I.a[out.I.n++] = poly[k + 1]; }
+  }
+  return out;
+}

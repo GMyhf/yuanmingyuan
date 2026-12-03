@@ -1,7 +1,7 @@
 // 中式木构库：构件层。台基、踏跺垂带、望柱栏板、柱与柱础、彩画梁枋、雀替、斗拱、槅扇门窗、墙。
 // 全部写入 Kit（按材质分桶），局部坐标：y 向上，正面 +Z，单位米。
 import * as THREE from 'three';
-import { box, boxC, cylinder, lathe, extrudeXY, hexa, quadAway, lerp, clamp, MeshBuilder } from './geom.js';
+import { box, boxC, cylinder, lathe, extrudeXY, hexa, quadAway, lerp, clamp, MeshBuilder, sweep } from './geom.js';
 import { atlasRect, ATLAS } from '../materials/painted.js';
 
 export const PI = Math.PI;
@@ -147,44 +147,105 @@ export function balustrade(kit, pts, o = {}) {
         st.pop();
       }
     }
-    // 栏板（寻杖栏板：上部扶手 + 净瓶 + 下部华板）
+    // 栏板（清式寻杖栏板）：寻杖（圆扶手）+ 荷叶净瓶（中间一整瓶、两端各半瓶）+ 盆唇 + 华板（起边框、中心浮雕）
     for (let i = 0; i < n; i++) {
       const za = (i / n) * Lh + pw / 2, zb = ((i + 1) / n) * Lh - pw / 2;
       if (zb - za < 0.2) continue;
       st.push(); st.translate(0, 0.12, 0); st.apply(shear);
       const L = zb - za;
-      const outline = [[za, 0], [zb, 0], [zb, H * 0.88], [za, H * 0.88]];
-      const holes = [];
-      if (det > 0.3) {
-        // 净瓶之间的透空
-        const nv = 3, vw = 0.09;
-        for (let q = 0; q < nv - 1; q++) {
-          const s0 = za + 0.05 + (q / (nv - 1)) * (L - 0.1) + vw, s1 = za + 0.05 + ((q + 1) / (nv - 1)) * (L - 0.1) - vw;
-          if (s1 - s0 > 0.06) holes.push([[s0, H * 0.58], [s1, H * 0.58], [s1, H * 0.74], [s0, H * 0.74]].map(([u, v]) => [u, v]));
+      const yP = H * 0.5, yR = H * 0.84;
+      // 华板
+      box(st, [-0.06, 0, za], [0.06, yP, zb], { aux: [0.15, 0.5, 0.3, 0], faces: { front: false, back: false } });
+      if (det > 0.45) {
+        // 华板起边框（两面）+ 中心团花浮雕
+        for (const sx of [-1, 1]) {
+          const x0 = sx * 0.06, x1 = sx * 0.072;
+          const xa = Math.min(x0, x1), xb = Math.max(x0, x1);
+          box(st, [xa, 0.05, za + 0.05], [xb, 0.08, zb - 0.05], { aux: [0.2, 0.6, 0.3, 0] });
+          box(st, [xa, yP - 0.08, za + 0.05], [xb, yP - 0.05, zb - 0.05], { aux: [0.2, 0.6, 0.3, 0] });
+          box(st, [xa, 0.08, za + 0.05], [xb, yP - 0.08, za + 0.08], { aux: [0.2, 0.6, 0.3, 0] });
+          box(st, [xa, 0.08, zb - 0.08], [xb, yP - 0.08, zb - 0.05], { aux: [0.2, 0.6, 0.3, 0] });
+          if (det > 0.7 && L > 0.6) {
+            st.push(); st.translate(sx * 0.06, yP * 0.5, (za + zb) / 2); st.rotateZ(-sx * PI / 2); st.scale(1, 1, Math.min(2.2, L / (yP * 0.9)));
+            lathe(st, [[0.001, 0.0], [yP * 0.2, 0.004], [yP * 0.26, 0.012], [yP * 0.18, 0.02], [yP * 0.06, 0.028], [0.001, 0.03]], 10, { aux: [0.3, 0.6, 0.3, 0] });
+            st.pop();
+          }
         }
       }
-      // 在 YZ 平面挤出：用 x 作挤出方向
-      st.push(); st.rotateY(-PI / 2);
-      // rotateY(-90°)：局部 x → 世界 +z
-      extrudeXY(st, outline, holes, -0.07, 0.07, { aux: [0.15, 0.6, 0.3, 0] });
-      st.pop();
-      // 华板浮雕框（盒子凸起）
-      if (det > 0.5) { box(st, [-0.085, H * 0.12, za + 0.08], [0.085, H * 0.5, zb - 0.08], { aux: [0.2, 0.5, 0.3, 0], faces: { bottom: false, top: false } }); }
-      // 寻杖（扶手）
-      box(st, [-0.06, H * 0.8, za - 0.02], [0.06, H * 0.9, zb + 0.02], { aux: [0.05, 0.9, 0.1, 0] });
+      // 盆唇
+      box(st, [-0.085, yP, za - 0.02], [0.085, yP + 0.055, zb + 0.02], { aux: [0.05, 0.85, 0.2, 0] });
+      // 荷叶净瓶
+      const hv = yR - (yP + 0.055) - 0.01;
+      if (det > 0.3) {
+        const prof = vaseProfile(hv);
+        const vw = Math.min(0.2, L * 0.16);
+        const place = (zc, half) => {
+          st.push(); st.translate(0, yP + 0.055, zc); st.rotateY(-PI / 2);
+          const P = half ? prof.filter(([u]) => (half > 0 ? u >= -1e-6 : u <= 1e-6)).concat(half > 0 ? [[0, hv], [0, 0]] : [[0, 0], [0, hv]]) : prof;
+          extrudeXY(st, P.map(([u, v]) => [u * vw * 2.2, v]), [], -0.05, 0.05, { aux: [0.2, 0.6, 0.3, 0] });
+          st.pop();
+        };
+        place((za + zb) / 2, 0);
+        place(za, 1); place(zb, -1);
+      } else box(st, [-0.04, yP + 0.055, za], [0.04, yR, zb], { aux: [0.2, 0.6, 0.3, 0] });
+      // 寻杖（八角圆扶手）
+      const r8 = 0.055;
+      const oct = []; for (let q = 0; q < 8; q++) { const a2 = ((q + 0.5) / 8) * PI * 2; oct.push([Math.cos(a2) * r8, Math.sin(a2) * r8]); }
+      sweep(st, [[0, yR + r8 * 0.8, za - 0.03], [0, yR + r8 * 0.8, zb + 0.03]], oct, { up: [0, 1, 0], caps: true, aux: [0.05, 0.9, 0.1, 0] });
       st.pop();
     }
     st.pop();
   }
 }
+/** 荷叶净瓶轮廓（u ∈ [-0.5,0.5]，v ∈ [0,h]）：瓶座、瓶腹、细颈、上部翻卷的荷叶托住寻杖 */
+function vaseProfile(h) {
+  const R = [[0.32, 0], [0.34, 0.06], [0.22, 0.12], [0.3, 0.22], [0.36, 0.34], [0.28, 0.46], [0.12, 0.55], [0.1, 0.62],
+    [0.2, 0.66], [0.38, 0.74], [0.5, 0.82], [0.44, 0.88], [0.5, 0.94], [0.46, 1.0]];
+  const right = R.map(([u, v]) => [u, v * h]);
+  const left = R.slice().reverse().map(([u, v]) => [-u, v * h]);
+  return [...right, ...left];
+}
+const _postCache = new Map();
+/** 望柱头（缓存）：方座 + 束腰 + 八瓣仰莲 + 火焰宝珠 */
+function postHead(w, h, det) {
+  const key = `${w.toFixed(3)}:${h.toFixed(3)}:${det > 0.7 ? 1 : 0}`;
+  if (_postCache.has(key)) return _postCache.get(key);
+  const mb = new MeshBuilder();
+  const aux = [0.1, 0.7, 0.2, 0];
+  const segs = det > 0.7 ? 12 : 8;
+  box(mb, [-w * 0.56, 0, -w * 0.56], [w * 0.56, h * 0.08, w * 0.56], { aux, faces: { bottom: false } });
+  lathe(mb, [[w * 0.42, h * 0.08], [w * 0.36, h * 0.16], [w * 0.4, h * 0.22]], segs, { aux });
+  // 仰莲：8 瓣，每瓣是一片向外微张的尖拱形厚片
+  const petal = [[-0.5, 0], [0.5, 0], [0.48, 0.35], [0.3, 0.75], [0, 1], [-0.3, 0.75], [-0.48, 0.35]];
+  const pwid = w * 0.34, ph = h * 0.3;
+  for (let k = 0; k < 8; k++) {
+    mb.push(); mb.rotateY((k / 8) * PI * 2 + (k % 2 ? PI / 8 : 0)); mb.translate(0, h * 0.2, w * 0.3); mb.rotateX(-0.35 - (k % 2) * 0.15);
+    extrudeXY(mb, petal.map(([u, v]) => [u * pwid, v * ph * (k % 2 ? 0.85 : 1)]), [], -0.012, 0.012, { aux });
+    mb.pop();
+  }
+  lathe(mb, [[w * 0.3, h * 0.2], [w * 0.38, h * 0.4], [w * 0.32, h * 0.52]], segs, { aux });
+  // 火焰宝珠
+  lathe(mb, [[w * 0.12, h * 0.52], [w * 0.3, h * 0.62], [w * 0.32, h * 0.72], [w * 0.22, h * 0.84], [w * 0.06, h * 0.95], [0.001, h]], segs, { aux });
+  _postCache.set(key, mb);
+  return mb;
+}
 function post(st, x, y, z, w, H, det) {
-  // 望柱：柱身 + 柱头（莲瓣/云龙，用叠涩 + 宝珠近似）
-  box(st, [x - w / 2, y, z - w / 2], [x + w / 2, y + H * 0.75, z + w / 2], { aux: [0.05, 0.8, 0.3, 0] });
+  // 望柱：柱身（四面起线的方柱）+ 柱头
+  box(st, [x - w / 2, y, z - w / 2], [x + w / 2, y + H * 0.72, z + w / 2], { aux: [0.05, 0.8, 0.3, 0] });
+  if (det > 0.5) {
+    // 柱身"海棠池"起线：四面浅浮雕框
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const cx = x + nx * (w / 2 + 0.006), cz = z + nz * (w / 2 + 0.006);
+      const hx = nx ? 0.006 : w * 0.34, hz = nz ? 0.006 : w * 0.34;
+      box(st, [cx - hx, y + H * 0.12, cz - hz], [cx + hx, y + H * 0.15, cz + hz], { aux: [0.2, 0.6, 0.3, 0] });
+      box(st, [cx - hx, y + H * 0.64, cz - hz], [cx + hx, y + H * 0.67, cz + hz], { aux: [0.2, 0.6, 0.3, 0] });
+    }
+  }
   if (det > 0.3) {
-    st.push(); st.translate(x, y + H * 0.75, z);
-    lathe(st, [[w * 0.62, 0], [w * 0.62, H * 0.04], [w * 0.5, H * 0.06], [w * 0.55, H * 0.12], [w * 0.4, H * 0.18], [w * 0.45, H * 0.22], [w * 0.3, H * 0.25], [0.001, H * 0.26]], det > 0.7 ? 8 : 4, { aux: [0.1, 0.7, 0.2, 0], phase: PI / 4 });
+    st.push(); st.translate(x, y + H * 0.72, z);
+    st.merge(postHead(w, H * 0.3, det));
     st.pop();
-  } else box(st, [x - w / 2, y + H * 0.75, z - w / 2], [x + w / 2, y + H, z + w / 2]);
+  } else box(st, [x - w / 2, y + H * 0.72, z - w / 2], [x + w / 2, y + H, z + w / 2]);
 }
 
 // ================================================================== 柱
@@ -326,9 +387,11 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false) 
     }
     y += lvl;
   }
-  // 撑头木 + 挑檐枋位置
+  // 撑头木（最上一层出挑，承挑檐桁）+ 桁椀
   const proj = 3 * steps * dk;
-  const res = { mb, height: y + armH * 0.5, proj };
+  armZ(-1.5 * dk, proj + 0.6 * dk, y, dk, uB, false);
+  y += lvl;
+  const res = { mb, height: y + armH * 0.3, proj };
   void corner;
   _dgCache.set(key, res);
   return res;

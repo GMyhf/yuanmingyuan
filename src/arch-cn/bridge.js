@@ -4,6 +4,7 @@ import { Kit } from './kit.js';
 import { balustrade, PI } from './parts.js';
 import { box, extrudeXY, sweep, clamp, lerp } from './geom.js';
 import { asRng } from './hall.js';
+import { woodRailing } from './joinery.js';
 
 /**
  * 桥。局部：桥身沿 x，y=0 为两岸地坪（桥头），水面在 y = waterY（默认 -1.2），正面朝 +z。
@@ -12,6 +13,7 @@ import { asRng } from './hall.js';
  *   span: 桥长（拱桥/平桥，默认 arch1 14、arch3 28、flat 16）；width: 桥面宽（默认 4.5）；rise: 拱顶桥面高出桥头（默认按跨度）
  *   points: 曲桥折线 [[x,z],...]（zigzag）；deckY: 曲桥/平桥桥面高（默认 -0.2）
  *   material: 'marble'|'bluestone'；balustrade: true；rail: 'stone'|'wood'（曲桥栏杆）
+ *   木栏杆（rail 'wood'）：railPattern（wan|bujin|gui|ice|huizi|yaxi|deng|zhi）、railStyle（hua 花栏杆|xunzhang 寻杖）、railFrame、railLattice、railAccent（漆色键）
  *   waterY；detail；rng
  * @returns {THREE.Group} userData.footprint = { path, width }
  */
@@ -118,7 +120,7 @@ export function buildBridge(o = {}) {
     // 栏杆
     for (const s of [-1, 1]) {
       const a = new THREE.Vector3(-e0 + 0.1, dY, s * (w / 2 - 0.12)).applyMatrix4(m), b = new THREE.Vector3(L + (i === pts.length - 2 ? -0.1 : e1 - 0.1), dY, s * (w / 2 - 0.12)).applyMatrix4(m);
-      if (rail === 'wood') woodRail(kit, [a.x, a.y, a.z], [b.x, b.y, b.z]);
+      if (rail === 'wood') woodRailing(kit, [[a.x, a.y, a.z], [b.x, b.y, b.z]], { height: 0.9, pattern: o.railPattern || 'wan', style: o.railStyle || 'hua', frame: o.railFrame || 'red', lattice: o.railLattice || 'green', accent: o.railAccent || 'gold', postSp: 1.5, detail: det, lod: o.lod });
       else balustrade(kit, [[a.x, a.y, a.z], [b.x, b.y, b.z]], { matKey: mk, detail: det, height: 0.75, postSp: 1.8 });
     }
   }
@@ -126,19 +128,6 @@ export function buildBridge(o = {}) {
   g.userData.footprint = { path: pts, width: w + 0.6 };
   g.userData.kind = 'bridge';
   return g;
-}
-
-function woodRail(kit, a, b) {
-  const mb = kit.mb('red');
-  const dx = b[0] - a[0], dz = b[2] - a[2];
-  const L = Math.hypot(dx, dz);
-  const m = new THREE.Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(...a);
-  mb.push(); mb.apply(m);
-  const n = Math.max(1, Math.round(L / 1.5));
-  for (let k = 0; k <= n; k++) box(mb, [(k / n) * L - 0.06, 0, -0.06], [(k / n) * L + 0.06, 0.95, 0.06], { aux: [0, 0.4, 0, 0] });
-  box(mb, [0, 0.82, -0.05], [L, 0.9, 0.05], { aux: [0, 0.5, 0, 0] });
-  box(mb, [0, 0.35, -0.035], [L, 0.4, 0.035], { aux: [0, 0.5, 0, 0] });
-  mb.pop();
 }
 
 /**

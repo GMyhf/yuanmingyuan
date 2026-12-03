@@ -3,6 +3,7 @@ import { hall, gallery } from './hall.js';
 import { balustrade } from './masonry.js';
 import { pointInPoly } from './masonry.js';
 import { heightAt } from '../../world/heightfield.js';
+import { boxC } from './geom.js';
 
 export class Site {
   /**
@@ -33,6 +34,21 @@ export class Site {
     const S = this.engine.slots;
     const [X, Z] = this.w(x, z);
     (S[kind] ||= []).push({ pos: [X, y, Z], tag: o.tag ?? kind, site: this.name, ...o });
+  }
+  /** 铺地上的孤植树：汉白玉树池（方形池沿）+ 挂点（ref5 中台院内树木皆有白石树池） */
+  courtTree(x, y, z, species, size, o = {}) {
+    const r = o.pit ?? (species === 'peach' ? 1.0 : 1.3);
+    const [X, Z] = this.w(x, z);
+    const mb = this.kit.b('marble');
+    const h = 0.32, t = 0.24, aux = [0.1, 0.5, 0.3, 0];
+    mb.push(); mb.translate(X, y, Z); mb.rotateY(this.rot);
+    boxC(mb, 0, h / 2, r - t / 2, 2 * r, h, t, 0.03, aux);
+    boxC(mb, 0, h / 2, -r + t / 2, 2 * r, h, t, 0.03, aux);
+    boxC(mb, r - t / 2, h / 2, 0, t, h, 2 * r - 2 * t, 0.03, aux);
+    boxC(mb, -r + t / 2, h / 2, 0, t, h, 2 * r - 2 * t, 0.03, aux);
+    mb.pop();
+    this.fpRect(x, z, r, r, 0, 'fuhai-treepit');
+    this.slot('specimen_tree', x, y, z, { tag: o.tag ?? species, species, size, ...(o.alt ? { alt: o.alt } : {}) });
   }
   fpRect(x, z, hw, hd, rotLocal = 0, tag = 'fuhai') {
     const [X, Z] = this.w(x, z);
@@ -83,6 +99,11 @@ export class Site {
       }
     }
     return res;
+  }
+  /** 以世界坐标放建筑（其余同 hall） */
+  hallWorld(X, y, Z, heading, spec) {
+    const dx = X - this.o[0], dz = Z - this.o[1];
+    return this.hall(dx * this.c - dz * this.s, y, dx * this.s + dz * this.c, heading, spec);
   }
   /** arch-cn 建筑：生成、放置（登记占地与挂点）、收集待合并 */
   archHall(x, y, z, heading, spec) {

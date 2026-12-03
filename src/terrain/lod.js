@@ -1,7 +1,7 @@
 // 地形 LOD 规划：以四叉树覆盖全世界，叶子是 64×64 格的地块。每块的格距由已知镜头（src/world/shots.js）
 // 决定：对能看到它的最近镜头，约 K 个屏幕像素一格；平坦处放宽（着色承担细节）。
 // 移植自 athenaion src/terrain/lod.js（MIT，见 NOTICE），改写：去掉悬崖/岩柱判断，加入岸线细化与水下放宽。
-import { heightAt, waterSDF } from '../world/heightfield.js';
+import { heightAt, waterSDF, detailZones } from '../world/heightfield.js';
 
 export const CELLS = 64;
 
@@ -43,6 +43,9 @@ export function planChunks(shots, o = {}) {
   const factor = o.coarseFactor ?? 1;
   const focus = o.focus ?? [700, 100];
   const cams = shots.map((s) => camInfo(s));
+  // 需要加密的小区域（金鱼池、叠山陡坎）：与之相交的地块至少细到 0.5 m（只在有镜头看得见时）
+  const zones = typeof detailZones === 'function' ? detailZones() : [];
+  const inZone = (x0, z0, size) => zones.some((b) => x0 < b[2] && x0 + size > b[0] && z0 < b[3] && z0 + size > b[1]);
   const leaves = [];
   const HS = new Float32Array(81);
 
@@ -93,6 +96,7 @@ export function planChunks(shots, o = {}) {
     }
     // 岸线近镜头处再细一级（驳岸陡面、湿岸带）
     const lim = shore && best < 0.6 ? minCell * 0.5 : minCell;
+    if (size <= 256 && best < 6 && inZone(x0, z0, size)) return Math.max(minCell * 0.5, Math.min(best, 0.5)) * factor;
     return Math.max(lim, best * flat) * factor;
   };
 

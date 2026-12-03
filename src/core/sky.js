@@ -15,8 +15,8 @@ import { NOISE_GLSL } from './glsl.js';
 
 export const SKY = {
   // ---- clear sky
-  uZenith: { value: new THREE.Color(0.11, 0.24, 0.68) },  // zenith radiance (linear; refs at ~30° elevation ≈ #739fd4 … #88acd9, paler overhead)
-  uSkyFalloff: { value: 6.0 },        // exponent of the zenith→horizon blend (higher = deep blue lower down)
+  uZenith: { value: new THREE.Color(0.13, 0.30, 0.82) },  // lookdev r2：北京初夏有轻霾，天顶比地中海天空浅一些
+  uSkyFalloff: { value: 4.5 },  // lookdev r2：6 → 4.5，地平线的乳白更缓地过渡到天顶（轻霾）        // exponent of the zenith→horizon blend (higher = deep blue lower down)
   uSkyAureole: { value: new THREE.Vector3(0.3, 0.7, 4.0) }, // broad glow, mid glow, tight glow around the sun
   uGround: { value: new THREE.Color(0.36, 0.30, 0.22) },  // radiance below the horizon (env map bounce: warm sunlit ground → warm shadows)
   uSunDisk: { value: 1600.0 },     // radiance multiplier of the solar disk
@@ -26,22 +26,22 @@ export const SKY = {
   uSunDiskMode: { value: 0 },
   uSunDiskDir: { value: new THREE.Vector3(0, 0.34, -0.94) },
   // ---- cumulus layer
-  uCloudCover: { value: 0.42 },    // 0..1 sky fraction
-  uCloudScale: { value: 1.2 },     // horizontal feature scale multiplier
+  uCloudCover: { value: 0.5 },     // 每个格子有云的概率（约 0.5 → 天空 25–35% 有云）
+  uCloudScale: { value: 1.0 },     // 水平尺度倍数（云团大小与间距）
   uCloudOffset: { value: new THREE.Vector2(0, 0) }, // km, shifts the weather pattern (composition per shot)
   // r5: softer, shaded, higher cumulus (bright 4.2 / sigma 0.09 / base 1900 read as flat white paper cut-outs
   // from below, shots 2/6/7): thinner extinction → gradual edges, less multiple-scattering lift → grey bases
   uCloudBright: { value: 2.8 },    // sun-lit cloud brightness (multiple-scattering compensation)
-  uCloudBase: { value: 3000 },     // m
-  uCloudThick: { value: 400 },     // m (flat fair-weather cumulus, refs 7/9; r2: thinner)
-  uCloudSigma: { value: 0.04 },   // extinction (1/m) at density 1 (r2: lighter undersides, ref 7)
+  uCloudBase: { value: 1700 },     // m，北京初夏淡积云云底约 1.5–2 km
+  uCloudThick: { value: 900 },     // m，云层最大厚度（单朵云高 ≈ 半径 × 0.5–1.1）
+  uCloudSigma: { value: 0.03 },   // 密度 1 时的消光系数（1/m）
   uCloudMaxDist: { value: 50000 }, // m
   uCloudWind: { value: new THREE.Vector2(6.0, -2.0) }, // m/s drift (video)
-  uCloudAmbient: { value: 1.7 },
+  uCloudAmbient: { value: 2.1 },
   uCloudPowder: { value: 0.6 },
-  uCloudErode: { value: 1.1 },     // detail-noise erosion of the cumulus edges (higher = more ragged, structured)
+  uCloudErode: { value: 1.0 },     // detail-noise erosion of the cumulus edges (higher = more ragged, structured)
   // ---- high cirrus / altocumulus streaks (refs 1, 3, 7): x amount, y altitude (m), z streak direction (rad)
-  uCirrus: { value: new THREE.Vector3(0.25, 7500, 0.6) },
+  uCirrus: { value: new THREE.Vector3(0.12, 8500, 0.6) },
   uEnvPass: { value: 0 },
   uEnvScale: { value: 0.21 },       // IBL fill relative to the visible sky (art-directed contrast: deep shadows)
   uEnvBlue: { value: 0.1 },         // IBL bias toward the zenith blue (0 = neutral sky fill, higher = cooler shadows)
@@ -168,52 +168,109 @@ float raySphereFar(vec3 ro, vec3 rd, float R){
   return -b + sqrt(disc);
 }
 
-// weather: coverage + cloud top (fraction of layer) from very low frequency slices of the shape noise
-// (texture channels are ~uniform in [0.55, 0.92]; normalise before thresholding)
-vec2 skyWeather(vec2 q){
-  vec4 w1 = textureLod(tCloudShape, vec3(q * (1.0 / 37000.0), 0.31), 0.0);
-  vec4 w2 = textureLod(tCloudShape, vec3(q * (1.0 / 6500.0) + 0.37, 0.73), 0.0);
-  float blobs = clamp((w2.g * 0.7 + w2.b * 0.3 - 0.6) / 0.3, 0.0, 1.0); // worley cells → cumulus clumps
-  float field = clamp((w1.r - 0.62) / 0.3, 0.0, 1.0);                     // large patches of more/less cloud
-  float v = blobs * 0.6 + field * 0.4;
-  float cov = smoothstep(1.0 - uCloudCover, 1.0 - uCloudCover + 0.3, v);
-  float top = clamp(0.25 + 0.75 * field * blobs + 0.25 * (blobs - 0.5), 0.2, 1.0);
-  return vec2(cov, top);
+// ---- 第 2 轮（lookdev）：北京初夏淡积云（cumulus humilis）
+// 原 athenaion 版本用阈值化的 3D 噪声，近看成了"噪声贴片"（小、碎、边缘镂空）。改为显式的云团：
+// 三套错开、旋转的格网（大朵 / 中朵 / 碎云），每格至多一朵：平底、腰部最宽、穹顶，
+// 再用 Worley（花椰菜状鼓包）+ Perlin-Worley 扰动轮廓，细节噪声只轻微侵蚀边缘。
+// 返回"内部度" s（以云半径为单位，> 0 在云内）；R 为该云半径，h 为点在该云中的相对高度。
+vec2 gCamQ = vec2(0.0); // 机位在云图坐标中的位置（skyClouds 设置）
+// 大尺度天气：有的天区云多、有的几乎晴空（按格中心取值，否则等值线会把云切出直边）
+float cuCover(vec2 q){ return uCloudCover * mix(0.12, 1.7, smoothstep(0.38, 0.68, cgVfbm2(q * (1.0 / 14000.0) + 3.7, 2))); }
+float cuOne(vec2 p, vec2 id, float alt, float cell, float rot, vec2 off, float seed, vec2 rr, float hk, float covK, out float R, out float h){
+  R = 1.0; h = 0.0;
+  vec2 pc = (id + 0.5) * cell - off;
+  float cs = cos(rot), sn = sin(rot);
+  vec2 pq = vec2(cs * pc.x + sn * pc.y, -sn * pc.x + cs * pc.y);
+  // 离机位越远的格子越少有云：地平线附近不至于铺成一片棉絮（按格中心算，不会切出边）
+  covK *= mix(1.0, 0.45, smoothstep(5000.0, 26000.0, length(pq - gCamQ) * uCloudScale));
+  if (cgHash12(id + seed) > covK * cuCover(pq)) return -9.0;
+  vec2 hc = cgHash22(id + seed * 1.37 + 11.0);
+  float hr = cgHash12(id * 1.91 + seed + 5.3);
+  R = cell * mix(rr.x, rr.y, hr);
+  // 中心在格内随机偏移；邻格也会被查询（2×2），所以云团可以越过格边
+  vec2 c = (id + 0.5) * cell + (hc - 0.5) * max(cell - 2.2 * R, 0.0);
+  float H = min(R * hk * mix(0.65, 1.3, hc.x), uCloudThick);
+  h = (alt - uCloudBase) / H;
+  if (h <= 0.0 || h >= 1.0) return -9.0;
+  vec2 d = p - c;
+  float a = hc.y * 6.2831853;
+  vec2 ax = vec2(cos(a), sin(a));
+  float r = length(vec2(dot(d, ax) * 0.85, dot(d, vec2(-ax.y, ax.x)))) / R;
+  // 平底、约 25% 高度处最宽、穹顶
+  float prof = sqrt(max(1.0 - h * h, 0.0)) * mix(0.82, 1.0, smoothstep(0.0, 0.25, h));
+  return prof - r;
+}
+float cuCell(vec2 q, float alt, float cell, float rot, vec2 off, float seed, vec2 rr, float hk, float cov,
+             out float R, out float h){
+  float cs = cos(rot), sn = sin(rot);
+  vec2 p = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y) + off;
+  vec2 g = p / cell - 0.5;
+  vec2 i0 = floor(g);
+  float best = -9.0; R = 1.0; h = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 id = i0 + vec2(mod(float(k), 2.0), floor(float(k) * 0.5));
+    float Rk, hk_;
+    float sk = cuOne(p, id, alt, cell, rot, off, seed, rr, hk, cov, Rk, hk_);
+    if (sk > best) { best = sk; R = Rk; h = hk_; }
+  }
+  return best;
 }
 
-float skyDensity(vec3 p, float hf, bool detail){
-  if (hf <= 0.0 || hf >= 1.0) return 0.0;
+// 细节侵蚀强度（随距离衰减：远处细节频率接近步长，只会变成抖动噪点）
+float gCloudDetail = 1.0;
+float gCloudR = 1000.0; // 当前采样点所属云团的半径（细步长随之缩小，薄小的云不会抖成点阵）
+// 密度 0..1；sd ≈ 到云面的有符号距离（m，> 0 在云内，用于粗步进探测）；hn = 云内相对高度
+float skyDensity(vec3 p, bool detail, out float sd, out float hn){
+  sd = -1e4; hn = 0.0;
+  float alt = p.y;
+  if (alt <= uCloudBase || alt >= uCloudBase + uCloudThick) return 0.0;
   vec2 q = (p.xz + uCloudOffset * 1000.0 + uCloudWind * uSkyTime) / uCloudScale;
-  vec2 w = skyWeather(q);
-  if (w.x <= 0.0) return 0.0;
-  // cumulus height gradient: crisp-ish flat base, rounded top whose height varies per clump
-  float grad = smoothstep(0.0, 0.07, hf) * smoothstep(w.y, w.y * 0.35, hf);
-  if (grad <= 0.0) return 0.0;
-  vec3 sp = vec3(q.x, p.y * 1.3, q.y) * (1.0 / 2600.0);
+  float RA, RB, RC, hA, hB, hC;
+  float sA = cuCell(q, alt, 2600.0, 0.0, vec2(0.0), 1.0, vec2(0.2, 0.31), 0.8, 1.0, RA, hA);
+  float sB = cuCell(q, alt, 1700.0, 0.61, vec2(530.0, 910.0), 7.0, vec2(0.18, 0.31), 0.85, 0.85, RB, hB);
+  float sC = cuCell(q, alt, 760.0, 1.33, vec2(-210.0, 370.0), 13.0, vec2(0.13, 0.29), 0.75, 0.35, RC, hC);
+  float s = sA, R = RA;
+  if (sB > s) { s = sB; R = RB; }
+  if (sC > s) { s = sC; R = RC; }
+  // 云内相对高度按各云的"内部度"平滑加权（取最大者会在两朵云交叠处出现环境光的硬边）
+  vec3 wv = smoothstep(-0.3, 0.3, vec3(sA, sB, sC)) + 1e-4;
+  hn = dot(vec3(hA, hB, hC), wv) / (wv.x + wv.y + wv.z);
+  sd = s * R; gCloudR = R;
+  if (s < -0.45) return 0.0;
+  // 鼓包：底部平整，向上越来越翻滚
+  vec3 sp = vec3(q.x, alt * 1.15, q.y) * (1.0 / 1500.0);
   vec4 n = textureLod(tCloudShape, sp, 0.0);
+  float bill = clamp((n.g * 0.625 + n.b * 0.25 + n.a * 0.125 - 0.6) / 0.3, 0.0, 1.0);
   float pw = clamp((n.r - 0.62) / 0.3, 0.0, 1.0);
-  float fbm = clamp((n.g * 0.625 + n.b * 0.25 + n.a * 0.125 - 0.6) / 0.3, 0.0, 1.0);
-  float shape = pw * 0.6 + fbm * 0.4;
-  float base = cgRemapU(shape * grad, 1.0 - w.x, 1.0, 0.0, 1.0) * w.x;
-  if (base <= 0.0) return 0.0;
+  float lump = bill * 0.65 + pw * 0.35;
+  float amp = mix(0.12, 0.6, smoothstep(0.0, 0.35, hn));
+  s += (lump - 0.5) * amp;
   if (detail) {
-    vec3 dn = textureLod(tCloudDetail, vec3(q.x, p.y, q.y) * (1.0 / 430.0) + vec3(0.0, uSkyTime * 0.002, 0.0), 0.0).rgb;
-    float dfbm = clamp((dn.r * 0.625 + dn.g * 0.25 + dn.b * 0.125 - 0.6) / 0.3, 0.0, 1.0);
-    float mod_ = mix(dfbm, 1.0 - dfbm, clamp(hf * 5.0, 0.0, 1.0)); // wispy bases, billowy tops
-    base = cgRemapU(base, mod_ * uCloudErode, 1.0, 0.0, 1.0);
+    float n2 = textureLod(tCloudShape, sp * 2.9 + vec3(0.31, 0.17, 0.53), 0.0).g;
+    s += (clamp((n2 - 0.6) / 0.3, 0.0, 1.0) - 0.5) * 0.16 * smoothstep(0.0, 0.3, hn);
   }
-  return clamp(base, 0.0, 1.0);
+  sd = s * R;
+  float dens = smoothstep(0.0, 0.2, s) * mix(0.55, 1.0, smoothstep(0.0, 0.5, s));
+  // 底部 30 m 内略虚
+  dens *= smoothstep(0.0, 30.0, alt - uCloudBase);
+  if (detail && dens > 0.0) {
+    vec3 dn = textureLod(tCloudDetail, vec3(q.x, alt, q.y) * (1.0 / 520.0) + vec3(0.0, uSkyTime * 0.002, 0.0), 0.0).rgb;
+    float dfbm = clamp((dn.r * 0.625 + dn.g * 0.25 + dn.b * 0.125 - 0.6) / 0.3, 0.0, 1.0);
+    float mod_ = mix(1.0 - dfbm, dfbm, smoothstep(0.0, 0.3, hn)); // 底部絮状、顶部鼓包
+    float e = mod_ * uCloudErode * 0.3 * gCloudDetail;
+    dens = clamp((dens - e) / max(1.0 - e, 1e-3), 0.0, 1.0);
+  }
+  return dens;
 }
 
 float skyLightOD(vec3 p, float alt){
-  float od = 0.0, ds = 35.0, t = 0.0;
+  float od = 0.0, ds = 30.0, t = 0.0, sd, hn;
   for (int j = 0; j < 6; j++) {
     float tt = t + ds * 0.5;
     vec3 q = p + uSunDir * tt;
     float a = alt + uSunDir.y * tt;
-    float hf = (a - uCloudBase) / uCloudThick;
-    od += skyDensity(vec3(q.x, a, q.z), hf, j < 2) * ds;
-    t += ds; ds *= 2.1;
+    od += skyDensity(vec3(q.x, a, q.z), j < 2, sd, hn) * ds;
+    t += ds; ds *= 2.0;
   }
   return od * uCloudSigma;
 }
@@ -228,48 +285,50 @@ vec4 skyClouds(vec3 cam, vec3 rd, float steps, float jit, out float dist){
   tOut = min(tOut, uCloudMaxDist);
   if (tOut <= tIn) return vec4(0.0, 0.0, 0.0, 1.0);
   float len = tOut - tIn;
-  float dt = len / steps;
+  gCamQ = (cam.xz + uCloudOffset * 1000.0 + uCloudWind * uSkyTime) / uCloudScale;
+  // 粗步长有上限（云团约 0.3–2 km）：近地平线的长射线不会跨过整朵云
+  float dt = clamp(len / steps, 40.0, 380.0);
   float t = tIn + dt * jit;
   float mu = dot(rd, uSunDir);
-  // ambient: sky dome above (blue), ground + lower sky below (warm grey)
   vec3 ambTop = cgCloudAmbTop();
   vec3 ambBot = cgCloudAmbBot();
   vec3 scat = vec3(0.0);
   float T = 1.0, wsum = 0.0, dsum = 0.0;
-  // adaptive march: coarse steps through clear air, 1/4 steps inside cloud
   bool fine = false;
-  float zeros = 0.0, st = dt;
-  float iters = steps * 3.0;
-  for (int i = 0; i < 200; i++) {
-    if (float(i) >= iters || T < 0.012 || t > tOut) break;
+  float fineUntil = 0.0;
+  float st = clamp(dt * 0.22, 12.0, 45.0);
+  for (int i = 0; i < 260; i++) {
+    if (T < 0.01 || t > tOut) break;
     vec3 rp = ro + rd * t;
     float alt = length(rp) - RE;
-    float hf = (alt - uCloudBase) / uCloudThick;
     vec3 p = vec3(cam.x + rd.x * t, alt, cam.z + rd.z * t);
-    bool lod = fine && t < 16000.0;
-    // thin out the far field so the horizon is not a carpet of identical puffs
-    float dens = skyDensity(p, hf, lod) * mix(1.0, 0.35, smoothstep(9000.0, 38000.0, t));
+    float sd, hn;
+    gCloudDetail = 1.0 - smoothstep(3000.0, 14000.0, t);
+    float dens = skyDensity(p, fine && t < 14000.0, sd, hn);
+    float stc = clamp(min(st, gCloudR * 0.15), 8.0, 45.0); // 在光线步进覆盖 gCloudR 之前取值
     if (!fine) {
-      if (dens > 0.0) { fine = true; zeros = 0.0; t = max(tIn, t - dt * 0.75); continue; }
+      // 粗步进：接近云面（考虑鼓包外凸）就退半步转入细步进
+      if (sd > -max(dt * 0.6, 60.0)) { fine = true; t = max(tIn, t - dt); fineUntil = t + dt * 2.5; continue; }
       t += dt; continue;
     }
-    st = dt * 0.25;
-    if (dens <= 0.003) { zeros += 1.0; if (zeros > 8.0) fine = false; t += st; continue; }
-    zeros = 0.0;
-    {
+    // 离开云足够远（且已细步进过至少两个粗步长）才回到粗步进，避免在云边来回振荡
+    if (t > fineUntil && sd < -dt * 1.2) { fine = false; t += st; continue; }
+    // 远处稀疏一些，地平线不成为一片均匀的棉絮
+    dens *= mix(1.0, 0.35, smoothstep(10000.0, 36000.0, t));
+    if (dens > 0.002) {
       float sigma = dens * uCloudSigma;
       float od = skyLightOD(p, alt);
       vec3 sun = cgCloudSun(od, mu, dens, uCloudPowder);
-      float ao = mix(0.5, 1.0, smoothstep(0.0, 0.7, hf));
-      vec3 amb = mix(ambBot, ambTop, pow(clamp(hf, 0.0, 1.0), 0.6)) * ao * uCloudAmbient;
+      float ao = mix(0.62, 1.0, smoothstep(0.0, 0.75, hn));
+      vec3 amb = mix(ambBot, ambTop, pow(clamp(hn, 0.0, 1.0), 0.6)) * ao * uCloudAmbient;
       vec3 Ls = sun * uCloudBright + amb;
-      float Ts = exp(-sigma * st);
+      float Ts = exp(-sigma * stc);
       float w = T * (1.0 - Ts);
       scat += Ls * w;
       dsum += t * w; wsum += w;
       T *= Ts;
     }
-    t += st;
+    t += stc;
   }
   dist = wsum > 0.0 ? dsum / wsum : tIn;
   return vec4(scat, T);
@@ -284,16 +343,17 @@ void main() {
     vec2 q = cameraPosition.xz + d.xz * tc + uCloudOffset * 1000.0 + uCloudWind * uSkyTime * 2.0;
     float ca = cos(uCirrus.z), sa = sin(uCirrus.z);
     q = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
-    vec4 n1 = textureLod(tCloudShape, vec3(q.x / 42000.0, q.y / 9500.0, 0.21), 0.0);
-    vec4 n2 = textureLod(tCloudShape, vec3(q.x / 15000.0 + 0.3, q.y / 3200.0, 0.63), 0.0);
-    vec4 n3 = textureLod(tCloudShape, vec3(q / 30000.0, 0.47), 0.0);
-    float field = smoothstep(0.78, 0.92, n3.r);                       // patches of cirrus, clear elsewhere
-    float wisp = clamp((n1.g * 0.6 + n2.b * 0.4 - 0.66) / 0.2, 0.0, 1.0);
-    float a = wisp * wisp * field * uCirrus.x;
-    a *= smoothstep(0.035, 0.18, d.y) * (1.0 - smoothstep(0.3, 0.65, d.y)) * (1.0 - smoothstep(30000.0, 90000.0, tc)); // streaks toward the horizon only
+    // 第 2 轮：稀疏、低对比、纤维状的高空卷云（原来是高阈值的硬笔触）：沿风向强烈拉长的两层噪声
+    vec4 n1 = textureLod(tCloudShape, vec3(q.x / 60000.0, q.y / 6000.0, 0.21), 0.0);
+    vec4 n2 = textureLod(tCloudShape, vec3(q.x / 22000.0 + 0.3, q.y / 1600.0, 0.63), 0.0);
+    vec4 n3 = textureLod(tCloudShape, vec3(q / 60000.0, 0.47), 0.0);
+    float field = smoothstep(0.8, 0.95, n3.r);                        // 成片出现，其余天区晴空
+    float wisp = smoothstep(0.64, 0.92, n1.g * 0.8 + n2.b * 0.2) * mix(0.7, 1.0, smoothstep(0.62, 0.88, n2.g));
+    float a = wisp * field * uCirrus.x;
+    a *= smoothstep(0.03, 0.2, d.y) * (1.0 - smoothstep(30000.0, 110000.0, tc));
     float muC = max(dot(d, cgVisibleSunDir()), 0.0);
     vec3 cir = atmoHazeInscatter(d) * 0.85 + uSunColor * (0.5 + 3.0 * pow(muC, 10.0));
-    col = mix(col, cir, clamp(a, 0.0, 0.85));
+    col = mix(col, cir, clamp(a, 0.0, 0.6));
   }
   float Tc = 1.0;
   if (uCloudReady > 0.5 && d.y > -0.02) {

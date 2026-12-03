@@ -219,7 +219,9 @@ const MARBLE_COLOR = /* glsl */ `
   float colony = smoothstep(0.6, 0.78, Lb.x * 0.6 + cluster * 0.4) * lichenAmt;
   float dots = smoothstep(0.58, 0.72, H2.y) * colony * fHi;
   float speckFar = smoothstep(0.5, 0.75, cluster) * lichenAmt * (1.0 - fHi) * 0.22;
-  col = mix(col, vec3(0.15, 0.15, 0.14), clamp(speck * (0.55 + 0.4 * lichenAmt) + dots * 0.75, 0.0, 1.0));
+  // (xiyanglou r2) 维护良好的汉白玉/青白石（lichen < 0.2）只留稀疏细点：粗黑斑在近景里像麻点
+  float speckK = mix(0.22, 1.0, smoothstep(0.1, 0.3, lichenAmt));
+  col = mix(col, vec3(0.15, 0.15, 0.14), clamp((speck * (0.55 + 0.4 * lichenAmt) + dots * 0.75) * speckK, 0.0, 1.0));
   col *= 1.0 - clamp((L.z - 0.5) * 0.14 * lichenAmt * (0.6 + 0.4 * vert), -0.05, 0.07);
   col = mix(col, vec3(0.36, 0.35, 0.32), speckFar + colony * 0.12 * (1.0 - fHi));
   float orange = smoothstep(0.66, 0.78, M.w) * smoothstep(0.45, 0.7, cluster) * (0.35 + 0.65 * up);

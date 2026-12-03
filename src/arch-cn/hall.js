@@ -7,6 +7,7 @@ import { box, polygon, lathe, clamp, lerp } from './geom.js';
 import { atlasRect } from '../materials/painted.js';
 import { tileSpec } from '../materials/glazed.js';
 import { RNG } from '../core/rng.js';
+import { buildTower } from './tower.js';
 
 export function asRng(r, label = 'hall') {
   if (r && typeof r.random === 'function') return r;
@@ -25,7 +26,7 @@ export function tileKeyOf(tiles) {
 const BEASTS = { none: 1, sandou: 3, wucai: 5, qicai: 7 };
 
 /** 举架曲线（与 roof.js 同式），用来反求檐口高度 */
-function profAt(d, Rr, k0, k1, p) { const t = clamp(d / Rr, 0, 1.2); return d * (k0 + (k1 - k0) * Math.pow(t, p) / (p + 1)); }
+export function profAt(d, Rr, k0, k1, p) { const t = clamp(d / Rr, 0, 1.2); return d * (k0 + (k1 - k0) * Math.pow(t, p) / (p + 1)); }
 
 /**
  * 殿堂。
@@ -45,6 +46,10 @@ function profAt(d, Rr, k0, k1, p) { const t = clamp(d / Rr, 0, 1.2); return d * 
  *   userData: { footprint:{hw,hd}, height, triangles, slots:{plaque,lion,urn,lantern}, eaveY, ridgeY }
  */
 export function buildHall(o = {}) {
+  // 两层及以上楼阁交给 buildTower（向后兼容：storeys / upperHeight / doors2）
+  if ((o.storeys ?? 1) >= 2 && o.tiers !== 2) {
+    return buildTower({ lower: 'closed', setback: 0, ...o, heights: o.heights ?? [o.columnHeight, o.upperHeight] });
+  }
   const rng = asRng(o.rng ?? o.seed, 'hall');
   const det = o.detail ?? 1;
   const lod = o.lod || 'near';
@@ -158,7 +163,7 @@ export function buildHall(o = {}) {
       if (nx) box(red, [z - t / 2, ySk - 0.4, xa], [z + t / 2, ySk + bandH * 0.6, xb2], { aux: [0.1, 0.3, 0, 0] });
       else box(red, [xa, ySk - 0.4, z - t / 2], [xb2, ySk + bandH * 0.6, z + t / 2], { aux: [0.1, 0.3, 0, 0] });
     }
-    const frame2 = buildFrame(kit, { xs: xsIn, zF: zf2, zB: zb2, yP, H: H2, r: r * 0.95, dg, paint, colColor, det, rng, lod, sides: true, b0, W: W2, D: D2, upperOnly: ySk + bandH * 0.6 });
+    const frame2 = buildFrame(kit, { dk: frame1.dk, xs: xsIn, zF: zf2, zB: zb2, yP, H: H2, r: r * 0.95, dg, paint, colColor, det, rng, lod, sides: true, b0, W: W2, D: D2, upperOnly: ySk + bandH * 0.6 });
     roofInfo = buildRoofFor(kit, { W: W2, D: D2, H: H2, frame: frame2, roof, o, det, lod, rng, beastN, yP, dg });
   }
   // ---------------- 门窗墙（在 facade 线上）
@@ -254,12 +259,14 @@ export function buildHall(o = {}) {
 }
 
 /** 柱网 + 梁枋 + 斗拱（一圈） */
-function buildFrame(kit, f) {
+export function buildFrame(kit, f) {
   const { xs, zF, zB, yP, H, r, dg, paint, colColor, det, rng, W, D } = f;
   const qOk = f.lod !== 'far';
   const yC = yP + H;
   const big = dg !== 'none';
-  const dk = dg === 'sandou' ? clamp(W / 300, 0.06, 0.09) : clamp(xs.length > 1 ? (xs[1] - xs[0]) / 42 : 0.08, 0.06, 0.11);
+  // 斗口（清式斗口制）：檐柱高 ≈ 60 斗口（不含斗拱），明间 ≈ 77 斗口；取两者的较大者再放大一点，
+  // 让斗拱层在画面里读得出来（五踩总高 ≈ 10 斗口 ≈ 柱高的 1/5~1/4）。
+  const dk = f.dk ?? (dg === 'sandou' ? clamp(H / 60, 0.06, 0.1) : clamp(Math.max(H / 44, (f.b0 || 0) / 62), 0.075, 0.15));
   // 柱位：前后檐 + 两山
   const ring = [];
   for (const x of xs) { ring.push([x, zF]); ring.push([x, zB]); }
@@ -382,7 +389,7 @@ function buildFrame(kit, f) {
   return { yC, yPur, proj, dgH, beamStack, dk };
 }
 
-function buildRoofFor(kit, a) {
+export function buildRoofFor(kit, a) {
   const { W, D, H, frame, roof, o, det, lod, rng, beastN, dg } = a;
   const big = dg !== 'none';
   const ovh = (o.overhang ?? 0.28 * H) * (big ? 1.1 : 1);
@@ -422,7 +429,7 @@ function buildRoofFor(kit, a) {
  * 一个开间的填充：doors（槅扇）/ windows（槛墙 + 槛窗）/ wall（墙）/ open（空）。
  * 局部沿 x（side=true 时沿 z），facing = +1 朝 +z（或 +x），-1 反向。
  */
-function fillBay(kit, f) {
+export function fillBay(kit, f) {
   const { xa, xb, z, y0, y1, kind, facing, leafRect, r, det } = f;
   if (kind === 'open' || kind === 'none') return;
   const m = new THREE.Matrix4();

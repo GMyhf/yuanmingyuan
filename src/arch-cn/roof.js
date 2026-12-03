@@ -9,6 +9,7 @@
 // 部件材质键：tile（瓦/脊）、red（望板）、painted（椽头、博风、山花）。
 import * as THREE from 'three';
 import { atlasRect } from '../materials/painted.js';
+import { beastMesh, wenMesh, BEAST_ORDER } from './beasts.js';
 import { sweep, extrudeXY, lathe, clamp, lerp, norm, cross, sub, add, mul, hexa, polygon, quadAway } from './geom.js';
 
 const PI = Math.PI;
@@ -369,11 +370,12 @@ export function buildRoof(kit, R) {
     const yR = info.yRidge - 0.1;
     sweep(tile, [[-xr, yR, 0], [xr, yR, 0]], ridgeProfile(ridgeW, ridgeH), { up: [0, 1, 0], caps: true, aux: ridgeAux });
     // 正吻（大吻）：鱼尾上卷，龙口吞脊
-    if (R.wen !== false) for (const s of [-1, 1]) wen(tile, s * xr, yR, 0, s, ridgeH * 1.9, ridgeW * 0.9, ridgeAux);
+    if (R.wen !== false) for (const s of [-1, 1]) wen(tile, s * xr, yR, 0, s, ridgeH * (far ? 1.9 : 2.5), ridgeW * 0.9, ridgeAux, far ? -1 : det >= 0.9 ? 1 : 0);
     info.ridgeTop = yR + ridgeH;
   }
   // 垂脊（歇山上段 / 硬山悬山全长）与卷棚的罗锅脊
   const smallH = ridgeH * 0.62, smallW = ridgeW * 0.75;
+  const bq = far ? -1 : det >= 0.9 ? 1 : 0; // 脊兽精度：-1 旧式低模，0/1 SDF 造型
   if (type === 'xieshan' || type === 'yingshan' || type === 'xuanshan') {
     for (const S of slopes.filter((s) => s.kind === 'main')) {
       for (const sg of [-1, 1]) {
@@ -391,8 +393,8 @@ export function buildRoof(kit, R) {
         if (type === 'xieshan' && det > 0.3) {
           // 垂兽
           const F = frame(S, sg * (S.lim(dStart) - smallW * 0.5), dStart + 0.25);
-          beast(tile, F.p, F.td, F.n, smallH * 1.2, ridgeAux, true);
-          if (S.jp) { const G = frame(S, sg * (S.lim(dStart) - smallW * 0.5), dStop - 0.25); beast(tile, G.p, mul(G.td, -1), G.n, smallH * 1.2, ridgeAux, true); }
+          beast(tile, F.p, F.td, F.n, smallH * 1.2, ridgeAux, true, false, bq);
+          if (S.jp) { const G = frame(S, sg * (S.lim(dStart) - smallW * 0.5), dStop - 0.25); beast(tile, G.p, mul(G.td, -1), G.n, smallH * 1.2, ridgeAux, true, false, bq); }
         }
       }
     }
@@ -433,7 +435,7 @@ export function buildRoof(kit, R) {
               const t = acc / seg;
               const p = add(path[k], mul(sub(path[k + 1], path[k]), t));
               const dir = norm(sub(path[k], path[k + 1]));
-              beast(tile, add(p, [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * (idx === 0 ? 0.95 : 0.8), ridgeAux, false, idx === 0);
+              beast(tile, add(p, [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * (idx === 0 ? 1.0 : 0.85), ridgeAux, false, idx === 0, bq, idx === 0 ? 'xianren' : BEAST_ORDER[(idx - 1) % BEAST_ORDER.length]);
               idx++; acc += step;
             }
             acc -= seg;
@@ -441,7 +443,7 @@ export function buildRoof(kit, R) {
           // 戗兽
           const kB = Math.min(path.length - 2, Math.round(path.length * 0.55));
           const dir = norm(sub(path[kB - 1], path[kB + 1]));
-          beast(tile, add(path[kB], [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * 1.3, ridgeAux, true);
+          beast(tile, add(path[kB], [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * 1.3, ridgeAux, true, false, bq);
         }
         // 套兽（角梁头）：painted 金/绿
         const F0 = frame(S, sg * S.hip(Math.min(dA, 2 * S.eave - dA)) - sg * 0.001, dA);
@@ -560,7 +562,17 @@ export function buildRoof(kit, R) {
 }
 
 // ------------------------------------------------------------------ 正吻：鱼尾上卷、龙口吞脊
-function wen(mb, x, y, z, side, H, W, aux) {
+function wen(mb, x, y, z, side, H, W, aux, q = -1) {
+  if (q >= 0) {
+    // 龙吻（SDF 造型）：龙口吞脊、鱼尾上卷、背兽、剑把
+    const w = Math.round(clamp(W / H, 0.22, 0.36) * 50) / 50;
+    mb.push(); mb.translate(x, y - 0.02, z); if (side < 0) mb.scale(-1, 1, 1); mb.scale(H, H, H);
+    const b0 = mb.count;
+    mb.merge(wenMesh(w, q));
+    for (let i = b0; i < mb.count; i++) mb.A.a.set(aux, i * 4);
+    mb.pop();
+    return;
+  }
   // 轮廓在 (局部 x=向外, y) 平面内，挤出厚度 W
   const o = [];
   // 吻座与吻身
@@ -583,12 +595,21 @@ function wen(mb, x, y, z, side, H, W, aux) {
 }
 
 // ------------------------------------------------------------------ 小兽：蹲兽 / 仙人 / 垂兽（低模剪影）
-function beast(mb, p, dir, up, h, aux, big = false, immortal = false) {
+function beast(mb, p, dir, up, h, aux, big = false, immortal = false, q = -1, kind = 'long') {
   const f = norm([dir[0], 0, dir[2]]);
   const side = norm(cross(f, [0, 1, 0]));
   mb.push();
   const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...side), new THREE.Vector3(0, 1, 0), new THREE.Vector3(...f)).setPosition(...p);
   mb.apply(m);
+  if (q >= 0) {
+    // 可辨认的动物造型（SDF 网格化缓存）；垂兽/戗兽用张口龙头
+    mb.scale(h, h, h);
+    const b0 = mb.count;
+    mb.merge(beastMesh(big ? 'chuishou' : kind, q));
+    for (let i = b0; i < mb.count; i++) mb.A.a.set(aux, i * 4);
+    mb.pop();
+    return;
+  }
   const s = h;
   if (immortal) {
     // 仙人骑凤：底座 + 身体 + 头

@@ -52,6 +52,26 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
       lathe(mb, [[0.012, 0, 0, 0], [0.008, 1.0, 0, 0]], 6, {});
       break;
     }
+    case 'tcone': { // 多层圆锥（铜版画里楼前的塔形修剪树）：4–5 层逐层收小的圆锥裙，层间收腰，顶尖
+      const n = 4 + (variant % 2);
+      let y = 0.1;
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        const hh = lerp(0.26, 0.14, t) * (5 / (n + 0.6));
+        const r0 = lerp(0.3, 0.1, t), r1 = r0 * 0.38;
+        // 每层：下缘外翻的圆锥台（裙边略圆）
+        blob(mb, y, y + hh, (v) => (v < 0.12 ? lerp(r1 * 1.15, r0, Math.sqrt(v / 0.12)) : lerp(r0, r1, (v - 0.12) / 0.88)) + 0.004, d * 0.8, seed + i * 1.7, 0.05);
+        y += hh * 0.82;
+      }
+      blob(mb, y - 0.02, Math.min(1.0, y + 0.12), (v) => 0.05 * (1 - v) + 0.002, d * 0.5, seed + 9, 0.04);
+      lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.14, 0, 0]], 6, {});
+      break;
+    }
+    case 'stdcone': { // 高干修剪树：裸干 + 上部长圆锥树冠（远瀛观台上两行、黄花阵墙头）
+      lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.36, 0, 0]], 7, {});
+      blob(mb, 0.3, 1.0, (v) => 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.18 + v * 0.9)), 0.8) * (1 - 0.55 * v) + 0.004, d, seed, 0.07);
+      break;
+    }
     case 'column':
       blob(mb, 0.03, 1.0, (v) => 0.17 * (v < 0.85 ? 1 : Math.sqrt(Math.max(0, 1 - ((v - 0.85) / 0.15) ** 2))) + 0.003, d, seed, 0.05);
       break;

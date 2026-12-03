@@ -375,6 +375,9 @@ export function buildAquaticPlants(engine, { depthAt, sdf, scan, level = 0 }) {
   const reeds = [], calamus = [];
   const { cell, nx, nz, x0, z0 } = scan;
   const rs = 1.7 / Math.sqrt(Math.max(0.2, dens));
+  // r2（fuhai 请求）：镜头 5 前景的芦苇稀一些——机位 260 m 内只留约四成
+  const S5 = SHOTS.find((s) => s.id === 5);
+  const thin5 = (x, z) => (S5 ? 0.4 + 0.6 * smoothstep(160, 260, Math.hypot(x - S5.pos[0], z - S5.pos[2])) : 1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = scan.sdf[j * (nx + 1) + i];
     if (a > 10 || a < -14) continue;
@@ -389,7 +392,7 @@ export function buildAquaticPlants(engine, { depthAt, sdf, scan, level = 0 }) {
       const reedMask = smoothstep(0.45, 0.68, noiseC.fbm2(px / 45, pz / 45, 3) * 0.5 + 0.5) * core;
       const calMask = smoothstep(0.55, 0.75, noiseA.fbm2(px / 23 + 40, pz / 23, 3) * 0.5 + 0.5);
       const u = rng() / lod(px, pz);
-      if (u < reedMask * smoothstep(-0.15, 0.25, d) * (1 - lw)) {
+      if (u < reedMask * smoothstep(-0.15, 0.25, d) * (1 - lw) * thin5(px, pz)) {
         reeds.push({ x: px, z: pz, s: 0.75 + 0.5 * rng() * (0.6 + 0.4 * reedMask), yaw: rng() * Math.PI * 2 });
       } else if (u < calMask * 0.55 * (1 - smoothstep(0.25, 0.5, d))) {
         calamus.push({ x: px, z: pz, s: 0.7 + 0.5 * rng(), yaw: rng() * Math.PI * 2 });
@@ -457,6 +460,21 @@ export function buildAquaticPlants(engine, { depthAt, sdf, scan, level = 0 }) {
   /** 剔除与建筑/桥/码头占地重叠的实例（所有模块构建完之后调用一次） */
   function cullByFootprints(fp) {
     let removed = 0;
+    // r2：浮叶遮罩也按占地清零（福海驳岸 'fuhai-revet'、岛内、台基、桥、码头下不再画浮叶）；土路不算
+    {
+      const [mx0, mz0] = mask.bounds, cs = (mask.bounds[2] - mx0) / mask.W;
+      const u8 = mask.tex.image.data;
+      let n = 0;
+      for (let j = 0; j < mask.H; j++) for (let i = 0; i < mask.W; i++) {
+        const k = j * mask.W + i;
+        if (!u8[k]) continue;
+        const x = mx0 + (i + 0.5) * cs, z = mz0 + (j + 0.5) * cs;
+        const hits = fp.query(x, z, 1.2);
+        if (hits.some((h) => h.tag !== 'trail')) { u8[k] = 0; n++; }
+      }
+      if (n) mask.tex.needsUpdate = true;
+      removed += n;
+    }
     for (const im of meshes) {
       const items = im.userData.items, fn = im.userData.fn;
       const keep = items.filter((it) => fp.isFree(it.x, it.z, 0.6));

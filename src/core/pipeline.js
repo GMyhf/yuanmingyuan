@@ -68,25 +68,30 @@ export const GRADE = {
   // r4: toe softness: the S-curve exponent below the pivot is uContrast * uToe (refs: deep but open shadows, p10 ≈ 29-39)
   uToe: { value: 0.85 },
   // ---- r5 local tone mapping (log2-luminance bands, see header)
-  uLtmFine: { value: 0.2 },       // pixel vs 1/2-res blur (micro texture)
-  uLtmMid: { value: 0.45 },        // 1/2 vs 1/8 res (windows, columns, cornices at distance)
-  uLtmLarge: { value: 0.3 },      // 1/8 vs 1/32 res (forms: lit vs shaded faces of buildings / rocks)
+  uLtmFine: { value: 0.15 },       // pixel vs 1/2-res blur (micro texture)
+  uLtmMid: { value: 0.3 },        // 1/2 vs 1/8 res (windows, columns, cornices at distance)
+  uLtmLarge: { value: 0.18 },      // 1/8 vs 1/32 res (forms: lit vs shaded faces of buildings / rocks)
   uLtmBase: { value: 0.25 },       // compression of the 1/32-res base toward the key (0 = none)
   uLtmClip: { value: 0.6 },       // soft clip of each added band (stops)
   uLtmSigma: { value: 0.9 },      // joint-bilateral range sigma (stops)
-  uLtmSky: { value: 0.3 },        // fraction of the local contrast kept on the sky (HDR alpha 0 = sky, see core/sky.js)
+  uLtmSky: { value: 0.12 },        // fraction of the local contrast kept on the sky (HDR alpha 0 = sky, see core/sky.js)
   // ---- r5 shoulder: luminance above x rolls off smoothly toward y (perceptual)
   uShoulder: { value: new THREE.Vector2(0.78, 0.96) },
   uHighSat: { value: 0.2 },        // extra saturation in the highlights (AgX bleaches bright warm stone)
   // ---- r5 secondaries (OkLCh hue bands centred at 30 red, 65 orange, 90 yellow, 115 yellow-green,
   //      145 green, 195 cyan, 255 blue, 315 violet degrees)
   uHueShift: { value: uarr([0, 3, -3, -3, 0, 0, 0, -8]) },  // r5b: ochre band toward cream (was -3: peach marble; refs' lit marble sits at OkLCh h 62-87), foliage less yellow, violets bluer
-  uHueSat: { value: uarr([0.9, 1.0, 1.0, 0.85, 0.92, 1.1, 0.9, 0.75]) }, // r5b: orange 1.15 → 1.0 (cool cream-ivory marble, refs 1/5/6); yellow-green / green 0.95/1.05 → 0.85/0.92 (foliage chroma 0.05-0.058 vs refs 0.039-0.042)
+  uHueSat: { value: uarr([0.9, 1.0, 1.0, 0.85, 0.92, 1.1, 1.22, 0.75]) }, // lookdev r2：蓝 0.9 → 1.22（北京晴空被压成灰蓝石板色） // r5b: orange 1.15 → 1.0 (cool cream-ivory marble, refs 1/5/6); yellow-green / green 0.95/1.05 → 0.85/0.92 (foliage chroma 0.05-0.058 vs refs 0.039-0.042)
   uHueLum: { value: uarr([0, 0, -0.02, -0.06, -0.08, 0, 0, 0]) }, // refs: foliage OkL ≈ 0.21-0.33; r5b: most of the darkening now in foliage.js albedo (was -0.03/-0.09/-0.12)
   // ---- r5 auto tone curve (strength 0..1): target sRGB-luminance percentiles p02 / p10 / p50 / p90 / p98 (0..255);
   //      looks.js sets each shot's to its reference's own values (art bible: p02 3-17, p10 23-39, p50 93-115, p90 196-203, p98 227-242)
   uAutoLevels: { value: 0.0 },    // 0 by default (module test scenes); looks.js LV() turns it on for the 9 shots
   uLevelTarget: { value: uarr([9, 31, 103, 199, 236]) },
+  // ---- lookdev r2：屏幕空间 AO（只在 quality.ao 时启用；每个子帧随机旋转采样，累积后无噪点）
+  //      强度、世界半径 = 视距 × uAoRadius（限制在 0.25–6 m），uAoFar 之外逐渐消失
+  uAoStrength: { value: 0.55 },
+  uAoRadius: { value: 0.012 },
+  uAoFar: { value: 1800 },
 };
 
 const FS_VERT = /* glsl */ `
@@ -142,6 +147,58 @@ export function solveToneCurve(buf, t5, s) {
   return out;
 }
 
+// lookdev r2：屏幕空间 AO。视空间位置由深度重建，法线取左右/上下中较平滑的一侧差分（不跨轮廓），
+// 半径随视距放大（近处是墙角、檐下、台阶的接触阴影，远处是树丛与院落的体块遮蔽）。
+// 这是"后乘"AO：也会压暗缝隙里的直射光，所以强度保守，并随距离淡出；天空（深度 1）原样通过。
+const AO_FRAG = /* glsl */ `
+uniform sampler2D tColor; uniform sampler2D tDepth;
+uniform mat4 uProj; uniform mat4 uProjInv;
+uniform vec2 uTexel; uniform float uSeed;
+uniform float uAoStrength; uniform float uAoRadius; uniform float uAoFar;
+varying vec2 vUv;
+vec3 vpos(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+void main(){
+  vec4 c = texture2D(tColor, vUv);
+  float d = texture2D(tDepth, vUv).x;
+  if (d >= 0.999999) { gl_FragColor = c; return; }
+  vec3 P = vpos(vUv);
+  float dist = -P.z;
+  float fade = 1.0 - smoothstep(uAoFar * 0.5, uAoFar, dist);
+  if (fade <= 0.0) { gl_FragColor = c; return; }
+  vec3 pr = vpos(vUv + vec2(uTexel.x, 0.0)), pl = vpos(vUv - vec2(uTexel.x, 0.0));
+  vec3 pu = vpos(vUv + vec2(0.0, uTexel.y)), pd = vpos(vUv - vec2(0.0, uTexel.y));
+  vec3 dx = abs(pr.z - P.z) < abs(P.z - pl.z) ? pr - P : P - pl;
+  vec3 dy = abs(pu.z - P.z) < abs(P.z - pd.z) ? pu - P : P - pd;
+  vec3 N = normalize(cross(dx, dy));
+  if (dot(N, P) > 0.0) N = -N;
+  float R = clamp(dist * uAoRadius, 0.25, 6.0);
+  vec3 t1 = normalize(cross(N, abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 t2 = cross(N, t1);
+  float rnd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float a0 = 6.2831853 * fract(rnd + uSeed * 0.61803398875);
+  float r0 = fract(rnd * 7.13 + uSeed * 0.7548776662);
+  float occ = 0.0;
+  const int NS = 12;
+  for (int i = 0; i < NS; i++) {
+    float fi = (float(i) + r0) / float(NS);
+    float ang = a0 + float(i) * 2.3999632;
+    float ct = sqrt(1.0 - fract(fi * 3.7 + r0));        // 余弦加权的天顶角
+    float st = sqrt(max(1.0 - ct * ct, 0.0));
+    vec3 dir = (t1 * cos(ang) + t2 * sin(ang)) * st + N * ct;
+    vec3 S = P + dir * (R * (0.15 + 0.85 * fi * fi));
+    vec4 q = uProj * vec4(S, 1.0);
+    vec2 uv = q.xy / q.w * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
+    float zs = vpos(uv).z;
+    float range = smoothstep(0.0, 1.0, R / max(abs(P.z - zs), 1e-3));
+    occ += step(S.z + 0.03 * R, zs) * range;
+  }
+  float ao = 1.0 - occ / float(NS);
+  ao = mix(1.0, ao, uAoStrength * fade);
+  gl_FragColor = vec4(c.rgb * ao, c.a);
+}
+`;
+
 export class Pipeline {
   constructor(renderer, w, h, quality) {
     this.renderer = renderer;
@@ -152,6 +209,24 @@ export class Pipeline {
     this.accType = floatOK ? THREE.FloatType : THREE.HalfFloatType;
     this.sceneRT = rt(w, h, THREE.HalfFloatType, quality.msaa || 0, true);
     this.acc = [rt(w, h, this.accType), rt(w, h, this.accType)];
+    // lookdev r2：SSAO（深度 → 视空间位置/法线 → 12 个半球采样）。AO 乘在每个子帧的 HDR 颜色上，再进入累积。
+    if (quality.ao) {
+      const dt = new THREE.DepthTexture(w, h);
+      dt.type = THREE.FloatType;
+      this.sceneRT.depthTexture = dt;
+      this.aoRT = rt(w, h, THREE.HalfFloatType);
+      this.aoMat = new THREE.ShaderMaterial({
+        uniforms: {
+          tColor: { value: null }, tDepth: { value: dt },
+          uProj: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() },
+          uTexel: { value: new THREE.Vector2(1 / w, 1 / h) }, uSeed: { value: 0 },
+          uAoStrength: GRADE.uAoStrength, uAoRadius: GRADE.uAoRadius, uAoFar: GRADE.uAoFar,
+        },
+        vertexShader: FS_VERT,
+        fragmentShader: AO_FRAG,
+        depthTest: false, depthWrite: false,
+      });
+    }
     this.accIndex = 0;
     this.count = 0;
     this.quad = new FullScreenQuad(null);
@@ -446,8 +521,20 @@ export class Pipeline {
     r.info.reset();
     r.render(scene, camera);
     this.sceneInfo = { calls: r.info.render.calls, triangles: r.info.render.triangles };
+    let newTex = this.sceneRT.texture;
+    if (this.aoMat && GRADE.uAoStrength.value > 0) {
+      const U = this.aoMat.uniforms;
+      U.tColor.value = this.sceneRT.texture;
+      U.uProj.value.copy(camera.projectionMatrix);
+      U.uProjInv.value.copy(camera.projectionMatrix).invert();
+      U.uSeed.value = this.count;
+      this.quad.material = this.aoMat;
+      r.setRenderTarget(this.aoRT);
+      this.quad.render(r);
+      newTex = this.aoRT.texture;
+    }
     const src = this.acc[this.accIndex], dst = this.acc[1 - this.accIndex];
-    this.copyMat.uniforms.tNew.value = this.sceneRT.texture;
+    this.copyMat.uniforms.tNew.value = newTex;
     this.copyMat.uniforms.tPrev.value = src.texture;
     this.copyMat.uniforms.uW.value = 1 / (this.count + 1);
     this.quad.material = this.copyMat;
@@ -581,6 +668,7 @@ export class Pipeline {
   setSize(w, h) {
     this.w = w; this.h = h;
     this.sceneRT.setSize(w, h);
+    if (this.aoRT) { this.aoRT.setSize(w, h); this.aoMat.uniforms.uTexel.value.set(1 / w, 1 / h); }
     this.acc.forEach((a) => a.setSize(w, h));
     let mw = w, mh = h;
     for (const m of this.mips) { mw = Math.max(1, Math.floor(mw / 2)); mh = Math.max(1, Math.floor(mh / 2)); m.setSize(mw, mh); }

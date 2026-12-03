@@ -41,6 +41,31 @@ ARCH.buildHall({
 ```
 返回的 slots：`plaque`（匾额中心）、`lion`（踏跺两侧石狮位）、`urn`（月台前角）、`lantern`（前檐角）。
 
+## buildTower(o) —— 楼阁（第 2 轮新增，1~3 层）
+```js
+ARCH.buildTower({
+  storeys: 2,                    // 1 | 2 | 3
+  bays: [3.8, 3.4], depth: 9,    // 底层檐柱网（同 buildHall）
+  heights: [3.3, 2.8],           // 各层柱高（默认 明间×0.85，逐层 ×0.85）
+  lower: 'gallery',              // 'gallery' 周围檐廊（金柱圈装门窗）| 'open' 敞厅（只有柱 + 挂落 + 坐凳楣子）| 'closed'（门窗在檐柱上）
+  gallery: 1.5,                  // 底层廊深（默认 进深×0.16，1.2~2.0）
+  setback: 1.5,                  // 上层退进；数字或 [二层, 三层]（默认 二层 = gallery，三层 = 0）
+  waist: true,                   // 腰檐（false = 上下天光式：楼板直接挑出，滴珠板 + 挑梁头）
+  pingzuoH: 0.3,                 // 平坐层高（腰檐围脊顶 → 楼板底）
+  balcony: { out: 0.12, pattern: 'wan', style: 'xunzhang'|'hua', frame: 'red', lattice: 'green', accent },  // 平坐栏杆（真实镂空）
+  upperGallery: 0,               // 上层走马廊深（>0：檐柱间木栏杆 + 挂落，门窗退到金柱）
+  seats: true, guaLuo: true, guaLuoPattern: 'bujin',   // 底层檐柱间坐凳楣子 / 挂落
+  doors: [{ front:'mixed', back:'windows', sides:'windows' }, { front:'doors' }],  // 按层；或一个对象用于底层
+  roof, tiles, dougong, painting, columnColor, platform, plaque, beasts, lattice, rng, detail, lod,   // 同 buildHall
+})
+```
+- 结构：每层一圈檐柱（构架 + 斗拱）；层间 = 腰檐（skirt）+ 平坐（楼板、滴珠板如意齿、退进走马板 + 一排托木、四周木栏杆）+ 上层柱圈。
+- `userData.floors` = 各层楼面高 `[y0, y1, …]`（局部）；`eaveY` = 顶檐；`height`；其余同 buildHall（slots: plaque 挂在顶层正面）。
+- 典型：方壶胜境/畅襟楼 `{ storeys: 2|3, lower: 'gallery', tiles: 'yellow_green_edge', dougong: 'wucai' }`；
+  上下天光 `{ storeys: 2, lower: 'open', waist: false, setback: 0, upperGallery: 1.4, roof: 'juanpeng_xieshan', columnColor: 'green', balcony: { style: 'hua', frame: 'green', lattice: 'red', out: 0.8 } }`。
+- `buildHall({ storeys: 2, upperHeight, doors2 })` 仍可用：内部转交 buildTower（lower 'closed'、setback 0）。
+- 三角形（preview）：两层灰瓦三开间约 11 万；三层琉璃五踩约 24 万。
+
 ## buildPavilion(o) —— 亭
 ```js
 ARCH.buildPavilion({ shape: 'square'|'hex'|'oct'|'round', size: 4, columnHeight, tiers: 1|2,
@@ -49,13 +74,25 @@ ARCH.buildPavilion({ shape: 'square'|'hex'|'oct'|'round', size: 4, columnHeight,
 ```
 `size` = 方亭柱中距 / 多边形外接圆直径（圆亭：16 面屋顶、8 根柱）。入口在 +Z。footprint = `{r}`。
 
-## buildCorridor(points, o) —— 游廊（抄手廊 / 爬山廊 / 曲廊）
+## buildCorridor(points, o) —— 游廊（抄手廊 / 爬山廊 / 跌落廊 / 曲廊 / 靠墙单面廊）
 ```js
 ARCH.buildCorridor([[x, z], …] 或 [[x, y, z], …],   // 中线折线；三元组的 y = 地坪高（爬山廊）
   { width: 2.4, height: 2.6, bay: 3.0, tiles: 'grey', painting: 'suzhi', columnColor: 'green',
-    seats: 'both'|'outer'|'inner'|'none', floorH: 0.3, ends: true, rng, detail, lod })
+    seats: 'both'|'outer'|'inner'|'left'|'right'|'none', floorH: 0.3, ends: true, rng, detail, lod,
+    // 第 2 轮新增：
+    corner: 'miter'|'cuanjian',      // 转角：搭交（两翼屋面按角平分面裁切，外角加角脊；默认）| 加转角攒尖
+    climb: 'slope'|'step',           // 爬山廊：连续坡（默认）| 跌落廊（每间水平、逐间跌落，柱脚落到低侧地坪）
+    heightAt: (x, z) => y,           // 二元点的地坪 / 跌落廊每间取地坪（推荐给爬山廊直接传 heightfield）
+    foundation: 0.6,                 // 廊基下埋深（跌落时自动落到相邻低侧）
+    wall: 'none'|'left'|'right'|'both'|'outer'|'inner',  // 单侧实墙（靠院墙的廊）；left/right 相对行进方向
+    wallStyle: 'white'|'red'|'grey', windows: true, windowShapes: ['round','fan',…],   // 墙上什锦窗（每间一个，形状轮换）
+    back: false,                     // 坐凳加美人靠（水边）
+    guaLuo: true, guaLuoPattern: 'bujin', seatPattern: 'deng' })
 ```
-坐标就是返回 Group 的局部坐标（通常直接用世界坐标，Group 不动）。转角处两段屋面搭接。
+坐标就是返回 Group 的局部坐标（通常直接用世界坐标，Group 不动）。`outer` = `right` = 行进方向右侧。
+挂落、坐凳楣子、美人靠、什锦窗棂格都是真实镂空几何（lod 'far' 退化为色板）。
+分段高程：`[[x, y, z], …]` 每个折点给地坪；或二元点 + `heightAt`。坡度变化大的山坡请用 `climb: 'step'`。
+三角形（preview）：每 10 m 约 1.5–2 万（含挂落/坐凳棂格）；`lod: 'far'` 约 1/5。
 
 ## buildWall(points, o) —— 墙
 ```js
@@ -79,10 +116,26 @@ red = 宫墙红墙黄瓦（下碱青砖），grey = 青砖墙，white = 粉墙�
   石拱桥（券脸石、吸水兽、仰天石、雁翅、望柱栏板、抱鼓石）。`userData.deckY(x)` = 桥面高度函数。
 - `{ type: 'flat', span, width, deckY }` 平桥（石板 + 桥墩 + 栏杆）。
 - `{ type: 'zigzag', points: [[x,z],…], width: 2.2, deckY: -0.2, rail: 'stone'|'wood' }` 曲桥。
+  `rail: 'wood'` = 镂空彩色木栏杆：`railPattern`（wan 卍字|bujin 步步锦|gui 龟背|ice 冰裂|huizi 回纹|yaxi 亚字|deng 灯笼框|zhi 直棂）、
+  `railStyle`（'hua' 花栏杆整片棂格，默认 | 'xunzhang' 寻杖栏杆：上部净瓶、下部棂格）、`railFrame`（框架漆色，'red'）、
+  `railLattice`（棂格漆色，'green'）、`railAccent`（柱头，'gold'）。
 
 ## buildPavingPath(points, o) —— 甬路
 `{ width: 2.4, style: 'brick'|'paving'|'pebble'|'slab', heightAt: (x,z)=>y 或 y: 常数, lift: 0.03, curb: true }`
 沿折线随地形的铺装带 + 牙子石。points 为世界 [x,z]（Group 不动）。
+
+## 小木作（第 2 轮新增，src/arch-cn/joinery.js；全部写入 Kit，局部坐标）
+- `woodRailing(kit, pts, o)`：木栏杆，沿折线 `[[x,y,z],…]`（y = 栏杆底，可倾斜 → 楼梯/曲桥坡段）。
+  o：`height 0.95, postSp 1.5, style 'xunzhang'|'hua', pattern, cell 0.16, frame 'red', lattice 'green', accent, closed, endPosts, detail, lod`。
+- `guaLuo(kit, xa, xb, yTop, z, o)`：挂落（倒挂楣子 + 两端花牙子），沿 x 从 xa 到 xb、上皮 yTop、在 z 平面；
+  o：`h 0.38, pattern 'bujin', color 'green', frame, accent 'gold', matrix（放置变换）, detail, lod`。
+- `zuoDeng(kit, xa, xb, y0, z, o)`：坐凳楣子（凳面 + 棂格 + 腿），o：`h 0.48, inward ±1（凳面伸向 ±z）, pattern 'deng', color, top, back（美人靠）, matrix`。
+- `wallWithWindows(kit, xa, xb, y0, y1, o)`：带什锦窗的墙段，o：`thickness, wall 'whitewall'|'redwall'|'brick', base 'brick', frame 'bluestone',
+  lattice 'green'|null, windows: [{ at, y, shape, size, pattern }], matrix`。形状 `SHIJIN_SHAPES`：round hex oct fan peach vase haitang plum square gourd diamond pomegranate。
+- `latticePanel(W, H, { pattern, cell, bar, depth, seed, clip })` → 缓存的 MeshBuilder（棂格面板，x∈[0,W], y∈[0,H]）；
+  `latticeSegments(pattern, W, H, cell)` → 线段；`shijinShape(shape, size)` → 轮廓。
+- `clipBuilder(mb, [f…])`：按线性函数 f(x,y,z) ≥ 0 裁剪 MeshBuilder（游廊搭交用）。
+- 石栏杆 `balustrade(kit, pts, o)`（parts.js）签名不变。
 
 ## 底层（需要时）
 - `buildRoof(kit, R)`：直接生成屋顶（见 roof.js 头注释）。`Kit`：按材质分桶的几何收集器（`kit.mb('red')` → MeshBuilder，
@@ -101,5 +154,15 @@ red = 宫墙红墙黄瓦（下碱青砖），grey = 青砖墙，white = 粉墙�
 `lod: 'far'` 约降到 1/4。远处（> 300 m）的建筑请用 `lod: 'far'`、`detail: 0.4`。
 
 ## 测试
+第三组（第 2 轮）：`--params set=3 --view 0..8`（楼阁 1/2/3 层、上下天光式敞厅楼、L 廊搭交、转角攒尖、跌落廊 + 什锦窗、
+连续坡红墙爬山廊、曲桥镂空木栏杆）。
 `node tools/render.mjs --test arch_cn --view 0..6`（第一组：七开间歇山、卷棚歇山、游廊、垂花门、重檐八角亭、方亭、三孔拱桥、曲桥、牌楼、宫墙、月洞门）；
 `--params set=2 --view 0..4`（重檐庑殿、硬山、卷棚硬山、悬山、盝顶、宫门、六角亭、圆亭、两层楼阁、远景 LOD）。
+
+## v2 细部说明（第 2 轮）
+
+- **走兽 / 正吻**：`roof.js` 在 detail ≥ 0.9 且非 far 时用 `beasts.js` 的 SDF 网格（仙人 + 龙凤狮天马海马狻猊押鱼獬豸斗牛行什，按 `BEAST_ORDER`；垂兽、正吻带张口龙头、卷尾、背兽、剑把）；detail < 0.9 用低分辨率 SDF；far 仍用旧的拉伸体。网格按种类缓存，API 不变。
+- **斗栱**：按斗口制，`dk` 默认 `max(H/44, 面阔/62)`，夹在 0.075–0.15 m；新增撑头木一层。可在 `buildFrame` 选项里传 `dk` 强制统一（楼阁各层共用首层斗口）。
+- **石栏杆**（`parts.js balustrade`）：望柱头（方座、束腰、八瓣仰莲、火焰宝珠）、柱身海棠池线、华板起框 + 凸心、盆唇、荷叶净瓶、八角寻杖。签名不变；detail 低时自动省去瓶与雕饰。
+- **彩画图集**（`materials/painted.js`）：和玺金龙改为渐细龙身 + 鳞 + 背鳍 + 三爪足 + 张口龙头 + 火焰珠；旋子为退晕逗号瓣二路瓣 + 头路瓣 + 旋眼螺旋 + 四角栀花；苏式包袱跨檩垫枋三段，包袱心青绿山水（远山皴线、舟、松、亭、飞鸟）或花鸟（折枝花 + 小鸟），找头加聚锦（圆光 / 扇面 / 海棠）。图集布局与 `atlasRect` 不变。游廊檩改为按间分段，每间一幅包袱。
+- **棂心 LOD**：`woodRailing / guaLuo / zuoDeng / wallWithWindows` 在 detail < 0.9 时格眼放大 1.4 倍（三角形减约 30%）；far 仍只用平板。

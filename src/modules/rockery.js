@@ -22,7 +22,7 @@ export async function build(engine) {
   const t2 = performance.now();
   engine.registry.rockery = { ...info, instances: batch.count, tris: batch.tris };
   console.log(`[rockery] library ${Math.round(t1 - t0)} ms, placement ${Math.round(t2 - t1)} ms; ${batch.count} stones, ${(batch.tris / 1e6).toFixed(2)} M tris; ` +
-    `revetment ${Math.round(info.revetLength)} m, shore clusters ${info.clusters}, hill faces ${info.bands}, peaks ${info.peaks}`);
+    `revetment ${Math.round(info.revetLength)} m, shore clusters ${info.clusters}, hill faces ${info.bands}, peaks ${info.peaks}; scarps [${(info.scarps || []).join(", ")}]; revet styles ${JSON.stringify(info.revetStyles || {})}`);
 }
 
 // ------------------------------------------------------------------ 独立测试场景
@@ -71,6 +71,12 @@ const WORLD_VIEWS = [
   { pos: [860, 14, -5], target: [822, 2, -40], fov: 45 },        // 2 蓬岛瑶台驳岸与湖岸点石
   { pos: [40, 30, -250], target: [-15, 8, -320], fov: 45 },      // 3 上下天光后的土岗：黄石石面
   { pos: [820, 30, -280], target: [752, 6, -322], fov: 45 },     // 4 方壶胜境西岗峰石
+  // r2：叠山陡坎（heightfield.SCARPS）与金鱼池
+  { pos: [-4, 16, 452], target: [-22, 6, 410], fov: 50 },        // 5 寿山南坎
+  { pos: [-24, 16, -258], target: [-36, 7, -298], fov: 50 },     // 6 上下天光后山坎
+  { pos: [866, 30, -512], target: [878, 19, -549], fov: 50 },    // 7 方壶后山坎
+  { pos: [-150, 14, 26], target: [-176, 0, 0], fov: 50 },        // 8 坦坦荡荡金鱼池（地形下挖）
+  { pos: [-30, 14, 590], target: [10, 0, 558], fov: 50 },        // 9 金水河
 ];
 
 export async function test(engine) {

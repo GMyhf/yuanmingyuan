@@ -11,3 +11,7 @@ export { Kit, mergeByMaterial, materialFor } from './kit.js';
 export { MeshBuilder } from './geom.js';
 export { platform, balustrade, column, paintedBeam, dougongGeometry } from './parts.js';
 export { placeOnSite, publishSlots, footprintTo } from './site.js';
+// 第 2 轮新增
+export { buildTower } from './tower.js';
+export { woodRailing, guaLuo, zuoDeng, wallWithWindows, latticePanel, latticeSegments, shijinShape, SHIJIN_SHAPES } from './joinery.js';
+export { clipBuilder } from './geom.js';

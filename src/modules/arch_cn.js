@@ -20,6 +20,7 @@ export async function test(engine) {
   const groups = [];
   const put = (g, x, y, z, heading = 180) => { ARCH.placeOnSite(engine, g, [x, y, z], heading); groups.push(g); return g; };
   if (engine.params.get('set') === '2') return testSet2(engine, put, groups, det, t0);
+  if (engine.params.get('set') === '3') return testSet3(engine, put, groups, det, t0);
   // 七开间歇山大殿（黄琉璃剪边绿心、五踩斗拱、和玺彩画、汉白玉台基栏杆）
   put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('hall7'), detail: det }), 0, 0, 0);
   // 卷棚歇山殿（灰瓦、苏式彩画、无斗拱、前廊）
@@ -85,6 +86,47 @@ function testSet2(engine, put, groups, det, t0) {
       { pos: [-30, 4, 40], target: [-38, 3, 16], fov: 50 },
       { pos: [44, 3.5, 40], target: [36, 3.5, 18], fov: 55 },
       { pos: [26, 6, 74], target: [16, 5, 54], fov: 50 },
+    ],
+  };
+}
+
+// 第三组（第 2 轮）：楼阁 1/2/3 层、敞厅楼（上下天光式）、游廊转角搭交 / 转角攒尖、跌落爬山廊 + 单侧实墙什锦窗、
+// 曲桥镂空彩色木栏杆、平坐栏杆近景
+function testSet3(engine, put, groups, det, t0) {
+  // 一层（楼阁形制的单层：周围廊 + 挂落 + 坐凳）
+  put(ARCH.buildTower({ storeys: 1, bays: [3.8, 3.3], depth: 8, lower: 'open', roof: 'juanpeng_xieshan', tiles: 'grey', columnColor: 'green', rng: engine.rng('t1'), detail: det }), -34, 0, 0);
+  // 两层：檐廊 + 腰檐 + 平坐 + 上层退进
+  put(ARCH.buildTower({ storeys: 2, bays: [3.8, 3.4], depth: 9, lower: 'gallery', roof: 'xieshan', tiles: 'grey', rng: engine.rng('t2'), detail: det }), -12, 0, 0);
+  // 三层：琉璃、斗拱（方壶胜境式）
+  put(ARCH.buildTower({ storeys: 3, bays: [4.2, 3.6, 3.2], depth: 11, lower: 'gallery', roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.2, material: 'marble', balustrade: true }, balcony: { pattern: 'gui' }, rng: engine.rng('t3'), detail: det }), 14, 0, -2);
+  // 上下天光式：敞厅底层、无腰檐、平坐挑出、白色卍字栏杆、上层走马廊
+  put(ARCH.buildTower({ storeys: 2, bays: [4.0, 3.6, 3.2], depth: 10, lower: 'open', waist: false, setback: 0, upperGallery: 1.4, roof: 'juanpeng_xieshan', tiles: 'grey', columnColor: 'green', balcony: { pattern: 'wan', style: 'hua', frame: 'green', lattice: 'red', out: 0.8 }, rng: engine.rng('t4'), detail: det }), 42, 0, 2);
+  // 游廊：L 形搭交 + 转角攒尖
+  put(ARCH.buildCorridor([[-40, 14], [-24, 14], [-24, 26]], { rng: engine.rng('c1'), back: true, detail: det }), 0, 0, 0);
+  put(ARCH.buildCorridor([[-18, 26], [-18, 14], [-6, 14], [-6, 22]], { corner: 'cuanjian', columnColor: 'red', rng: engine.rng('c2'), detail: det }), 0, 0, 0);
+  // 跌落爬山廊（单侧粉墙 + 什锦窗）
+  put(ARCH.buildCorridor([[2, 0, 16], [14, 2.4, 16], [20, 3.6, 24]], { climb: 'step', wall: 'left', rng: engine.rng('c3'), detail: det }), 0, 0, 0);
+  // 连续坡爬山廊
+  put(ARCH.buildCorridor([[24, 0, 14], [36, 2.0, 14]], { climb: 'slope', wall: 'right', wallStyle: 'red', rng: engine.rng('c4'), detail: det }), 0, 0, 0);
+  // 曲桥：镂空彩色木栏杆
+  put(ARCH.buildBridge({ type: 'zigzag', points: [[-10, 0], [-5, 3], [0, -1.5], [5, 2.5], [10, 0]], rail: 'wood', railPattern: 'wan', railStyle: 'hua', railFrame: 'red', railLattice: 'green', rng: engine.rng('zz'), detail: det }), 6, 1.2, 40);
+  put(ARCH.buildBridge({ type: 'flat', span: 12, width: 3, rail: 'stone', rng: engine.rng('fl'), detail: det }), 34, 1.2, 40);
+  const merged = ARCH.mergeByMaterial(groups, { name: 'arch_cn_test3' });
+  engine.add(merged);
+  console.log(`[arch_cn] set3 built in ${Math.round(performance.now() - t0)} ms, ${(merged.userData.triangles / 1e6).toFixed(2)} M tris, ${merged.children.length} meshes`);
+  return {
+    views: [
+      { pos: [-2, 9, 34], target: [2, 5, 0], fov: 60 },          // 0 楼阁全景
+      { pos: [-6, 7.5, 13], target: [-12, 6.5, 2], fov: 50 },     // 1 二层平坐近景
+      { pos: [30, 7, 15], target: [42, 5.5, 3], fov: 50 },        // 2 上下天光式
+      { pos: [-30, 3, 32], target: [-24, 2.5, 16], fov: 55 },     // 3 L 廊转角
+      { pos: [-9, 5, 32], target: [-14, 3, 16], fov: 52 },        // 4 转角攒尖
+      { pos: [4, 3.2, 26], target: [12, 3, 17], fov: 55 },        // 5 跌落廊 + 什锦窗
+      { pos: [1, 3, 49], target: [6, 1.4, 41], fov: 50 },         // 6 曲桥木栏杆
+      { pos: [8, 14, 10], target: [14, 11, -2], fov: 50 },        // 7 三层楼阁上部（斗拱、走兽）
+      { pos: [24, 4, 24], target: [30, 2.5, 14], fov: 55 },       // 8 连续坡爬山廊红墙
+      { pos: [6.5, 3.2, 12.5], target: [9.5, 1.6, 9.0], fov: 45 },  // 9 汉白玉栏杆近景（三层楼阁台基）
+      { pos: [27, 18.5, 9], target: [20.5, 17.6, -2], fov: 30 },    // 10 顶层正吻、走兽近景
     ],
   };
 }

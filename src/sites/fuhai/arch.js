@@ -1,5 +1,5 @@
 // arch-cn 适配层：把福海的建筑 spec（hall.js 的参数风格）映射到 arch-cn 的 buildHall / buildPavilion / buildCorridor。
-// arch-cn 尚无"楼"（两层）参数：两层楼阁 = 下层盝顶（腰檐 + 平座面）+ 上层整座殿堂（外加红木平座栏杆）叠放。
+// 两层楼阁用 arch-cn 的 storeys:2（第 2 轮起，替换第 1 轮的"盝顶 + 殿堂"叠放拼法）。
 import * as ARCH from '../../arch-cn/index.js';
 import { bayLines } from './hall.js';
 import { TILE } from './mats.js';
@@ -55,22 +55,17 @@ export function archBuilding(spec, ctx) {
   if (doors.back === 'mixed') doors.back = 'windows';
   if (doors.sides === 'mixed') doors.sides = 'windows';
   if ((spec.stories ?? 1) === 2) {
-    // 下层：盝顶（腰檐），顶面作平座
-    const lower = ARCH.buildHall({ ...base, roof: 'luding', porch: spec.porch ? undefined : 0, platform: { height: plinth, material, steps }, doors, plaque: false, beasts: Math.max(0, (spec.beasts ?? 3) - 2) });
-    const yTop = lower.userData.ridgeY ?? lower.userData.eaveY + 1.5;
-    const sb = (spec.setback ?? 0.8) + 1.2;
-    const w2 = Math.max(3, spec.w - 2 * sb), d2 = Math.max(3, spec.d - 2 * sb - 0.6);
-    const upper = ARCH.buildHall({
-      ...base, bays: halfBays(w2, n), depth: d2, columnHeight: (spec.colH2 ?? (spec.colH ?? 3.4) * 0.85), roof: ROOF[spec.roof] || 'xieshan',
-      porch: 0, platform: { height: 0.0 }, platformExtra: 0.2,
-      doors: { front: DOORS[spec.front2 ?? 'lattice'] === 'mixed' ? 'windows' : DOORS[spec.front2 ?? 'lattice'], back: 'windows', sides: 'windows' },
+    // 两层楼阁：arch-cn 的 storeys:2（下层 + 腰檐 + 平坐挑台栏杆 + 上层）
+    const f2 = DOORS[spec.front2 ?? 'lattice'] ?? 'doors';
+    const g = ARCH.buildHall({
+      ...base, roof: ROOF[spec.roof] || 'xieshan', storeys: 2,
+      upperHeight: spec.colH2 ?? (spec.colH ?? 3.4) * 0.86,
+      porch: spec.porch ? Math.min(2.0, Math.max(1.2, spec.d * 0.14)) : 0,
+      platform: { height: plinth, material, steps, balustrade: !!spec.balustrade },
+      doors, doors2: { front: f2 === 'mixed' ? 'windows' : f2, back: 'windows', sides: spec.side === 'wall' ? 'windows' : 'windows' },
       plaque: spec.plaque !== false,
     });
-    upper.position.y = yTop - 0.02;
-    const g = new ARCH_Group();
-    g.add(lower); g.add(upper);
-    g.userData = { ...lower.userData, height: yTop + (upper.userData.height ?? 6), slots: mergeSlots(lower.userData.slots, upper.userData.slots, yTop), upperY: yTop, upperSize: [w2, d2] };
-    return { group: g, upperY: yTop, upperSize: [w2, d2] };
+    return { group: g };
   }
   const g = ARCH.buildHall({ ...base, roof: ROOF[spec.roof] || 'xieshan', porch: spec.porch ? undefined : 0, tiers: spec.double ? 2 : 1, platform: { height: plinth, material, steps }, doors, plaque: spec.plaque !== false });
   return { group: g };
@@ -81,14 +76,9 @@ export function archCorridor(ptsWorld3, spec, ctx) {
   return ARCH.buildCorridor(ptsWorld3, {
     width: spec.d ?? 2.6, height: spec.colH ?? 2.7, bay: 3.0, tiles: tilesOf(spec), painting: 'suzhi',
     columnColor: spec.columnColor ?? 'red', seats: 'both', floorH: spec.plinth ?? 0.35, rng: ctx.rng, detail: ctx.detail, lod: ctx.lod,
+    // 爬山廊：arch-cn 若支持阶梯（叠落）廊则按台阶分段，否则沿坡斜置
+    ...(spec.stepped ? { stepped: true } : {}),
   });
 }
 
-function mergeSlots(a = {}, b = {}, dy) {
-  const out = { ...a };
-  out.plaque = (b.plaque || []).map((s) => ({ ...s, pos: [s.pos[0], s.pos[1] + dy, s.pos[2]] }));
-  return out;
-}
-
-import { Group as ARCH_Group } from 'three';
 export { ARCH };

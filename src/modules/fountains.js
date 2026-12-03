@@ -7,8 +7,8 @@
 // 缺失的 slots 静默跳过。生肖口中若没有对应的 jet，会自动补一股细流射向池心（正午十二兽齐喷）。
 // 重型雕塑网格经 loadOrBuild 缓存：`node tools/bake.mjs fountains`（在渲染节点上执行）。
 import * as THREE from 'three';
-import { bronzeMaterial, patinaBronzeMaterial } from '../materials/metal.js';
-import { zodiacGeometries, ZODIAC, ZODIAC_CN } from '../sculpt/zodiac.js';
+import { zodiacBronze } from '../fountain/bronze.js';
+import { zodiacGeometries, ZODIAC, ZODIAC_CN, ZODIAC_TOP } from '../sculpt/zodiac.js';
 import { animalGeometry } from '../sculpt/animals.js';
 import { solveJet, buildStreams, setStreamTime, setPixelScale } from '../fountain/jets.js';
 import { SprayBuilder } from '../fountain/spray.js';
@@ -16,7 +16,7 @@ import { poolSurface, setPoolTime } from '../fountain/pool.js';
 import { headingToRotY } from '../world/layout.js';
 import { SHOTS } from '../world/shots.js';
 
-const ZODIAC_H = 1.36;            // 名义坐像高（头顶）
+const ZODIAC_H = ZODIAC_TOP;      // 名义坐像高（头顶）
 const DEER_H = 1.95, HOUND_H = 0.98;
 
 /** 按 tag 收集 slots（兼容 slots.<tag> 数组与带 tag 的任意数组） */
@@ -49,12 +49,13 @@ function shotDist(p) {
 }
 
 let MATS = null;
-function mats() {
+function mats(engine) {
+  const dbg = Number(engine?.params?.get('engDebug') || 0);
   // 铜像：头为新铸打磨的红铜色（略亮），身体铜色更深、略有包浆；鹿犬为铸铜，带少量铜绿
   MATS ||= {
-    head: bronzeMaterial({ color: new THREE.Color(0.46, 0.23, 0.11), dark: new THREE.Color(0.07, 0.035, 0.018), roughness: 0.33, wear: 0.6, patina: 0.03 }),
-    body: bronzeMaterial({ color: new THREE.Color(0.34, 0.18, 0.085), dark: new THREE.Color(0.06, 0.032, 0.016), roughness: 0.4, wear: 0.7, patina: 0.08 }),
-    animal: patinaBronzeMaterial({ patina: 0.22 }),
+    head: zodiacBronze({ name: 'zodiacHead', color: new THREE.Color(0.46, 0.23, 0.11), dark: new THREE.Color(0.07, 0.035, 0.018), roughness: 0.33, wear: 0.6, patina: 0.03, engrave: 0.00035, debug: dbg }),
+    body: zodiacBronze({ name: 'zodiacBody', color: new THREE.Color(0.34, 0.18, 0.085), dark: new THREE.Color(0.06, 0.032, 0.016), roughness: 0.4, wear: 0.7, patina: 0.08, engrave: 0 }),
+    animal: zodiacBronze({ name: 'fountainAnimal', color: new THREE.Color(0.5, 0.3, 0.15), dark: new THREE.Color(0.12, 0.08, 0.04), roughness: 0.5, wear: 0.7, patina: 0.22, engrave: 0.0003 }),
   };
   return MATS;
 }
@@ -77,7 +78,7 @@ export async function buildFountains(engine, S, opts = {}) {
   const t0 = performance.now();
   const q = engine.quality;
   const hi = q.detail >= 1;
-  const M = mats();
+  const M = mats(engine);
   const rng = engine.rng('fountains');
   const stats = { zodiac: 0, animals: 0, jets: 0, particles: 0, tris: 0 };
   const group = new THREE.Group();
@@ -261,6 +262,8 @@ export async function test(engine) {
       { pos: [4.0, 1.75, 2.2], target: [3.45, 1.55, 0], fov: 36, sun: { azimuth: 150, elevation: 35 } },     // 近景：马羊猴
       { pos: [16, 2.4, 8.5], target: [16, 2.6, 2], fov: 42, sun: { azimuth: 210, elevation: 35 } },          // 竖直高喷近景
       { pos: [19.5, 1.4, 7.5], target: [18.8, 1.0, 4.6], fov: 40, sun: { azimuth: 210, elevation: 35 } },    // 叠落水帘近景
+      { pos: [-3.7, 1.86, 0.95], target: [-4.03, 1.76, 0.0], fov: 30, sun: { azimuth: 150, elevation: 35 } },   // 7 特写：虎首（錾刻毛纹）
+      { pos: [2.2, 1.5, 3.2], target: [1.2, 1.15, 0.0], fov: 34, sun: { azimuth: 150, elevation: 35 } },       // 8 中景：马、羊坐像
     ],
   };
 }

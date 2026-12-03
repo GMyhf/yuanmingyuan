@@ -10,6 +10,7 @@ import { polyPavilion } from './pavilion.js';
 import { pavedSlab, poolBasin, haitangOutline, flatPoly, offsetPoly, orient } from './site.js';
 import { finial, finialGeometry, shell, cScroll, cartouche, rosette, garland } from './ornament.js';
 import { addTopiary } from './topiary.js';
+import { rock } from './haiyantang.js';
 
 const R4 = () => new THREE.Matrix4();
 
@@ -135,6 +136,28 @@ export function buildXieqiqu(o = {}) {
   const outline = haitangOutline(poolC[0], poolC[1], 16, 8.5, 120, 4, 0.14);
   const lvl = poolBasin(B, outline, yG, { rim: 0.65, curbW: 0.6 });
   pools.push({ name: '谐奇趣海棠池', outline: offsetPoly(orient(outline), -0.6), level: lvl });
+  // (r2) 池壁外侧卷草浮雕带 + 池中八组叠石雕塑（ref6 池中的海兽叠石），石上贝壳承盘向池心喷水
+  {
+    const cv = B.carved;
+    const n = outline.length;
+    for (let i = 0; i < n; i += 3) {
+      const [x0, z0] = outline[(i - 1 + n) % n], [x1, z1] = outline[(i + 1) % n], [x, z] = outline[i];
+      let nx = z1 - z0, nz = -(x1 - x0); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+      if (nx * (x - poolC[0]) + nz * (z - poolC[1]) < 0) { nx = -nx; nz = -nz; }
+      cv.push(); cv.translate(x + nx * 0.15, yG + 0.1, z + nz * 0.15); cv.rotateY(Math.atan2(nx, nz));
+      cScroll(cv, [-0.42, 0.36], [0.42, 0.16], 0.11, { kind: (i / 3) % 2 ? 'S' : 'C', side: (i / 6) % 2 < 1 ? 1 : -1, w: 0.1, t: 0.08 });
+      cv.pop();
+    }
+    const rk = B.stone;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      const rx = poolC[0] + Math.sin(a) * 12.2, rz = poolC[1] - Math.cos(a) * 5.6;
+      for (let j = 0; j < 3; j++) { rk.push(); rk.translate(rx + (j - 1) * 0.55, yG + 0.1, rz + (j % 2) * 0.4); rk.rotateY(k + j); rock(rk, 0.55 - j * 0.08, 0.5 + (j === 1 ? 0.35 : 0), 0.45, k * 3.1 + j, d); rk.pop(); }
+      cv.push(); cv.translate(rx, yG + 1.15, rz); cv.rotateY(Math.atan2(poolC[0] - rx, poolC[1] - rz)); cv.rotateX(-0.5);
+      shell(cv, 0.45, { depth: 0.2, ribs: 9, detail: d * 0.6 }); cv.pop();
+      jets.push({ pos: [rx, yG + 1.3, rz], dir: [(poolC[0] - rx) * 0.06, 0.6, (poolC[1] - rz) * 0.06], height: 1.2, kind: 'arc', pool: '谐奇趣海棠池' });
+    }
+  }
   // 池中：中央高喷 + 两只大花瓶台（顶部叠层喷） + 一圈弧形喷 + 石雕（简化为石块）
   jets.push({ pos: [0, lvl + 0.3, poolC[1]], dir: [0, 1, 0], height: 9, kind: 'vertical', pool: '谐奇趣海棠池' });
   for (const s of [-1, 1]) {
@@ -143,7 +166,7 @@ export function buildXieqiqu(o = {}) {
     box(B.marble, [vx - 0.9, yG - 0.6, vz - 0.9], [vx + 0.9, yG + 1.4, vz + 0.9], 0.04, [0.2, 0.3, 0.3, 0]);
     box(B.marble, [vx - 1.05, yG + 1.4, vz - 1.05], [vx + 1.05, yG + 1.65, vz + 1.05], 0.04, [0.1, 0.5, 0.3, 0]);
     const mb = B.carved; mb.push(); mb.translate(vx, yG + 1.65, vz); finial(mb, 3.0, 'urn', { detail: d }); mb.pop();
-    jets.push({ pos: [vx, yG + 1.65 + 3.0, vz], dir: [0, 1, 0], height: 2.5, kind: 'tier', pool: '谐奇趣海棠池' });
+    jets.push({ pos: [vx, yG + 1.65 + 3.0, vz], dir: [0, 1, 0], height: 2.5, kind: 'tier', pool: '谐奇趣海棠池', rim: 0.57, lip: yG + 1.65 + 0.6 * 3.0 });
   }
   for (let i = 0; i < 9; i++) {
     const x = (i - 4) * 2.3;
@@ -210,7 +233,7 @@ export function buildXieqiqu(o = {}) {
   // ------------------------------------------------------------------ 修剪树
   let v = 0;
   for (const s of [-1, 1]) {
-    for (const [x, z, h, k] of [[17.5, 12, 3.6, 'cone'], [18.5, 32, 3.2, 'cone'], [12, 31, 2.6, 'tiered'], [26, 15, 2.8, 'cone'], [9, 12.5, 2.2, 'sphere'], [36.5, 37, 3.4, 'cone'], [27, 37, 2.8, 'tiered']]) {
+    for (const [x, z, h, k] of [[17.5, 12, 3.8, 'tcone'], [18.5, 32, 3.4, 'tcone'], [12, 31, 2.6, 'tiered'], [26, 15, 3.0, 'cone'], [9, 12.5, 2.2, 'sphere'], [36.5, 37, 3.6, 'tcone'], [27, 37, 2.8, 'tiered']]) {
       // 方形花盆台
       box(B.marble, [s * x - 0.55, yG, z - 0.55], [s * x + 0.55, yG + 0.55, z + 0.55], 0.03, [0.2, 0.4, 0.3, 0]);
       addTopiary(B, k, [s * x, yG + 0.5, z], h, { variant: v++, detail: d });

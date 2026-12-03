@@ -161,7 +161,7 @@ export function buildDashuifa(o = {}) {
   cascade.unshift([-5.6, -0.2]); cascade.push([5.6, -0.2]);
   const lvA = poolBasin(B, cascade.map(([x, z]) => [x, z]), 0.6, { rim: 0.6, curbW: 0.45 });
   box(mb, [-5.6, 0, -0.2], [5.6, 0.62, 3.2], 0, [0.2, 0, 0.2, 3.04]);
-  pools.push({ name: '大水法龛前池', outline: offsetPoly(orient(cascade), -0.45), level: lvA + 0.6 });
+  pools.push({ name: '大水法龛前池', outline: offsetPoly(orient(cascade), -0.45), level: lvA }); // r2：poolBasin 已含 y0（r1 多加了 0.6）
   const pc = [0, 12.5];
   const outline = chrysanthemumOutline(pc[0], pc[1], 15, 8.5, 20, 0.05, 160);
   const lvl = poolBasin(B, outline, 0, { rim: 0.6, curbW: 0.55 });
@@ -194,7 +194,7 @@ export function buildDashuifa(o = {}) {
     const px = Math.cos(Math.PI - a) * 17.2, pz = z;
     box(mb, [px - 0.7, 0, pz - 0.7], [px + 0.7, 0.75, pz + 0.7], 0.03, [0.2, 0.4, 0.3, 0]);
     box(mb, [px - 0.8, 0.75, pz - 0.8], [px + 0.8, 0.9, pz + 0.8], 0.03, [0.1, 0.5, 0.3, 0]);
-    addTopiary(B, i % 3 === 1 ? 'cone' : 'tiered', [px, 0.85, pz], 2.6 + (i % 2) * 0.6, { variant: v++, detail: d });
+    addTopiary(B, i % 3 === 1 ? 'tcone' : 'tiered', [px, 0.85, pz], 2.6 + (i % 2) * 0.6, { variant: v++, detail: d });
   }
   // ------------------------------------------------------------------ 两侧十三层方塔喷泉
   for (const s of [-1, 1]) {
@@ -358,20 +358,20 @@ export function buildYuanyingguan(o = {}) {
     B.push(); B.translate(tx, yB, 0);
     facade(B, { x0: -4.5, x1: 4.5, y0: 0, T: 0.8, bays: [9], detail: d, storeys: [
       { h: hC, order: 'ionic', pil: { w: 0.7, p: 0.22, double: true }, win: { w: 2.0, h: 4.8, sill: 0.8, top: 'arch', kind: 'window', crown: 'cartouche', apron: true }, ent: { H: 1.0, P: 0.6, full: true } },
-      { h: 4.2, order: 'ionic', pil: { w: 0.6, p: 0.18 }, win: { w: 1.6, h: 1.6, sill: 1.2, top: 'rect', kind: 'niche' }, ent: { H: 0.7, P: 0.45, full: true } },
+      { h: 3.0, order: 'ionic', pil: { w: 0.6, p: 0.18 }, win: null, ent: { H: 0.7, P: 0.45, full: true } },
     ] });
-    // 圆窗（团花）
-    cv.push(); cv.translate(0, hC + 1.0 + 2.0, 0.08); rosette(cv, 1.0, { petals: 16, h: 0.3, detail: d }); cv.pop();
+    // 圆窗（团花）（r2：方楼上层降为 3 m 的阁楼，让中央重檐成为最高处，ref10）
+    cv.push(); cv.translate(0, hC + 1.0 + 1.5, 0.08); rosette(cv, 1.0, { petals: 16, h: 0.3, detail: d }); cv.pop();
     for (const [x2, z2, r] of [[4.5, -4.5, Math.PI / 2], [-4.5, -4.5, -Math.PI / 2], [0, -9, Math.PI]]) {
       B.push(); B.translate(x2, 0, z2); B.rotateY(r);
       facade(B, { x0: -4.5, x1: 4.5, y0: 0, T: 0.8, bays: [9], detail: d * 0.5, storeys: [
         { h: hC, order: 'ionic', pil: { w: 0.7, p: 0.22 }, win: { w: 1.8, h: 4.2, sill: 1.0, top: 'arch' }, ent: { H: 1.0, P: 0.6, full: true } },
-        { h: 4.2, order: 'ionic', pil: { w: 0.6, p: 0.18 }, win: null, ent: { H: 0.7, P: 0.45, full: true } }] });
+        { h: 3.0, order: 'ionic', pil: { w: 0.6, p: 0.18 }, win: null, ent: { H: 0.7, P: 0.45, full: true } }] });
       B.pop();
     }
     balustrade(B, [[-4.9, 0.5], [4.9, 0.5], [4.9, -9.5], [-4.9, -9.5]], hC + 1.0, 0.7, { closed: true, postEvery: 2.4, finial: 'urn', finialH: 0.5, detail: d * 0.6 });
     B.translate(0, 0, -4.5);
-    pyramidRoof(B, 0, 4.2, { rect: [8.4, 8.4], y0: hC + 1.0 + 4.2 + 0.7, over: 0.9, mat: 'roofB', trim: 'roofY', finial: 'urn', finialH: 1.6, lift: 0.4, flare: 0.3, detail: d });
+    pyramidRoof(B, 0, 3.8, { rect: [8.4, 8.4], y0: hC + 1.0 + 3.0 + 0.7, over: 0.9, mat: 'roofB', trim: 'roofY', finial: 'urn', finialH: 1.6, lift: 0.4, flare: 0.3, detail: d });
     B.pop();
   }
   // 连接翼（单层，平顶栏杆）
@@ -387,9 +387,9 @@ export function buildYuanyingguan(o = {}) {
   const yE = yB + hC + 1.2;
   hipRoofAt(B, 0, -7.5, 15.6, 15.6, 3.0, yE, 'roofB', d, 1.4);
   // 上檐鼓座 + 上层庑殿
-  box(mb, [-5.2, yE + 1.6, -12.7], [5.2, yE + 5.2, -2.3], 0.02, [0.1, 0.1, 0.3, 3.05]);
-  sweep(mb, corniceProfile(0.5, 0.35), orient([[-5.2, -12.7], [5.2, -12.7], [5.2, -2.3], [-5.2, -2.3]]), yE + 5.2, { closed: true });
-  hipRoofAt(B, 0, -7.5, 10.4, 10.4, 4.4, yE + 5.7, 'roofB', d, 1.0);
+  box(mb, [-5.6, yE + 1.6, -13.1], [5.6, yE + 6.6, -1.9], 0.02, [0.1, 0.1, 0.3, 3.05]);
+  sweep(mb, corniceProfile(0.5, 0.35), orient([[-5.6, -13.1], [5.6, -13.1], [5.6, -1.9], [-5.6, -1.9]]), yE + 6.6, { closed: true });
+  hipRoofAt(B, 0, -7.5, 11.2, 11.2, 5.2, yE + 7.1, 'roofB', d, 1.1);
   // 正面巴洛克山花（贯穿下檐，带大圆窗）
   B.push(); B.translate(0, yE - 0.4, 0.3);
   wallWithHoles(B, -2.6, 2.6, 0, 6.8, 0.6, [], {});
@@ -402,9 +402,12 @@ export function buildYuanyingguan(o = {}) {
   B.pop();
   // 台上两侧的造型树（ref10：成行的修剪树）
   let v = 0;
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
-    const x = s * (12 + (i % 2) * 7), z = 6 + i * 5.5;
-    addTopiary(B, 'cone', [x, 0, z], 5.5 + (i % 3) * 0.8, { variant: v++, detail: d });
+  // r2：两侧各两行高干修剪树（ref10 的行树），方石树池
+  for (const s of [-1, 1]) for (const x0 of [13.5, 21]) for (let i = 0; i < 5; i++) {
+    const x = s * x0, z = 7 + i * 5.6 + (x0 > 15 ? 2.8 : 0);
+    if (z > tS - 2) continue;
+    box(B.stone, [x - 0.75, 0, z - 0.75], [x + 0.75, 0.32, z + 0.75], 0.03, [0.2, 0.4, 0.2, 0]);
+    addTopiary(B, 'stdcone', [x, 0.3, z], 6.4 + ((i + (x0 > 15 ? 1 : 0)) % 3) * 0.7, { variant: v++, detail: d });
   }
   B.pop();
   return { B, jets: [], pools: [], bbox: { min: [-27, -tH - 0.5, -26], max: [27, 26, tS] } };

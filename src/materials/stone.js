@@ -647,9 +647,10 @@ const CN_NORMAL_HOOK = /* glsl */ `cgBump = stBumpNormal(cgP, cgN, cnH) - cgN;`;
 
 const CN_KIND = {
   // 线性反照率：太湖石灰白偏冷（≈0.40），黄石棕黄，青石青灰
-  taihu: { kind: 0, c0: [0.235, 0.245, 0.255], c1: [0.155, 0.17, 0.185], c2: [0.29, 0.295, 0.295], scale: 1, moss: 0.35, lichen: 0.4, streaks: 0.6, wetBelow: 0.18, bump: 1, variation: 0.22, roughness: 0.88 },
-  huang: { kind: 1, c0: [0.25, 0.18, 0.105], c1: [0.18, 0.13, 0.08], c2: [0.25, 0.22, 0.175], scale: 1, moss: 0.45, lichen: 0.7, streaks: 0.65, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
-  qing: { kind: 2, c0: [0.15, 0.16, 0.165], c1: [0.105, 0.115, 0.125], c2: [0.20, 0.205, 0.20], scale: 1, moss: 0.55, lichen: 0.5, streaks: 0.5, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
+  // r2：太湖石改为青灰（参考图峰石的冷灰青）；青石驳岸顶面不再发亮；黄石略压暗、偏灰
+  taihu: { kind: 0, c0: [0.195, 0.222, 0.245], c1: [0.122, 0.145, 0.165], c2: [0.235, 0.255, 0.27], scale: 1, moss: 0.35, lichen: 0.4, streaks: 0.6, wetBelow: 0.18, bump: 1, variation: 0.22, roughness: 0.88 },
+  huang: { kind: 1, c0: [0.225, 0.165, 0.102], c1: [0.165, 0.122, 0.078], c2: [0.225, 0.2, 0.165], scale: 1, moss: 0.45, lichen: 0.7, streaks: 0.65, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
+  qing: { kind: 2, c0: [0.14, 0.15, 0.155], c1: [0.1, 0.11, 0.12], c2: [0.155, 0.16, 0.16], scale: 1, moss: 0.55, lichen: 0.5, streaks: 0.5, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
 };
 function makeCnStone(name, kindKey, opts) {
   const o = { ...CN_KIND[kindKey], ...opts };

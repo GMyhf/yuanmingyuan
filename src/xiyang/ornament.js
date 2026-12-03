@@ -3,7 +3,7 @@
 // 宝瓶/花瓶/菠萝顶饰、栏杆宝瓶、壁柱柱头（爱奥尼/科林斯）、窗套、拱券、凸起镶板。
 import * as THREE from 'three';
 import { MeshBuilder, box, boxC, lathe, surface, tube, ellipsoid, lerp, clamp, smooth, hash3 } from './geom.js';
-import { scroll } from './acanthus.js';
+import { scroll, leaf } from './acanthus.js';
 
 const TAU = Math.PI * 2;
 /** detail → 段数 */
@@ -232,7 +232,7 @@ export function balusterGeometry(h, detail = 1, style = 'vase') {
  */
 export function pilaster(mb, x, y0, y1, w, p, o = {}) {
   const d = o.detail ?? 1;
-  const baseH = w * 0.45, capH = o.order === 'corinthian' ? w * 1.0 : o.order === 'ionic' ? w * 0.5 : w * 0.3;
+  const baseH = w * 0.45, capH = o.order === 'corinthian' ? w * 1.05 : o.order === 'ionic' ? w * 0.5 : w * 0.3;
   // 柱础：方座 + 圆线脚（以叠台近似）
   box(mb, [x - w * 0.66, y0, -0.05], [x + w * 0.66, y0 + baseH * 0.4, p + w * 0.16], 0.01, [0.2, 0.3, 0.1, 0]);
   box(mb, [x - w * 0.6, y0 + baseH * 0.4, -0.05], [x + w * 0.6, y0 + baseH * 0.7, p + w * 0.1], w * 0.06, [0.1, 0.4, 0.1, 0]);
@@ -250,9 +250,20 @@ export function pilaster(mb, x, y0, y1, w, p, o = {}) {
       // 镶板内垂饰：小团花 + 下垂花串
       const cy = ye - m * 3.2;
       mb.push(); mb.translate(x, cy, p); rosette(mb, w * 0.17, { detail: d * 0.6 }); mb.pop();
-      const pts = [];
-      for (let i = 0; i <= 6; i++) pts.push([x + Math.sin(i * 1.3) * w * 0.02, cy - w * 0.2 - i * (ye - ys) * 0.05, 0.02]);
-      mb.push(); mb.translate(0, 0, p); tube(mb, crCurve(pts), (t) => w * (0.07 - 0.035 * t) * (0.8 + 0.3 * Math.abs(Math.sin(t * 20))), 14, 5, { aux: [0.4, 0.2, 0.3, 0] }); mb.pop();
+      // (r2) 下垂的钟形花串（husk chain）：自团花下逐个缩小的三瓣花萼 + 细连珠，代替原来的扭曲长条
+      const nH = Math.max(4, Math.min(9, Math.round((ye - ys) * 0.22 / (w * 0.13))));
+      let hy = cy - w * 0.17;
+      const eu = sg(d, 5, 8), ev = sg(d, 4, 6);
+      for (let i = 0; i < nH; i++) {
+        const k = 1 - (i / nH) * 0.55, hs = w * 0.075 * k;
+        mb.push(); mb.translate(x, hy - hs, p + hs * 0.35);
+        ellipsoid(mb, hs * 0.42, hs * 0.95, hs * 0.38, eu, ev, [0.35, 0.3, 0.2, 0]);
+        if (d > 0.3) for (const sd of [-1, 1]) { mb.push(); mb.translate(sd * hs * 0.55, hs * 0.15, -hs * 0.1); mb.rotateZ(sd * 0.5); ellipsoid(mb, hs * 0.3, hs * 0.7, hs * 0.26, eu, ev, [0.4, 0.3, 0.2, 0]); mb.pop(); }
+        mb.pop();
+        hy -= hs * 2.1;
+        mb.push(); mb.translate(x, hy + hs * 0.1, p + hs * 0.2); ellipsoid(mb, hs * 0.18, hs * 0.18, hs * 0.18, 5, 4, [0.3, 0.3, 0.2, 0]); mb.pop();
+        hy -= hs * 0.3;
+      }
     }
   } else if (o.flutes) {
     const n = o.flutes, fw = (w * 0.8) / n;
@@ -290,34 +301,41 @@ export function pilasterCapital(mb, x, y, w, p, order, d = 1) {
     box(mb, [x - w * 0.7, y + w * 0.38, -0.05], [x + w * 0.7, y + w * 0.5, p + w * 0.16], w * 0.02, [0.1, 0.5, 0.2, 0]);
     return;
   }
-  // corinthian（简化）：钟形体 + 两排叶 + 角涡卷 + 凹顶板
-  const H = w * 1.0;
-  box(mb, [x - w * 0.45, y, -0.05], [x + w * 0.45, y + H * 0.85, p + w * 0.02], w * 0.03, [0.45, 0.2, 0.2, 0]);
-  const rowLeaf = (yy, hh, n, z) => {
-    for (let i = 0; i < n; i++) {
-      const lx = x - w * 0.45 + (i + 0.5) * (w * 0.9 / n);
-      const nu = sg(d, 4, 7), nv = sg(d, 4, 8);
-      surface(mb, (u, v, out) => {
-        const ww = w * 0.9 / n * 0.55 * Math.sin(Math.PI * (0.15 + 0.85 * v)) ** 0.6 * (1 - 0.3 * v);
-        const lob = 1 + 0.15 * Math.sin(v * 14) * (1 - v);
-        out[0] = lx + (u * 2 - 1) * ww * lob;
-        out[1] = yy + v * hh;
-        const curl = v > 0.65 ? (v - 0.65) / 0.35 : 0;
-        out[2] = p + z + w * 0.04 * Math.sin(Math.PI * u) + w * 0.18 * curl * curl - w * 0.05 * Math.abs(u * 2 - 1) * (1 - v);
-        out[1] -= w * 0.08 * curl * curl * curl;
-      }, nu, nv, { aux: (u, v) => [0.35 * Math.abs(u * 2 - 1) + 0.2 * (1 - v), 0.25, 0.2, 0] });
-    }
-  };
-  rowLeaf(y + H * 0.02, H * 0.38, 3, w * 0.04);
-  rowLeaf(y + H * 0.28, H * 0.42, 2, 0.0);
-  for (const s of [-1, 1]) {
-    mb.push(); mb.translate(x + s * w * 0.48, y + H * 0.8, p + w * 0.1);
-    scroll(mb, w * 0.11, w * 0.1, s, d * 0.5, 1.8);
+  // corinthian（r2）：钟形体 + 两排茛苕叶（acanthus.leaf：分裂叶缘、叶脉、外卷叶尖）+ 两角斜出的角叶 +
+  // 茎梗与角涡卷、中心小涡卷 + 凹边顶板与花心。叶片法线朝外（+Z），角叶斜 45°。
+  const H = w * 1.05;
+  const hi = d >= 0.75, mid = d >= 0.4;
+  const nv = hi ? 16 : mid ? 11 : 7, nu = hi ? 5 : 3;
+  box(mb, [x - w * 0.42, y, -0.05], [x + w * 0.42, y + H * 0.84, p + w * 0.0], w * 0.03, [0.55, 0.2, 0.2, 0]);
+  const Yv = new THREE.Vector3(0, 1, 0), Nz = new THREE.Vector3(0, 0, 1);
+  const LC = { nu, nv, back: false, rims: hi, serrAmp: hi ? 0.12 : 0.06 };
+  // 下排：三片短叶，叶尖大幅外翻
+  for (const i of [-1, 0, 1]) {
+    leaf(mb, { ...LC, O: new THREE.Vector3(x + i * w * 0.29, y + w * 0.01, p + w * 0.02), U: Yv, N: Nz, length: H * 0.42, width: w * 0.36, lean: 0.22, curl: 2.7, curlStart: 0.6, cup: w * 0.03, rib: w * 0.014, thick: w * 0.018, hug: 0, lobes: [{ t: 0.34, d: 0.32 }, { t: 0.58, d: 0.28 }, { t: 0.78, d: 0.22 }] });
+  }
+  // 上排：两片高叶（在下排叶之间）
+  for (const i of [-0.5, 0.5]) {
+    leaf(mb, { ...LC, O: new THREE.Vector3(x + i * w * 0.29, y + H * 0.2, p - w * 0.01), U: Yv, N: Nz, length: H * 0.5, width: w * 0.32, lean: 0.12, curl: 2.9, curlStart: 0.7, cup: w * 0.028, rib: w * 0.012, thick: w * 0.016 });
+  }
+  // 角叶：斜向两角，承托角涡卷
+  for (const sd of [-1, 1]) {
+    const N2 = new THREE.Vector3(sd * 0.75, 0, 0.66).normalize();
+    leaf(mb, { ...LC, O: new THREE.Vector3(x + sd * w * 0.4, y + H * 0.22, p - w * 0.04), U: Yv, N: N2, length: H * 0.5, width: w * 0.24, lean: 0.18, curl: 2.6, curlStart: 0.66, cup: w * 0.022, rib: w * 0.01, thick: w * 0.014 });
+  }
+  // 角涡卷（茎梗自叶间升起，卷在顶板角下）+ 中央小涡卷对
+  for (const sd of [-1, 1]) {
+    tube(mb, (t, out) => { out[0] = x + sd * lerp(w * 0.12, w * 0.46, t * t); out[1] = y + lerp(H * 0.55, H * 0.8, t); out[2] = p + w * (0.04 + 0.06 * t); }, (t) => w * lerp(0.035, 0.028, t), 8, 5, { aux: [0.35, 0.2, 0.2, 0] });
+    mb.push(); mb.translate(x + sd * w * 0.5, y + H * 0.78, p + w * 0.12); mb.rotateY(sd * 0.5);
+    scroll(mb, w * 0.12, w * 0.1, sd, d * 0.6, 2.0);
+    mb.pop();
+    mb.push(); mb.translate(x + sd * w * 0.1, y + H * 0.8, p + w * 0.07);
+    scroll(mb, w * 0.055, w * 0.05, -sd, d * 0.4, 1.6);
     mb.pop();
   }
-  // 凹顶板 + 花心
-  box(mb, [x - w * 0.62, y + H * 0.85, -0.05], [x + w * 0.62, y + H, p + w * 0.14], w * 0.025, [0.1, 0.5, 0.2, 0]);
-  mb.push(); mb.translate(x, y + H * 0.8, p + w * 0.14); rosette(mb, w * 0.09, { petals: 6, detail: d * 0.4 }); mb.pop();
+  // 凹边顶板（三层叠线）+ 花心
+  box(mb, [x - w * 0.6, y + H * 0.84, -0.05], [x + w * 0.6, y + H * 0.9, p + w * 0.11], w * 0.02, [0.2, 0.4, 0.2, 0]);
+  box(mb, [x - w * 0.64, y + H * 0.9, -0.05], [x + w * 0.64, y + H, p + w * 0.15], w * 0.025, [0.1, 0.5, 0.2, 0]);
+  mb.push(); mb.translate(x, y + H * 0.92, p + w * 0.16); rosette(mb, w * 0.08, { petals: 6, detail: d * 0.4 }); mb.pop();
 }
 
 // ------------------------------------------------------------------ 窗套 / 拱券 / 镶板

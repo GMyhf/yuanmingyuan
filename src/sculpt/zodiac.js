@@ -1,17 +1,22 @@
 // 十二生肖兽首人身铜像（海晏堂前水法）：SDF 雕塑 + 烘焙。
-// 参照传世的圆明园兽首铜像（鼠牛虎兔龙蛇马羊猴鸡狗猪）：兽首写实，錾刻细密的毛发、鬃毛、角的环纹、鳞片；
-// 身体为穿交领宽袖袍服、拱手端坐的人身。流程参考 athenaion src/sculpt（figure / face / statuary / bake）：
-// SDF → meshSDF（surface nets）→ 烘焙 aux（x 凹腔/AO，y 凸棱）→ loadOrBuild 缓存（node tools/bake.mjs fountains）。
+// 以传世的圆明园兽首铜像为准（鼠牛虎兔龙蛇马羊猴鸡狗猪）：兽首写实，结构按真实头骨（颅、眉弓、颧弓、鼻梁、
+// 口鼻、下颌）分块雕出，眼睛内嵌（眼窝 + 眼睑 + 刻出的瞳孔），毛发用规则的錾刻纹：
+//   几何上只雕大的毛簇 / 鬃绺 / 鳞 / 羽；细密的錾刻发丝由材质（src/fountain/bronze.js）按烘焙的 eng 属性
+//   （每顶点的毛流方向 + 纹理类型）在着色器里画出，近看锐利、远看不闪。
+// 人身：按铜版画（西洋楼铜版画·海晏堂西面）——穿交领宽袖袍、盘腿或支一膝坐在台座上，手持扇、杖、卷轴等，
+//   十二尊按序号区分坐姿、手势、衣褶走向与持物。
+// 流程参考 athenaion src/sculpt：SDF → meshSDF（surface nets）→ 烘焙 aux（x 凹腔/AO，y 凸棱）、eng（錾刻毛流）
+//   → loadOrBuild 缓存（node tools/bake.mjs fountains，在渲染节点执行）。
 //
-// 坐标：名义尺寸（米，真人大小的坐像），坐面所在台面 y = 0，面朝 +Z，头顶约 y ≈ 1.35。放置时按 slot.size 缩放。
-//   import { zodiacGeometries, ZODIAC } from '../sculpt/zodiac.js';
-//   const { head, body, spout } = await zodiacGeometries(i, lod);   // spout: 名义坐标的嘴部喷口 + 方向
+// 坐标：名义尺寸（米，真人大小的坐像），台面 y = 0，面朝 +Z，头顶约 y ≈ ZODIAC_TOP。放置时按 slot.size 缩放。
+//   import { zodiacGeometries, ZODIAC, ZODIAC_TOP } from '../sculpt/zodiac.js';
+//   const { head, body, spout, spoutDir } = await zodiacGeometries(i, lod);   // spout: 名义坐标的嘴部喷口
 import * as THREE from 'three';
 import { meshSDF } from './mesher.js';
 import { loadOrBuild } from '../core/cache.js';
 import { sd, smin, smax, clamp, sstep, lerp, vnoise3, fbm3, hash1, Group, bezier, mmul, ellipse2, rotX, rotY, rotZ, mv, mT, norm, sub, add, scale, cross, len, dot } from './sdf.js';
 
-export const ZODIAC_VERSION = 4;
+export const ZODIAC_VERSION = 5;
 export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
 export const ZODIAC_CN = ['子鼠', '丑牛', '寅虎', '卯兔', '辰龙', '巳蛇', '午马', '未羊', '申猴', '酉鸡', '戌狗', '亥猪'];
 
@@ -27,12 +32,34 @@ const ER = (c, m, r, k = 0.01, extra) => {
 /** 圆锥台（两端半径不同的胶囊） */
 const C = (a, b, ra, rb, k = 0.01, extra) => P((x, y, z) => sd.roundCone(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], ra, rb),
   [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2 + Math.max(ra, rb), k, extra);
-const mirror = (p) => [-p[0], p[1], p[2]];
 /** 左右对称地添加一对部件 */
 function pair(g, mk) { g.add(mk(1)); g.add(mk(-1)); }
+const X = (p, s) => [p[0] * s, p[1], p[2]];
 
-/** 沿折线的管（角、须、鬃），半径 ra→rb；可选环纹（角）rings: [频率(每米), 深度] */
-function tubeSdf(pts, ra, rb, rings = null) {
+/**
+ * 圆角矩形截面的渐缩块：a→b 为轴，截面半宽 wa→wb、半高 ha→hb，倒角 r；up 为截面"上"方向。
+ * 用于吻部、鼻梁、下颌这类有"面"的结构（椭球拼不出平整的颊面与鼻梁）。端面也按 r 倒圆。
+ */
+function boxSeg(a, b, wa, ha, wb, hb, r, up = [0, 1, 0]) {
+  const L = len(sub(b, a)), ax = norm(sub(b, a));
+  const sx = norm(cross(up, ax)), uy = cross(ax, sx);
+  return (x, y, z) => {
+    const px = x - a[0], py = y - a[1], pz = z - a[2];
+    const t = px * ax[0] + py * ax[1] + pz * ax[2];
+    const tc = clamp(t / L, 0, 1);
+    const w = lerp(wa, wb, tc), h = lerp(ha, hb, tc);
+    const lx = px * sx[0] + py * sx[1] + pz * sx[2], ly = px * uy[0] + py * uy[1] + pz * uy[2];
+    const rr = Math.min(r, w * 0.98, h * 0.98);
+    const qx = Math.abs(lx) - w + rr, qy = Math.abs(ly) - h + rr;
+    const d2 = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+    return smax(d2, Math.max(-t, t - L), rr * 1.2);
+  };
+}
+const BX = (a, b, wa, ha, wb, hb, r, k = 0.01, up, extra) => P(boxSeg(a, b, wa, ha, wb, hb, r, up), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+  len(sub(b, a)) / 2 + Math.hypot(Math.max(wa, wb), Math.max(ha, hb)), k, extra);
+
+/** 沿折线的管（角、须、鬃），半径 ra→rb；可选环纹（角）rings: [频率(每米), 深度]；flat: 截面压扁（鬃绺） */
+function tubeSdf(pts, ra, rb, rings = null, pw = 0.85) {
   const n = pts.length - 1;
   const segLen = []; let total = 0;
   for (let i = 0; i < n; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1], pts[i + 1][2] - pts[i][2]); segLen.push(l); total += l; }
@@ -45,8 +72,9 @@ function tubeSdf(pts, ra, rb, rings = null) {
       let h = ((x - a[0]) * bax + (y - a[1]) * bay + (z - a[2]) * baz) / (segLen[i] * segLen[i]);
       h = h < 0 ? 0 : h > 1 ? 1 : h;
       const t = t0 + (t1 - t0) * h;
-      let r = ra + (rb - ra) * Math.pow(t, 0.85);
-      if (rings) r -= rings[1] * Math.pow(Math.abs(Math.sin(t * total * rings[0] * Math.PI)), 0.4) * (1 - t * 0.7);
+      let r = ra + (rb - ra) * Math.pow(t, pw);
+      // 角的环棱：锐利的脊（|sin| 的尖谷朝外）
+      if (rings) r -= rings[1] * (1 - Math.pow(1 - Math.abs(Math.sin(t * total * rings[0] * Math.PI)), 3)) * (1 - t * 0.75);
       const d = Math.hypot(x - a[0] - bax * h, y - a[1] - bay * h, z - a[2] - baz * h) - r;
       if (d < best) best = d;
       acc += segLen[i];
@@ -54,79 +82,119 @@ function tubeSdf(pts, ra, rb, rings = null) {
     return best;
   };
 }
-const T = (pts, ra, rb, k = 0.01, rings = null) => {
+const T = (pts, ra, rb, k = 0.01, rings = null, pw) => {
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   for (const p of pts) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p[i]); mx[i] = Math.max(mx[i], p[i]); }
   const c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
-  return P(tubeSdf(pts, ra, rb, rings), c, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 + ra, k);
+  return P(tubeSdf(pts, ra, rb, rings, pw), c, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2 + Math.max(ra, rb), k);
 };
 
-/** 耳朵：基部→耳尖的扁平圆锥，前面（法线 n 一侧）挖出耳窝 */
-function earPart(base, tip, n, w, t, cup = 0.7, k = 0.012, tipR = 0.25) {
-  n = norm(n);
+/**
+ * 耳：有厚度的耳壳。base→tip 为耳轴，n 为耳窝朝向；w 耳根半宽，t 耳壳壁厚；截面压扁成椭圆，n 一侧挖出耳窝（边缘成卷起的耳廓）。
+ * tipR：耳尖相对半宽；bend：耳尖沿 -n 方向弯（耳廓后卷 / 耳尖下折）。
+ */
+function earPart(base, tip, n, w, t, cup = 0.7, k = 0.012, tipR = 0.25, bend = 0) {
   const ax = norm(sub(tip, base));
-  const ra = w, rb = w * tipR;
-  const sh = scale(n, t + w * 0.55);
-  const b2 = add(add(base, sh), scale(ax, w * 0.35)), t2 = add(tip, add(sh, scale(ax, -w * 0.25)));
+  n = norm(sub(n, scale(ax, dot(n, ax))));
+  const L = len(sub(tip, base));
+  const th = Math.max(t * 2.2, w * 0.3);     // 耳壳半厚（含耳窝深）
+  const sc = w / th;
+  const tb = sub(tip, base);
+  // 耳窝：内缩同形体沿 n 平移，留下 ≈1.6t 厚的耳背；cup 越大窝越深
+  const sh = lerp(th, -0.24 * th + 1.6 * t, cup);
   const f = (x, y, z) => {
-    const rc = sd.roundCone(x, y, z, base[0], base[1], base[2], tip[0], tip[1], tip[2], ra, rb);
-    const h = (x - base[0]) * n[0] + (y - base[1]) * n[1] + (z - base[2]) * n[2];
-    let d = smax(rc, Math.abs(h) - t, t * 0.8);
+    let px = x - base[0], py = y - base[1], pz = z - base[2];
+    const s = clamp((px * ax[0] + py * ax[1] + pz * ax[2]) / L, 0, 1);
+    if (bend) { const b = bend * s * s; px += n[0] * b; py += n[1] * b; pz += n[2] * b; }
+    const h = px * n[0] + py * n[1] + pz * n[2];
+    const e = h * (sc - 1);
+    let d = sd.roundCone(px + n[0] * e, py + n[1] * e, pz + n[2] * e, 0, 0, 0, tb[0], tb[1], tb[2], w, w * tipR) / sc;
     if (cup > 0) {
-      const c2 = sd.roundCone(x, y, z, b2[0], b2[1], b2[2], t2[0], t2[1], t2[2], ra * 0.78, rb * 0.6);
-      d = smax(d, -(c2 + (1 - cup) * w * 0.3), t * 0.6);
+      const h2 = h - sh, e2 = h2 * (sc - 1);
+      const qx = px - n[0] * sh + n[0] * e2 - ax[0] * w * 0.25, qy = py - n[1] * sh + n[1] * e2 - ax[1] * w * 0.25, qz = pz - n[2] * sh + n[2] * e2 - ax[2] * w * 0.25;
+      const ci = sd.roundCone(qx, qy, qz, 0, 0, 0, tb[0] * 0.9, tb[1] * 0.9, tb[2] * 0.9, w * 0.76, w * tipR * 0.55) / sc;
+      d = smax(d, -ci, t * 0.8);
     }
     return d;
   };
-  return P(f, [(base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2], Math.hypot(tip[0] - base[0], tip[1] - base[1], tip[2] - base[2]) / 2 + w + t, k);
+  return P(f, [(base[0] + tip[0]) / 2, (base[1] + tip[1]) / 2, (base[2] + tip[2]) / 2], L / 2 + w + th + Math.abs(bend), k);
 }
 
-/** 眼睛：眼窝 + 凸起的眼球 + 上下眼睑 + 錾刻瞳孔 */
+/**
+ * 内嵌的眼：先挖眼窝，再放眼球（刻瞳孔），最后是包住眼球的上下眼睑（杏仁形睑裂）。
+ * c：右眼中心（x>0，左眼镜像），r：眼球半径，look：视线方向（x>0 侧）。
+ * o.w / o.h：睑裂半宽 / 半高（以 r 为单位的方向余弦），o.tilt：睑裂倾角（外眼角上挑为正），o.lid：睑厚。
+ */
 function eyeParts(g, c, r, look = [0, 0, 1], o = {}) {
-  const lid = o.lid ?? 0.35, k = o.k ?? 0.006;
+  const ow = o.w ?? 0.8, oh = o.h ?? 0.42, tilt = o.tilt ?? 0.12, lidT = o.lid ?? 0.18, k = o.k ?? r * 0.35;
+  // 自动定深：把眼球中心沿视线推到"面"下 depth·r 处（只露出前面一片眼球），不靠手调坐标
+  const L0 = norm(look);
+  let c0 = c.slice();
+  if (o.auto !== false) {
+    for (let it = 0; it < 4; it++) {
+      const d0 = g.eval(c0[0], c0[1], c0[2]);
+      const want = -(o.depth ?? 0.45) * r;
+      c0 = add(c0, scale(L0, -(d0 - want) * 0.8));
+    }
+  }
+  c = c0;
   for (const s of [1, -1]) {
     const cc = [c[0] * s, c[1], c[2]];
-    const L = norm([look[0] * s, look[1], look[2]]);
-    // 眼球
-    g.add(P((x, y, z) => {
-      const dx = x - cc[0], dy = y - cc[1], dz = z - cc[2];
-      let d = Math.hypot(dx, dy, dz) - r;
-      // 瞳孔：沿视线方向刻一圈浅槽 + 中心小凹
-      const a = (dx * L[0] + dy * L[1] + dz * L[2]) / r;
-      const ring = Math.abs(a - 0.82);
-      d += 0.1 * r * (1 - sstep(0.0, 0.07, ring)) + 0.12 * r * sstep(0.9, 0.97, a);
-      return d;
-    }, cc, r * 1.2, k));
-    // 眼睑（眼球外的一圈厚皮，上睑更重）
+    const Lv = norm([look[0] * s, look[1], look[2]]);
+    let U = norm(sub([0, 1, 0], scale(Lv, Lv[1])));
+    let S = cross(U, Lv);                      // 指向外眼角一侧（s 侧）
+    if (S[0] * s < 0) S = scale(S, -1);
+    // 倾斜睑裂：在 (S, U) 平面里转 tilt
+    const ct = Math.cos(tilt), st = Math.sin(tilt);
+    const S2 = add(scale(S, ct), scale(U, st)), U2 = add(scale(U, ct), scale(S, -st));
+    // 眼窝
+    g.add(P((x, y, z) => Math.hypot(x - cc[0] - Lv[0] * r * 0.35, y - cc[1] - Lv[1] * r * 0.35, z - cc[2] - Lv[2] * r * 0.35) - r * 1.18, cc, r * 1.6, r * 0.25, { sub: true }));
+    // 眼球 + 瞳孔（浅刻的圆圈与中心钻孔，铜像兽首的做法）
     g.add(P((x, y, z) => {
       const dx = x - cc[0], dy = y - cc[1], dz = z - cc[2];
       const rr = Math.hypot(dx, dy, dz);
-      const a = (dx * L[0] + dy * L[1] + dz * L[2]) / Math.max(rr, 1e-6);
-      let d = rr - r * (1.08 + (dy > 0 ? lid * 0.1 : 0));
-      // 睑缘开口（视线方向露出眼球）
-      d = smax(d, (a - (dy > 0 ? 0.62 - lid * 0.25 : 0.55)) * r * 1.4, r * 0.25);
+      let d = rr - r;
+      const a = (dx * Lv[0] + dy * Lv[1] + dz * Lv[2]) / Math.max(rr, 1e-6);
+      d += 0.06 * r * (1 - sstep(0.0, 0.05, Math.abs(a - 0.86))) + 0.14 * r * sstep(0.935, 0.97, a);
       return d;
-    }, cc, r * 1.5, k * 0.6));
+    }, cc, r * 1.2, r * 0.1));
+    // 眼睑：眼球外的一层壳，睑裂（杏仁形）处开口
+    g.add(P((x, y, z) => {
+      const dx = x - cc[0], dy = y - cc[1], dz = z - cc[2];
+      const rr = Math.max(Math.hypot(dx, dy, dz), 1e-6);
+      const fl = (dx * Lv[0] + dy * Lv[1] + dz * Lv[2]) / rr;
+      const fu = (dx * S2[0] + dy * S2[1] + dz * S2[2]) / rr / ow;
+      const fv = (dx * U2[0] + dy * U2[1] + dz * U2[2]) / rr;
+      // 杏仁形：上睑弧高、下睑弧平；内眼角（fu<0）略低
+      const lim = (fv > 0 ? oh : oh * 0.7) * Math.max(0, 1 - fu * fu) * (1 + 0.15 * fu);
+      const open = Math.abs(fv) - lim;                // <0 在睑裂内
+      const shell = Math.abs(rr - r * (1.02 + lidT * 0.5)) - r * lidT;
+      let d = smax(shell, -open * r * 1.2, r * 0.12);
+      d = smax(d, (-fl - 0.25) * r, r * 0.2);        // 只要前半
+      return d;
+    }, cc, r * 1.5, k));
   }
 }
 
-// ------------------------------------------------------------------ 表面錾刻纹理（只在表面附近计算）
+// ------------------------------------------------------------------ 表面纹理（几何只做大尺度：毛簇、鬃绺、鳞、羽、皱）
 function basis(f) {
   const a = Math.abs(f[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const u = norm(cross(f, a)), v = cross(f, u);
   return [u, v];
 }
-/** 毛发：沿流向的细长发丝槽 + 成簇起伏。flowFn(x,y,z) → 单位流向 */
-function hair(x, y, z, flow, freq, amp, seed = 0) {
-  const [u, v] = basis(flow);
-  const a = x * u[0] + y * u[1] + z * u[2], b = x * v[0] + y * v[1] + z * v[2], c = x * flow[0] + y * flow[1] + z * flow[2];
-  // 成簇的发束（低频）里再分细发丝（高频）；沿流向拉长 10 倍
-  const w = 0.3 * vnoise3(a * freq * 0.2, b * freq * 0.2, c * freq * 0.05);   // 发丝轻微弯曲
-  const n1 = vnoise3(a * freq * 0.7 + seed + w * 3, b * freq * 0.7, c * freq * 0.07);
-  const n2 = vnoise3(a * freq * 0.25 + 7.1, b * freq * 0.25 + seed, c * freq * 0.035);
-  const groove = 1 - sstep(0.0, 0.18, Math.abs(n1));
-  const clump = 1 - sstep(0.0, 0.25, Math.abs(n2));
-  return amp * (0.55 * groove + 0.9 * clump - 0.2 * n2);
+/** 毛簇：沿流向排列的覆瓦状发绺（每绺根部低、梢部高并压在下一绺上），只到毫米级，不做细发丝 */
+function locks(x, y, z, flow, w, amp, seed = 0) {
+  const [u] = basis(flow);
+  const a = (x * u[0] + y * u[1] + z * u[2]) / w + seed;
+  const c = (x * flow[0] + y * flow[1] + z * flow[2]) / (w * 2.6);
+  const col = Math.floor(a);
+  const cc = c + hash1(col * 7.3 + seed) * 0.9;
+  const row = Math.floor(cc), v = cc - row;
+  const fa = a - col - 0.5;
+  // 绺宽随 v 收窄，梢尖圆
+  const wid = 0.5 * (1 - 0.55 * v);
+  const inside = 1 - sstep(wid - 0.12, wid, Math.abs(fa));
+  return amp * (inside * (0.35 + 0.65 * v) - 0.3);
 }
 /** 3D Voronoi 的 F2-F1（鳞片边界）与 F1 */
 function vor(x, y, z) {
@@ -141,324 +209,337 @@ function vor(x, y, z) {
   }
   return [Math.sqrt(f2) - Math.sqrt(f1), Math.sqrt(f1)];
 }
-/** 鳞片：凸起的鳞片 + 鳞缝 */
-function scales(x, y, z, freq, amp, stretch = [1, 1, 1]) {
-  const [e, f1] = vor(x * freq * stretch[0], y * freq * stretch[1], z * freq * stretch[2]);
-  return amp * (1.0 - sstep(0.0, 0.18, e)) + amp * 0.6 * f1 * f1 - amp * 0.3;
+/** 规则鳞片：沿 flow 的错列覆瓦鳞（龙、蛇），比 Voronoi 整齐 */
+function rowScales(x, y, z, flow, w, amp) {
+  const [u] = basis(flow);
+  const a = (x * u[0] + y * u[1] + z * u[2]) / w;
+  const c = (x * flow[0] + y * flow[1] + z * flow[2]) / (w * 0.8);
+  const row = Math.floor(c);
+  const a2 = a + (row & 1) * 0.5;
+  const fa = a2 - Math.floor(a2) - 0.5, fc = c - row;
+  // 每片鳞：前缘圆弧（压在后一排上），根部低
+  const e = Math.hypot(fa * 1.25, (1 - fc) * 0.9);
+  const edge = sstep(0.5, 0.62, e);
+  return amp * ((1 - edge) * (0.3 + 0.7 * fc) - 0.35);
 }
-/** 羽毛：成排的覆瓦状羽片（沿 flow 方向排列） */
+/** 羽：成排的覆瓦羽片（沿 flow），每片带羽轴 */
 function feathers(x, y, z, flow, freq, amp) {
   const [u] = basis(flow);
   const a = (x * u[0] + y * u[1] + z * u[2]) * freq, c = (x * flow[0] + y * flow[1] + z * flow[2]) * freq * 1.3;
   const row = Math.floor(c);
-  const a2 = a + (row % 2) * 0.5;
+  const a2 = a + (row & 1) * 0.5;
   const fa = a2 - Math.floor(a2) - 0.5, fc = c - row;
-  // 每片羽毛：前端圆弧，越往后越低（覆瓦）
   const edge = Math.hypot(fa * 1.4, (1 - fc) * 0.9);
   const shingle = fc * 0.8 + 0.25 * (1 - sstep(0.0, 0.08, Math.abs(edge - 0.55)));
-  const vane = 1 - sstep(0.0, 0.06, Math.abs(fa)); // 羽轴
-  return amp * (shingle * 0.8 + vane * 0.3 - 0.4) + hair(x, y, z, flow, freq * 4, amp * 0.25);
+  const vane = 1 - sstep(0.0, 0.05, Math.abs(fa));
+  return amp * (shingle * 0.8 + vane * 0.25 - 0.4);
 }
 
-// ------------------------------------------------------------------ 十二兽首（局部坐标：头颅中心为原点，+Z 吻部，+Y 上；米）
-// 每个返回 { g: Group, tex(x,y,z) → 位移, R, neck: 颈接点, spout: 嘴部喷口, spoutDir, pitch }
-const radial = (x, y, z, o) => norm([x - o[0], (y - o[1]) * 0.8 - 0.25 * len([x - o[0], y - o[1], z - o[2]]), z - o[2]]);
+// ------------------------------------------------------------------ 十二兽首（局部坐标：颅中心为原点，+Z 吻部，+Y 上；米）
+// 每个返回 { g, tex(x,y,z) → 位移, flow(x,y,z) → [fx,fy,fz,type], R, neck, spout, spoutDir, pitch, yaw?, neckR? }
+// flow.type：0 光面，1 短毛錾纹，2 长鬃 / 长毛錾纹，3 羽枝纹，4 皱纹（细横纹）
+const radial = (x, y, z, o, back = 0.25) => norm([x - o[0], (y - o[1]) * 0.8 - back * len([x - o[0], y - o[1], z - o[2]]), z - o[2]]);
+const F = (v, type) => { const n = norm(v); return [n[0], n[1], n[2], type]; };
 
 function headRat() {
-  const g = new Group([], 0.02);
-  g.add(E([0, 0.012, -0.01], [0.07, 0.064, 0.085], 0.03));
-  g.add(C([0, 0.0, 0.03], [0, -0.022, 0.165], 0.052, 0.014, 0.03));        // 尖吻
-  g.add(E([0, -0.019, 0.172], [0.014, 0.012, 0.012], 0.008));              // 鼻头
-  pair(g, (s) => E([0.022 * s, -0.03, 0.122], [0.024, 0.02, 0.032], 0.012)); // 须垫
-  g.add(C([0, -0.05, 0.04], [0, -0.048, 0.135], 0.03, 0.012, 0.015));      // 下颌
-  pair(g, (s) => earPart([0.042 * s, 0.055, -0.02], [0.085 * s, 0.11, -0.03], [0.45 * s, 0.1, 1], 0.042, 0.0045, 0.8, 0.012, 0.65));
-  eyeParts(g, [0.04, 0.024, 0.066], 0.013, [0.6, 0.1, 0.8], { lid: 0.2 });
-  // 门齿
-  g.add(P((x, y, z) => sd.roundBox(Math.abs(x) - 0.006, y + 0.046, z - 0.152, 0.0045, 0.009, 0.003, 0.001), [0, -0.046, 0.152], 0.02, 0.003));
-  // 嘴缝（喷口）
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.04, z - 0.15, 0.016, 0.005, 0.03), [0, -0.04, 0.15], 0.03, 0.004, { sub: true }));
-  // 须：几根细长的须从须垫伸出
-  const tex = (x, y, z) => hair(x, y, z, radial(x, y, z, [0, -0.02, 0.17]), 260, 0.0011);
-  return { g, tex, R: 0.2, neck: [0, -0.06, -0.06], spout: [0, -0.04, 0.165], spoutDir: [0, -0.3, 1], pitch: -0.05 };
+  const g = new Group([], 0.016);
+  g.add(E([0, 0.015, -0.025], [0.056, 0.05, 0.072], 0.03));                       // 颅
+  g.add(BX([0, 0.002, -0.01], [0, -0.012, 0.15], 0.044, 0.046, 0.013, 0.016, 0.014, 0.03)); // 尖吻（含下颌）
+  g.add(E([0, -0.006, 0.152], [0.011, 0.0095, 0.009], 0.007));                     // 鼻头
+  pair(g, (s) => E([0.014 * s, -0.019, 0.118], [0.016, 0.014, 0.026], 0.01));     // 须垫
+  pair(g, (s) => E([0.038 * s, -0.022, 0.02], [0.022, 0.03, 0.045], 0.025));      // 颊
+  pair(g, (s) => earPart([0.034 * s, 0.045, -0.035], [0.07 * s, 0.092, -0.048], [0.5 * s, 0.15, 1], 0.033, 0.0032, 0.9, 0.01, 0.95, 0.004));
+  pair(g, (s) => ER([0.03 * s, 0.036, 0.04], rotZ(0.3 * s), [0.016, 0.007, 0.016], 0.008)); // 眶上
+  eyeParts(g, [0.032, 0.026, 0.05], 0.0095, [0.75, 0.15, 0.65], { w: 0.85, h: 0.6, lid: 0.16 });
+  g.add(P((x, y, z) => sd.roundBox(Math.abs(x) - 0.0038, y + 0.027, z - 0.142, 0.0033, 0.0075, 0.0024, 0.001), [0, -0.027, 0.142], 0.02, 0.002)); // 门齿
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.03, z - 0.13, 0.013, 0.0038, 0.03), 0.095 - z, 0.004), [0, -0.03, 0.13], 0.03, 0.003, { sub: true }));
+  for (let i = 0; i < 3; i++) pair(g, (s) => T(bezier([0.022 * s, -0.018 + i * 0.005, 0.125], [0.065 * s, -0.022 + i * 0.01, 0.125], [0.1 * s, -0.035 + i * 0.018, 0.1], null, 8), 0.0021, 0.0012, 0.003));
+  const tex = () => 0;
+  const flow = (x, y, z) => (y > 0.05 && Math.abs(x) > 0.035) ? F([0, 1, 0], 0) : F(radial(x, y, z, [0, -0.01, 0.17]), 1);
+  return { g, tex, flow, R: 0.2, neck: [0, -0.045, -0.07], spout: [0, -0.03, 0.15], spoutDir: [0, -0.3, 1], pitch: 0.1 };
 }
 
 function headOx() {
-  const g = new Group([], 0.025);
-  g.add(E([0, 0.02, -0.02], [0.095, 0.088, 0.1], 0.035));
-  g.add(C([0, 0.01, 0.03], [0, -0.05, 0.16], 0.082, 0.066, 0.04));         // 长面
-  g.add(E([0, -0.075, 0.195], [0.074, 0.058, 0.058], 0.025));               // 宽鼻镜
-  g.add(E([0, -0.085, 0.07], [0.058, 0.04, 0.09], 0.03));                   // 下颌
-  g.add(C([-0.085, 0.085, -0.035], [0.085, 0.085, -0.035], 0.03, 0.03, 0.03)); // 角基横脊
-  // 鼻孔
-  pair(g, (s) => ER([0.035 * s, -0.062, 0.245], rotY(0.5 * s), [0.013, 0.011, 0.022], 0.006, { sub: true }));
-  // 角：向外、向上、略向前弯，带环纹
-  pair(g, (s) => T(bezier([0.08 * s, 0.085, -0.035], [0.2 * s, 0.07, -0.03], [0.25 * s, 0.13, 0.02], [0.24 * s, 0.21, 0.06], 14), 0.031, 0.005, 0.015, [55, 0.0022]));
-  pair(g, (s) => earPart([0.09 * s, 0.035, -0.05], [0.175 * s, 0.005, -0.04], [0.5 * s, 0.1, 1], 0.033, 0.006, 0.7, 0.012, 0.35));
-  eyeParts(g, [0.074, 0.025, 0.07], 0.017, [0.75, 0.05, 0.6], { lid: 0.5 });
-  pair(g, (s) => ER([0.06 * s, 0.05, 0.075], rotZ(0.3 * s), [0.04, 0.016, 0.03], 0.012)); // 眉骨
-  // 嘴缝 + 喷口
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.107, z - 0.2, 0.06, 0.006, 0.045), [0, -0.107, 0.2], 0.06, 0.004, { sub: true }));
-  const tex = (x, y, z) => {
-    // 额上卷毛：小圆卷
-    const fore = sstep(0.06, 0.0, Math.hypot(x * 1.1, y - 0.05, (z - 0.09) * 0.8) - 0.03);
-    const curl = fore > 0 ? fore * 0.0035 * (Math.abs(vnoise3(x * 140, y * 140, z * 140)) - 0.25) : 0;
-    return hair(x, y, z, radial(x, y, z, [0, -0.05, 0.22]), 200, 0.0009) - curl;
+  const g = new Group([], 0.02);
+  g.add(E([0, 0.035, -0.035], [0.085, 0.075, 0.085], 0.035));                         // 颅
+  g.add(BX([0, 0.02, -0.03], [0, -0.03, 0.19], 0.08, 0.085, 0.064, 0.055, 0.035, 0.04)); // 长方脸（含下颌）
+  g.add(E([0, -0.035, 0.195], [0.068, 0.05, 0.04], 0.03));                            // 宽鼻镜
+  g.add(C([-0.082, 0.092, -0.045], [0.082, 0.092, -0.045], 0.03, 0.03, 0.03));          // 角基横脊（额顶）
+  pair(g, (s) => ER([0.034 * s, -0.025, 0.225], rotY(0.5 * s), [0.014, 0.012, 0.02], 0.005, { sub: true })); // 鼻孔
+  pair(g, (s) => ER([0.038 * s, -0.022, 0.218], rotY(0.5 * s), [0.022, 0.018, 0.014], 0.008));  // 鼻翼
+  pair(g, (s) => T(bezier([0.08 * s, 0.092, -0.045], [0.19 * s, 0.08, -0.045], [0.25 * s, 0.14, -0.005], [0.23 * s, 0.22, 0.045], 16), 0.03, 0.006, 0.014, [45, 0.0024]));
+  pair(g, (s) => earPart([0.082 * s, 0.05, -0.07], [0.165 * s, 0.032, -0.06], [0.45 * s, 0.25, 1], 0.028, 0.005, 0.8, 0.012, 0.45, 0.004));
+  pair(g, (s) => ER([0.06 * s, 0.062, 0.045], rotZ(0.25 * s), [0.03, 0.014, 0.026], 0.012)); // 眉骨
+  eyeParts(g, [0.07, 0.035, 0.05], 0.015, [0.8, 0.08, 0.6], { w: 0.85, h: 0.48, lid: 0.22 });
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.077, z - 0.2, 0.055, 0.0055, 0.045), 0.15 - z, 0.01), [0, -0.077, 0.2], 0.06, 0.004, { sub: true }));
+  for (let i = 0; i < 7; i++) {                                                         // 额上旋毛（几何小卷）
+    const a = i * 2.4, rr = 0.012 + i * 0.0045;
+    g.add(E([Math.cos(a) * rr, 0.075 + Math.sin(a) * rr * 0.8, 0.075 + 0.01 * Math.sin(a)], [0.01, 0.008, 0.007], 0.006));
+  }
+  const tex = () => 0;
+  const flow = (x, y, z) => {
+    if (Math.abs(x) > 0.085 && y > 0.065) return F([0, 1, 0], 0);
+    if (Math.hypot(x, y - 0.075, z - 0.075) < 0.045) return F([-(y - 0.075), x, 0.01], 1);
+    if (z > 0.17 && y > -0.07) return F([1, 0, 0], 4);
+    return F(radial(x, y, z, [0, -0.04, 0.22]), 1);
   };
-  return { g, tex, R: 0.3, neck: [0, -0.07, -0.08], spout: [0, -0.107, 0.24], spoutDir: [0, -0.2, 1], pitch: 0.05 };
+  return { g, tex, flow, R: 0.3, neck: [0, -0.07, -0.1], spout: [0, -0.077, 0.22], spoutDir: [0, -0.2, 1], pitch: 0.15, neckR: 0.075 };
 }
 
 function headTiger() {
-  const g = new Group([], 0.022);
-  g.add(E([0, 0.02, -0.005], [0.096, 0.082, 0.088], 0.03));
-  pair(g, (s) => E([0.052 * s, -0.025, 0.035], [0.058, 0.052, 0.064], 0.04));  // 颊
-  g.add(E([0, -0.028, 0.095], [0.056, 0.042, 0.05], 0.025));                // 吻
-  g.add(C([0, 0.04, 0.06], [0, 0.002, 0.128], 0.032, 0.02, 0.02));          // 鼻梁
-  g.add(ER([0, -0.004, 0.136], rotX(0.4), [0.026, 0.014, 0.014], 0.008));    // 鼻头
-  pair(g, (s) => E([0.026 * s, -0.04, 0.12], [0.03, 0.024, 0.026], 0.01));   // 须垫
-  g.add(E([0, -0.085, 0.07], [0.044, 0.024, 0.05], 0.015));                  // 下颌
-  // 张口 + 獠牙
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.063, z - 0.105, 0.036, 0.016, 0.045), [0, -0.063, 0.105], 0.05, 0.006, { sub: true }));
-  pair(g, (s) => C([0.022 * s, -0.048, 0.118], [0.021 * s, -0.073, 0.12], 0.006, 0.0015, 0.003));
-  pair(g, (s) => C([0.02 * s, -0.082, 0.11], [0.02 * s, -0.064, 0.113], 0.005, 0.0012, 0.003));
-  // 颊毛：向两侧张开的鬃
-  pair(g, (s) => ER([0.095 * s, -0.045, -0.015], rotZ(-0.5 * s), [0.022, 0.055, 0.05], 0.035));
-  pair(g, (s) => earPart([0.07 * s, 0.075, -0.02], [0.098 * s, 0.112, -0.03], [0.35 * s, 0.15, 1], 0.034, 0.005, 0.8, 0.014, 0.7));
-  pair(g, (s) => ER([0.042 * s, 0.05, 0.072], rotZ(0.25 * s), [0.036, 0.016, 0.022], 0.012));    // 眉骨
-  eyeParts(g, [0.044, 0.03, 0.082], 0.016, [0.35, 0.05, 0.94], { lid: 0.45 });
+  const g = new Group([], 0.018);
+  g.add(E([0, 0.03, -0.015], [0.082, 0.07, 0.08], 0.03));                            // 颅
+  g.add(BX([0, 0.0, -0.01], [0, -0.035, 0.125], 0.07, 0.072, 0.048, 0.04, 0.028, 0.03)); // 面（短、方）
+  g.add(BX([0, 0.052, 0.02], [0, 0.012, 0.125], 0.036, 0.02, 0.026, 0.016, 0.014, 0.02)); // 宽平鼻梁
+  pair(g, (s) => E([0.024 * s, -0.03, 0.112], [0.026, 0.021, 0.022], 0.01));         // 须垫
+  g.add(ER([0, 0.006, 0.133], rotX(0.35), [0.022, 0.012, 0.011], 0.007));             // 鼻头
+  pair(g, (s) => E([0.055 * s, -0.018, 0.03], [0.03, 0.036, 0.045], 0.03));          // 颊
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.054, z - 0.11, 0.032, 0.013, 0.05), 0.045 - z, 0.01), [0, -0.054, 0.11], 0.06, 0.005, { sub: true }));
+  pair(g, (s) => C([0.02 * s, -0.042, 0.116], [0.019 * s, -0.062, 0.118], 0.005, 0.0011, 0.002));  // 上犬齿
+  pair(g, (s) => C([0.018 * s, -0.07, 0.11], [0.018 * s, -0.055, 0.112], 0.0042, 0.001, 0.002));   // 下犬齿
+  for (let i = -2; i <= 2; i++) g.add(E([i * 0.0062, -0.045, 0.121], [0.0028, 0.0038, 0.0028], 0.001));
+  // 颊鬃：贴着颊面向后下张开的成排鬃绺
+  for (let i = 0; i < 5; i++) pair(g, (s) => {
+    const y0 = 0.005 - i * 0.016, z0 = 0.04 - i * 0.012;
+    return T(bezier([0.06 * s, y0, z0], [0.085 * s, y0 - 0.01, z0 - 0.025], [0.098 * s, y0 - 0.028, z0 - 0.055], null, 8), 0.013, 0.003, 0.022);
+  });
+  for (let i = 0; i < 3; i++) g.add(C([-0.02, 0.04 - i * 0.008, 0.103 - i * 0.004], [0.02, 0.04 - i * 0.008, 0.103 - i * 0.004], 0.0024, 0.0024, 0.004)); // 鼻梁皱
+  pair(g, (s) => earPart([0.058 * s, 0.07, -0.03], [0.08 * s, 0.103, -0.04], [0.35 * s, 0.15, 1], 0.028, 0.0045, 0.85, 0.012, 0.85, 0.003));
+  pair(g, (s) => ER([0.038 * s, 0.056, 0.068], rotZ(0.25 * s), [0.028, 0.01, 0.018], 0.012));   // 眉骨
+  eyeParts(g, [0.04, 0.035, 0.07], 0.012, [0.32, 0.05, 0.95], { w: 0.85, h: 0.4, tilt: 0.25, lid: 0.22 });
   const tex = (x, y, z) => {
-    const fl = x * x > 0.0049 && y < 0.0 ? norm([Math.sign(x) * 1, -0.6, -0.4]) : radial(x, y, z, [0, -0.01, 0.15]);
-    let d = hair(x, y, z, fl, 190, 0.0012);
-    // 斑纹：額上 "王" 字与颊上横纹（浅刻）
-    if (z > 0.02 && y > 0.02 && Math.abs(x) < 0.04) {
-      const wang = Math.min(Math.abs(y - 0.08), Math.abs(y - 0.065), Math.abs(y - 0.05));
-      if (Math.abs(x) < 0.028) d += 0.0018 * (1 - sstep(0.002, 0.0045, wang));
-      if (y > 0.048 && y < 0.082) d += 0.0018 * (1 - sstep(0.002, 0.0045, Math.abs(x)));
+    let d = 0;
+    const stripe = Math.sin(Math.atan2(y - 0.02, Math.abs(x)) * 8 + vnoise3(x * 25, y * 25, z * 25) * 1.6);
+    if (Math.abs(x) > 0.035) d += 0.001 * sstep(0.75, 0.9, stripe);
+    if (z > 0.03 && y > 0.04 && Math.abs(x) < 0.03) {                                   // 额上"王"字
+      const wang = Math.min(Math.abs(y - 0.088), Math.abs(y - 0.074), Math.abs(y - 0.06));
+      if (Math.abs(x) < 0.02) d += 0.0014 * (1 - sstep(0.0015, 0.0035, wang));
+      if (y > 0.058 && y < 0.09) d += 0.0014 * (1 - sstep(0.0015, 0.0035, Math.abs(x)));
     }
-    const stripe = Math.sin(Math.atan2(y, Math.abs(x)) * 9 + vnoise3(x * 30, y * 30, z * 30) * 2.2);
-    if (Math.abs(x) > 0.05) d += 0.0016 * sstep(0.7, 0.95, stripe);
     return d;
   };
-  return { g, tex, R: 0.23, neck: [0, -0.07, -0.07], spout: [0, -0.063, 0.14], spoutDir: [0, -0.25, 1], pitch: 0.0 };
+  const flow = (x, y, z) => {
+    if (Math.abs(x) > 0.06 && y < 0.02) return F([Math.sign(x), -0.4, -0.6], 2);
+    return F(radial(x, y, z, [0, -0.01, 0.15]), 1);
+  };
+  return { g, tex, flow, R: 0.24, neck: [0, -0.06, -0.07], spout: [0, -0.054, 0.13], spoutDir: [0, -0.25, 1], pitch: 0.08, neckR: 0.07 };
 }
 
 function headRabbit() {
-  const g = new Group([], 0.022);
-  g.add(E([0, 0.02, -0.005], [0.072, 0.072, 0.085], 0.03));
-  g.add(E([0, -0.02, 0.07], [0.048, 0.044, 0.055], 0.03));
-  pair(g, (s) => E([0.026 * s, -0.035, 0.088], [0.032, 0.03, 0.034], 0.012));
-  g.add(E([0, 0.0, 0.122], [0.012, 0.009, 0.008], 0.006));
-  g.add(E([0, -0.065, 0.07], [0.03, 0.02, 0.035], 0.012));
-  // 三瓣嘴（上唇裂）
-  g.add(P((x, y, z) => sd.roundBox(x, y + 0.03, z - 0.118, 0.0015, 0.016, 0.01, 0.001), [0, -0.03, 0.118], 0.02, 0.003, { sub: true }));
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.055, z - 0.1, 0.022, 0.005, 0.03), [0, -0.055, 0.1], 0.03, 0.004, { sub: true }));
-  pair(g, (s) => earPart([0.03 * s, 0.07, -0.025], [0.062 * s, 0.27, -0.075], [0.45 * s, 0.05, 1], 0.042, 0.007, 0.85, 0.016, 0.5));
-  eyeParts(g, [0.056, 0.03, 0.045], 0.02, [0.9, 0.05, 0.45], { lid: 0.15 });
-  const tex = (x, y, z) => {
-    const ear = y > 0.09;
-    const fl = ear ? [0, 1, -0.2] : radial(x, y, z, [0, 0, 0.12]);
-    return hair(x, y, z, norm(fl), 230, 0.0009);
-  };
-  return { g, tex, R: 0.31, neck: [0, -0.06, -0.07], spout: [0, -0.055, 0.12], spoutDir: [0, -0.3, 1], pitch: 0.05 };
+  const g = new Group([], 0.018);
+  g.add(E([0, 0.022, -0.022], [0.055, 0.056, 0.072], 0.03));                          // 颅
+  g.add(BX([0, 0.008, -0.01], [0, -0.012, 0.102], 0.046, 0.052, 0.026, 0.028, 0.024, 0.03)); // 面（短吻，含下颌）
+  pair(g, (s) => E([0.013 * s, -0.02, 0.098], [0.015, 0.014, 0.015], 0.009));         // 须垫
+  g.add(E([0, -0.004, 0.107], [0.009, 0.0065, 0.0055], 0.005));                       // 鼻
+  g.add(P((x, y, z) => sd.roundBox(x, y + 0.022, z - 0.108, 0.0011, 0.011, 0.008, 0.0007), [0, -0.022, 0.108], 0.02, 0.002, { sub: true })); // 唇裂
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.035, z - 0.093, 0.016, 0.0035, 0.022), 0.075 - z, 0.004), [0, -0.035, 0.093], 0.03, 0.003, { sub: true }));
+  pair(g, (s) => earPart([0.022 * s, 0.062, -0.045], [0.046 * s, 0.245, -0.085], [0.42 * s, 0.06, 1], 0.031, 0.0045, 0.9, 0.014, 0.5, -0.006));
+  pair(g, (s) => ER([0.036 * s, 0.045, 0.032], rotZ(0.3 * s), [0.02, 0.008, 0.02], 0.01)); // 眶上
+  eyeParts(g, [0.042, 0.028, 0.034], 0.0115, [0.9, 0.12, 0.42], { w: 0.85, h: 0.5, tilt: 0.05, lid: 0.18, depth: 0.5 });
+  const tex = () => 0;
+  const flow = (x, y, z) => y > 0.07 ? F([0.05 * Math.sign(x), 1, -0.25], 1) : F(radial(x, y, z, [0, 0, 0.12]), 1);
+  return { g, tex, flow, R: 0.3, neck: [0, -0.045, -0.07], spout: [0, -0.035, 0.105], spoutDir: [0, -0.3, 1], pitch: 0.12 };
 }
 
 function headDragon() {
-  const g = new Group([], 0.02);
-  g.add(E([0, 0.03, -0.02], [0.082, 0.072, 0.088], 0.03));
-  g.add(C([0, 0.012, 0.03], [0, 0.002, 0.2], 0.058, 0.042, 0.03));        // 上颌
-  pair(g, (s) => E([0.03 * s, 0.022, 0.2], [0.026, 0.022, 0.026], 0.012));  // 鼻翼
-  pair(g, (s) => E([0.033 * s, 0.026, 0.222], [0.009, 0.008, 0.012], 0.004, { sub: true })); // 鼻孔
-  g.add(C([0, -0.055, 0.0], [0, -0.07, 0.17], 0.04, 0.024, 0.025));          // 下颌（张口）
-  g.add(P((x, y, z) => { // 口腔：上下颌之间的楔形
-    const yy = y + 0.032 + (z - 0.08) * 0.1;
-    return smax(sd.ellipsoid(x, yy, z - 0.13, 0.04, 0.016, 0.1), -z + 0.03, 0.01);
-  }, [0, -0.035, 0.13], 0.11, 0.006, { sub: true }));
-  // 牙
-  for (let i = 0; i < 5; i++) pair(g, (s) => C([0.032 * s - 0.002 * i * s, -0.02, 0.09 + i * 0.022], [0.03 * s - 0.002 * i * s, -0.035, 0.095 + i * 0.022], 0.004, 0.001, 0.002));
-  pair(g, (s) => C([0.025 * s, -0.022, 0.19], [0.024 * s, -0.052, 0.188], 0.006, 0.0015, 0.003)); // 犬齿
-  pair(g, (s) => ER([0.05 * s, 0.065, 0.06], rotZ(0.4 * s), [0.042, 0.022, 0.04], 0.014));       // 粗眉
-  eyeParts(g, [0.054, 0.042, 0.072], 0.022, [0.6, 0.1, 0.8], { lid: 0.3 });
-  // 鹿角：主干向后上，中段分叉向上
-  pair(g, (s) => T(bezier([0.035 * s, 0.09, -0.04], [0.05 * s, 0.16, -0.07], [0.07 * s, 0.2, -0.12], [0.085 * s, 0.24, -0.17], 12), 0.015, 0.005, 0.01, [80, 0.0012]));
-  pair(g, (s) => T(bezier([0.055 * s, 0.17, -0.085], [0.07 * s, 0.21, -0.06], [0.085 * s, 0.24, -0.06], null, 8), 0.009, 0.004, 0.008));
-  // 龙须：从鼻翼两侧向外后方飘
-  pair(g, (s) => T(bezier([0.04 * s, 0.0, 0.2], [0.1 * s, -0.01, 0.2], [0.16 * s, -0.05, 0.14], [0.2 * s, -0.11, 0.1], 14), 0.0075, 0.0035, 0.008));
-  // 脑后鬃毛：一排向后飘的火焰形发束
-  for (let i = 0; i < 5; i++) {
-    const a = (i - 2) * 0.32;
-    g.add(T(bezier([Math.sin(a) * 0.06, 0.04 + Math.cos(a) * 0.04, -0.07], [Math.sin(a) * 0.1, 0.02 + Math.cos(a) * 0.06, -0.13], [Math.sin(a) * 0.12, -0.04 + Math.cos(a) * 0.03, -0.17], null, 8), 0.028, 0.006, 0.02));
+  const g = new Group([], 0.016);
+  g.add(E([0, 0.03, -0.035], [0.07, 0.065, 0.08], 0.03));                             // 颅
+  g.add(BX([0, 0.02, -0.02], [0, 0.015, 0.2], 0.052, 0.036, 0.04, 0.025, 0.018, 0.03)); // 上颌（长、上平）
+  pair(g, (s) => E([0.042 * s, -0.022, -0.02], [0.032, 0.045, 0.055], 0.03));        // 颊（连接上下颌）
+  g.add(BX([0, -0.045, -0.035], [0, -0.07, 0.17], 0.045, 0.028, 0.026, 0.012, 0.01, 0.025)); // 下颌（张口）
+  pair(g, (s) => E([0.03 * s, 0.03, 0.188], [0.024, 0.019, 0.026], 0.012));           // 鼻翼（卷）
+  pair(g, (s) => E([0.032 * s, 0.035, 0.208], [0.008, 0.0075, 0.011], 0.004, { sub: true }));
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.022 + (z - 0.08) * 0.13, z - 0.125, 0.034, 0.014, 0.1), 0.035 - z, 0.01), [0, -0.03, 0.125], 0.11, 0.006, { sub: true }));
+  for (let i = 0; i < 5; i++) pair(g, (s) => C([(0.03 - 0.0025 * i) * s, -0.004, 0.09 + i * 0.022], [(0.028 - 0.0025 * i) * s, -0.017, 0.095 + i * 0.022], 0.0032, 0.0009, 0.002));
+  pair(g, (s) => C([0.023 * s, -0.006, 0.18], [0.022 * s, -0.04, 0.178], 0.005, 0.0011, 0.002));
+  pair(g, (s) => ER([0.042 * s, 0.064, 0.055], rotZ(0.4 * s), [0.036, 0.016, 0.034], 0.012));   // 粗眉
+  pair(g, (s) => T(bezier([0.03 * s, 0.072, 0.075], [0.06 * s, 0.098, 0.035], [0.08 * s, 0.098, -0.015], null, 8), 0.009, 0.0025, 0.01)); // 眉梢上卷
+  eyeParts(g, [0.048, 0.042, 0.065], 0.016, [0.6, 0.12, 0.79], { w: 0.85, h: 0.5, tilt: 0.2, lid: 0.25 });
+  pair(g, (s) => T(bezier([0.035 * s, 0.085, -0.055], [0.05 * s, 0.155, -0.085], [0.07 * s, 0.195, -0.135], [0.085 * s, 0.235, -0.185], 12), 0.013, 0.005, 0.01, [70, 0.0009]));
+  pair(g, (s) => T(bezier([0.052 * s, 0.16, -0.095], [0.07 * s, 0.2, -0.07], [0.085 * s, 0.23, -0.07], null, 8), 0.0075, 0.0032, 0.008));
+  pair(g, (s) => T(bezier([0.04 * s, 0.025, 0.188], [0.1 * s, 0.02, 0.198], [0.16 * s, -0.02, 0.14], [0.2 * s, -0.08, 0.1], 14), 0.0055, 0.0026, 0.006)); // 龙须
+  for (let i = 0; i < 7; i++) {                                                            // 脑后火焰鬃
+    const a = (i - 3) * 0.28;
+    g.add(T(bezier([Math.sin(a) * 0.055, 0.04 + Math.cos(a) * 0.04, -0.08], [Math.sin(a) * 0.095, 0.02 + Math.cos(a) * 0.06, -0.135], [Math.sin(a) * 0.115, -0.04 + Math.cos(a) * 0.04, -0.185], null, 8), 0.02, 0.003, 0.016));
   }
-  // 颌下须
-  g.add(T(bezier([0, -0.09, 0.05], [0, -0.12, 0.04], [0, -0.16, 0.0], null, 8), 0.022, 0.006, 0.02));
+  pair(g, (s) => T(bezier([0.065 * s, -0.025, -0.03], [0.1 * s, -0.045, -0.06], [0.125 * s, -0.075, -0.1], null, 8), 0.016, 0.003, 0.016)); // 腮鬃
+  g.add(T(bezier([0, -0.08, 0.04], [0, -0.115, 0.03], [0.005, -0.155, -0.01], null, 8), 0.016, 0.004, 0.016)); // 颌下须
+  const mane = (x, y, z) => z < -0.075 || y < -0.08 || (Math.abs(x) > 0.07 && y < 0 && z < 0.03);
   const tex = (x, y, z) => {
-    const mane = z < -0.07 || y < -0.09;
-    if (mane) return hair(x, y, z, norm([x * 0.5, -0.4, -1]), 180, 0.0016);
-    if (y > 0.09 && Math.abs(x) > 0.025) return 0; // 鹿角（环纹已在几何中）
-    return scales(x, y, z, 95, 0.0011, [1, 1, 0.8]);
+    if (mane(x, y, z)) return 0;
+    if (y > 0.085 && Math.abs(x) > 0.025 && z < -0.03) return 0;
+    return rowScales(x, y, z, norm([x * 0.3, 0.05, -1]), 0.01, 0.0009);
   };
-  return { g, tex, R: 0.3, neck: [0, -0.06, -0.08], spout: [0, -0.035, 0.2], spoutDir: [0, -0.2, 1], pitch: -0.05 };
+  const flow = (x, y, z) => mane(x, y, z) ? F([x * 0.5, -0.4, -1], 2) : F([0, 0, 1], 0);
+  return { g, tex, flow, R: 0.3, neck: [0, -0.05, -0.09], spout: [0, -0.03, 0.19], spoutDir: [0, -0.2, 1], pitch: 0.0, neckScales: true, neckR: 0.065 };
 }
 
 function headSnake() {
-  const g = new Group([], 0.025);
-  g.add(E([0, 0.01, 0.02], [0.068, 0.05, 0.11], 0.04));
-  g.add(C([0, 0.005, 0.06], [0, -0.008, 0.165], 0.046, 0.026, 0.04));
-  g.add(E([0, -0.03, 0.06], [0.06, 0.02, 0.1], 0.03));                       // 下颌
-  pair(g, (s) => ER([0.042 * s, 0.035, 0.07], rotZ(0.3 * s), [0.028, 0.01, 0.03], 0.01)); // 眶上鳞
-  eyeParts(g, [0.05, 0.025, 0.068], 0.013, [0.9, 0.1, 0.4], { lid: 0.1 });
-  pair(g, (s) => E([0.014 * s, 0.006, 0.172], [0.004, 0.004, 0.006], 0.003, { sub: true }));
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.02, z - 0.09, 0.07 - Math.max(0, (z - 0.09)) * 0.2, 0.0025, 0.1), [0, -0.02, 0.09], 0.1, 0.004, { sub: true })); // 长嘴缝
-  // 信子：分叉舌从嘴前伸出
-  g.add(T([[0, -0.02, 0.15], [0, -0.024, 0.19], [0, -0.022, 0.215]], 0.004, 0.0028, 0.003));
-  pair(g, (s) => T([[0, -0.022, 0.212], [0.007 * s, -0.02, 0.232]], 0.0028, 0.0015, 0.002));
+  const g = new Group([], 0.018);
+  g.add(BX([0, 0.004, -0.07], [0, -0.004, 0.15], 0.058, 0.04, 0.028, 0.02, 0.022, 0.04)); // 扁平三角头（含下颌）
+  g.add(E([0, -0.006, -0.03], [0.062, 0.042, 0.07], 0.04));                          // 颞部
+  pair(g, (s) => ER([0.034 * s, 0.03, 0.06], rotZ(0.25 * s), [0.022, 0.007, 0.03], 0.008)); // 眶上鳞
+  eyeParts(g, [0.038, 0.022, 0.06], 0.011, [0.9, 0.15, 0.4], { w: 0.95, h: 0.85, lid: 0.12, depth: 0.35 });
+  pair(g, (s) => E([0.011 * s, 0.006, 0.148], [0.0033, 0.0033, 0.005], 0.002, { sub: true }));
+  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.016, z - 0.065, 0.062 - Math.max(0, z - 0.065) * 0.3, 0.002, 0.09), [0, -0.016, 0.065], 0.1, 0.003, { sub: true }));
+  g.add(T([[0, -0.017, 0.135], [0, -0.021, 0.168], [0, -0.019, 0.192]], 0.0033, 0.0024, 0.003));     // 信子
+  pair(g, (s) => T([[0, -0.019, 0.189], [0.007 * s, -0.017, 0.208]], 0.0024, 0.0013, 0.002));
   const tex = (x, y, z) => {
-    // 头顶大鳞板（拉长的鳞），身侧细鳞
-    if (y > 0.02 && z > -0.03) return scales(x, y, z, 55, 0.0013, [1, 0.6, 0.8]);
-    return scales(x, y, z, 120, 0.0011, [1, 1, 0.75]);
+    if (y > 0.015 && z > -0.045) return rowScales(x, y, z, [0, 0, -1], 0.018, 0.0013);   // 头顶大鳞板
+    return rowScales(x, y, z, norm([0, -0.2, -1]), 0.0085, 0.001);
   };
-  return { g, tex, R: 0.2, neck: [0, -0.04, -0.06], spout: [0, -0.02, 0.175], spoutDir: [0, -0.3, 1], pitch: 0.05, neckR: 0.05, neckScales: true };
+  const flow = () => F([0, 0, 1], 0);
+  return { g, tex, flow, R: 0.2, neck: [0, -0.03, -0.075], spout: [0, -0.016, 0.152], spoutDir: [0, -0.3, 1], pitch: -0.05, neckR: 0.05, neckScales: true };
 }
 
 function headHorse() {
-  const g = new Group([], 0.025);
-  g.add(E([0, 0.045, -0.045], [0.066, 0.066, 0.076], 0.03));
-  g.add(C([0, 0.03, 0.0], [0, -0.065, 0.21], 0.058, 0.044, 0.04));          // 长面
-  pair(g, (s) => E([0.042 * s, -0.035, -0.005], [0.036, 0.066, 0.068], 0.03)); // 圆腮
-  g.add(E([0, -0.082, 0.215], [0.048, 0.044, 0.052], 0.045));                 // 口鼻
-  pair(g, (s) => ER([0.03 * s, -0.07, 0.262], rotY(0.6 * s), [0.012, 0.016, 0.014], 0.005, { sub: true }));
-  pair(g, (s) => ER([0.034 * s, -0.068, 0.255], rotY(0.6 * s), [0.018, 0.024, 0.012], 0.006)); // 鼻翼
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.115, z - 0.22, 0.045, 0.005, 0.045), [0, -0.115, 0.22], 0.05, 0.004, { sub: true }));
-  pair(g, (s) => earPart([0.04 * s, 0.1, -0.06], [0.05 * s, 0.19, -0.075], [0.45 * s, 0.05, 1], 0.026, 0.005, 0.85, 0.012, 0.18));
-  eyeParts(g, [0.056, 0.04, 0.03], 0.015, [0.9, 0.05, 0.45], { lid: 0.3 });
-  pair(g, (s) => ER([0.05 * s, 0.065, 0.035], rotZ(0.4 * s), [0.03, 0.014, 0.03], 0.012));
-  // 额发：两耳间垂向额前的一绺
-  g.add(T(bezier([0, 0.11, -0.05], [0, 0.11, 0.0], [0.01, 0.075, 0.05], null, 8), 0.026, 0.008, 0.018));
-  // 鬃：沿颈背的厚鬃脊
-  g.add(T(bezier([0, 0.11, -0.08], [0, 0.08, -0.15], [0.01, -0.02, -0.17], [0.015, -0.12, -0.16], 12), 0.032, 0.03, 0.03));
-  const tex = (x, y, z) => {
-    const inMane = (z < -0.1 && y > -0.14) || (y > 0.08 && z > -0.07 && Math.abs(x) < 0.03);
-    if (inMane) return hair(x, y, z, norm([0.4 * Math.sign(x || 1), -1, z > -0.07 ? 0.6 : -0.15]), 140, 0.0028);
-    return hair(x, y, z, radial(x, y, z, [0, -0.06, 0.25]), 260, 0.0006);
+  const g = new Group([], 0.018);
+  g.add(E([0, 0.035, -0.075], [0.056, 0.055, 0.065], 0.03));                         // 颅
+  g.add(BX([0, 0.0, -0.06], [0, -0.03, 0.205], 0.05, 0.068, 0.034, 0.042, 0.024, 0.035)); // 面（后高前低的楔形）
+  g.add(BX([0, 0.05, -0.05], [0, 0.012, 0.19], 0.046, 0.02, 0.031, 0.018, 0.015, 0.03)); // 额—鼻梁（直、平）
+  pair(g, (s) => ER([0.034 * s, -0.04, -0.045], rotX(-0.25), [0.024, 0.058, 0.064], 0.03)); // 颊（下颌角圆）
+  g.add(E([0, -0.034, 0.212], [0.036, 0.042, 0.04], 0.03));                          // 口鼻
+  pair(g, (s) => ER([0.028 * s, -0.022, 0.244], mmul(rotY(0.5 * s), rotZ(-0.4 * s)), [0.0105, 0.016, 0.011], 0.004, { sub: true })); // 鼻孔
+  pair(g, (s) => ER([0.031 * s, -0.018, 0.236], mmul(rotY(0.5 * s), rotZ(-0.4 * s)), [0.013, 0.021, 0.011], 0.008)); // 鼻翼
+  g.add(E([0, -0.064, 0.228], [0.031, 0.016, 0.026], 0.014));                        // 上唇
+  g.add(E([0, -0.083, 0.205], [0.022, 0.014, 0.026], 0.014));                        // 下唇 / 颏
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.075, z - 0.21, 0.036, 0.004, 0.04), 0.17 - z, 0.01), [0, -0.075, 0.21], 0.05, 0.003, { sub: true }));
+  pair(g, (s) => C([0.048 * s, 0.008, 0.0], [0.038 * s, -0.022, 0.09], 0.008, 0.005, 0.014)); // 颧嵴
+  pair(g, (s) => ER([0.044 * s, 0.058, -0.02], rotZ(0.4 * s), [0.026, 0.012, 0.026], 0.012)); // 眶上
+  eyeParts(g, [0.05, 0.036, -0.015], 0.015, [0.88, 0.12, 0.45], { w: 0.9, h: 0.5, tilt: 0.1, lid: 0.22 });
+  pair(g, (s) => T(bezier([0.052 * s, -0.01, -0.07], [0.054 * s, -0.035, -0.01], [0.042 * s, -0.035, 0.06], [0.034 * s, -0.04, 0.12], 12), 0.0024, 0.0018, 0.004)); // 面部血管
+  pair(g, (s) => earPart([0.03 * s, 0.08, -0.095], [0.045 * s, 0.165, -0.085], [0.6 * s, 0.05, 1], 0.023, 0.0045, 0.85, 0.012, 0.22, 0.006));
+  g.add(T(bezier([0, 0.088, -0.085], [0, 0.098, -0.035], [0.01, 0.07, 0.015], null, 8), 0.02, 0.005, 0.016)); // 额发
+  const inMane = (x, y, z) => (z < -0.12) || (y > 0.06 && z > -0.1 && Math.abs(x) < 0.022);
+  const tex = () => 0;
+  const flow = (x, y, z) => {
+    if (inMane(x, y, z)) return F([0.4 * Math.sign(x || 1), -1, z > -0.09 ? 0.6 : -0.15], 2);
+    if (y > 0.07 && Math.abs(x) > 0.022) return F([0, 1, 0], 1);
+    return F(radial(x, y, z, [0, -0.05, 0.26], 0.15), 1);
   };
-  return { g, tex, R: 0.3, neck: [0, -0.07, -0.1], spout: [0, -0.115, 0.255], spoutDir: [0, -0.4, 1], pitch: 0.15 };
+  return { g, tex, flow, R: 0.3, neck: [0, -0.055, -0.12], spout: [0, -0.075, 0.232], spoutDir: [0, -0.4, 1], pitch: 0.4, neckR: 0.068, mane: true };
 }
 
 function headGoat() {
-  const g = new Group([], 0.022);
-  g.add(E([0, 0.03, -0.02], [0.07, 0.072, 0.082], 0.03));
-  g.add(C([0, 0.02, 0.02], [0, -0.045, 0.165], 0.052, 0.034, 0.03));
-  g.add(E([0, -0.055, 0.175], [0.038, 0.034, 0.038], 0.02));
-  pair(g, (s) => ER([0.022 * s, -0.045, 0.205], rotY(0.5 * s), [0.008, 0.01, 0.012], 0.004, { sub: true }));
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.08, z - 0.17, 0.03, 0.004, 0.035), [0, -0.08, 0.17], 0.04, 0.003, { sub: true }));
-  // 盘角：向后再向下向前盘绕，粗环纹
-  pair(g, (s) => {
+  const g = new Group([], 0.018);
+  g.add(E([0, 0.03, -0.035], [0.058, 0.06, 0.07], 0.03));
+  g.add(BX([0, 0.012, -0.02], [0, -0.02, 0.17], 0.05, 0.062, 0.027, 0.034, 0.022, 0.03)); // 面（含下颌）
+  g.add(BX([0, 0.05, -0.01], [0, 0.008, 0.16], 0.042, 0.02, 0.026, 0.016, 0.014, 0.025)); // 鼻梁（略隆）
+  g.add(E([0, -0.026, 0.168], [0.03, 0.03, 0.032], 0.02));                           // 口鼻
+  pair(g, (s) => ER([0.018 * s, -0.016, 0.194], rotY(0.5 * s), [0.0065, 0.009, 0.009], 0.004, { sub: true }));
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.046, z - 0.165, 0.024, 0.0033, 0.03), 0.13 - z, 0.006), [0, -0.046, 0.165], 0.04, 0.003, { sub: true }));
+  pair(g, (s) => {                                                                     // 盘角
     const pts = [];
-    for (let i = 0; i <= 26; i++) {
-      const t = i / 26, a = -0.3 + t * 4.6, r = 0.085 - t * 0.045;
-      pts.push([(0.045 + t * 0.075) * s, 0.02 + Math.cos(a) * r, -0.07 - Math.sin(a) * r * 1.1 + 0.0]);
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28, a = -0.3 + t * 4.4, r = 0.072 - t * 0.038;
+      pts.push([(0.038 + t * 0.075) * s, 0.025 + Math.cos(a) * r, -0.07 - Math.sin(a) * r * 1.1]);
     }
-    pts.unshift([0.035 * s, 0.085, 0.0]);
-    return T(pts, 0.03, 0.007, 0.014, [70, 0.0028]);
+    pts.unshift([0.03 * s, 0.075, -0.005]);
+    return T(pts, 0.026, 0.007, 0.012, [60, 0.003]);
   });
-  pair(g, (s) => earPart([0.07 * s, 0.02, -0.03], [0.13 * s, -0.01, 0.0], [0.3 * s, -0.4, 1], 0.026, 0.005, 0.8, 0.012, 0.3));
-  eyeParts(g, [0.054, 0.032, 0.05], 0.016, [0.9, 0.05, 0.45], { lid: 0.2 });
-  // 山羊须
-  g.add(T(bezier([0, -0.085, 0.14], [0, -0.13, 0.13], [0, -0.17, 0.1], null, 8), 0.02, 0.005, 0.02));
-  const tex = (x, y, z) => {
-    if (y < -0.08 && z > 0.06) return hair(x, y, z, [0, -1, -0.3], 160, 0.0018);
-    if (Math.abs(x) > 0.045 && y > -0.06 && z < 0.02) return 0; // 角（环纹已在几何中）
-    return hair(x, y, z, radial(x, y, z, [0, -0.05, 0.2]), 220, 0.0009);
+  pair(g, (s) => earPart([0.055 * s, 0.02, -0.045], [0.112 * s, -0.008, -0.02], [0.3 * s, -0.5, 1], 0.02, 0.0045, 0.8, 0.012, 0.35, 0.003));
+  pair(g, (s) => ER([0.04 * s, 0.048, 0.03], rotZ(0.35 * s), [0.022, 0.01, 0.022], 0.01));
+  eyeParts(g, [0.045, 0.032, 0.03], 0.0125, [0.9, 0.1, 0.42], { w: 0.9, h: 0.42, tilt: -0.15, lid: 0.2 });
+  for (let i = -1; i <= 1; i++) g.add(T(bezier([i * 0.008, -0.05, 0.13], [i * 0.012, -0.095, 0.125], [i * 0.006, -0.15, 0.1], null, 8), 0.011, 0.003, 0.012)); // 山羊须
+  const beard = (x, y, z) => y < -0.055 && z > 0.07;
+  const tex = (x, y, z) => beard(x, y, z) ? locks(x, y, z, [0, -1, -0.3], 0.007, 0.0012) : 0;
+  const flow = (x, y, z) => {
+    if (beard(x, y, z)) return F([0, -1, -0.3], 2);
+    if (Math.abs(x) > 0.04 && y > -0.06 && z < -0.005) return F([0, 1, 0], 0);
+    return F(radial(x, y, z, [0, -0.04, 0.2]), 1);
   };
-  return { g, tex, R: 0.27, neck: [0, -0.06, -0.08], spout: [0, -0.08, 0.2], spoutDir: [0, -0.3, 1], pitch: 0.1 };
+  return { g, tex, flow, R: 0.27, neck: [0, -0.05, -0.085], spout: [0, -0.046, 0.185], spoutDir: [0, -0.3, 1], pitch: 0.3 };
 }
 
 function headMonkey() {
-  const g = new Group([], 0.02);
-  g.add(E([0, 0.04, -0.015], [0.078, 0.078, 0.08], 0.03));
-  g.add(C([-0.05, 0.045, 0.07], [0.05, 0.045, 0.07], 0.019, 0.019, 0.02));   // 眉弓
-  g.add(E([0, -0.025, 0.07], [0.048, 0.04, 0.045], 0.025));                   // 吻
-  g.add(E([0, -0.06, 0.065], [0.04, 0.025, 0.04], 0.015));                    // 下巴
-  pair(g, (s) => E([0.03 * s, 0.022, 0.07], [0.022, 0.02, 0.02], 0.008, { sub: true })); // 深眼窝
-  eyeParts(g, [0.028, 0.02, 0.064], 0.014, [0.2, 0.0, 1], { lid: 0.3 });
-  g.add(E([0, 0.0, 0.11], [0.016, 0.01, 0.01], 0.008));                       // 扁鼻
-  pair(g, (s) => E([0.008 * s, -0.008, 0.115], [0.004, 0.003, 0.005], 0.002, { sub: true }));
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.035, z - 0.105, 0.03, 0.004, 0.02), [0, -0.035, 0.105], 0.03, 0.003, { sub: true }));
-  pair(g, (s) => earPart([0.078 * s, 0.025, -0.005], [0.095 * s, 0.05, -0.012], [1 * s, 0.1, 0.4], 0.03, 0.005, 0.8, 0.01, 0.9));
-  // 颊毛环：面部四周一圈蓬毛
-  g.add(P((x, y, z) => {
-    const r = Math.hypot(x, (y - 0.0) * 0.9);
-    return Math.hypot(r - 0.072, (z - 0.035) * 1.2) - 0.022;
-  }, [0, 0, 0.035], 0.1, 0.025));
-  const tex = (x, y, z) => {
-    const face = z > 0.045 && Math.hypot(x, y) < 0.055;
-    if (face) return 0.0005 * vnoise3(x * 300, y * 300, z * 300); // 皮肤细纹
-    const fl = norm([x, y - 0.0, -0.4 * (0.1 - z)]);
-    return hair(x, y, z, fl, 170, 0.0016);
-  };
-  return { g, tex, R: 0.2, neck: [0, -0.07, -0.05], spout: [0, -0.035, 0.115], spoutDir: [0, -0.3, 1], pitch: -0.05 };
+  const g = new Group([], 0.015);
+  g.add(E([0, 0.04, -0.022], [0.068, 0.072, 0.075], 0.03));                          // 颅
+  g.add(C([-0.043, 0.047, 0.058], [0.043, 0.047, 0.058], 0.014, 0.014, 0.016));        // 眉弓
+  g.add(E([0, -0.022, 0.06], [0.042, 0.035, 0.04], 0.02));                            // 吻
+  g.add(E([0, -0.054, 0.052], [0.033, 0.019, 0.033], 0.014));                         // 下巴
+  pair(g, (s) => E([0.043 * s, 0.002, 0.032], [0.022, 0.026, 0.028], 0.018));        // 颧
+  eyeParts(g, [0.023, 0.024, 0.05], 0.011, [0.15, 0.0, 1], { w: 0.8, h: 0.5, lid: 0.25, depth: 0.55 });
+  g.add(E([0, 0.004, 0.09], [0.013, 0.0085, 0.008], 0.008));                         // 扁鼻
+  pair(g, (s) => E([0.0065 * s, -0.002, 0.097], [0.0032, 0.0026, 0.0038], 0.002, { sub: true }));
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.032, z - 0.09, 0.026, 0.0032, 0.02), 0.07 - z, 0.004), [0, -0.032, 0.09], 0.03, 0.003, { sub: true }));
+  for (let i = 0; i < 3; i++) g.add(C([-0.028, 0.03 + i * 0.005, 0.07 - i * 0.003], [0.028, 0.03 + i * 0.005, 0.07 - i * 0.003], 0.0014, 0.0014, 0.003)); // 额皱
+  pair(g, (s) => earPart([0.068 * s, 0.025, -0.008], [0.085 * s, 0.045, -0.015], [1 * s, 0.1, 0.4], 0.024, 0.0045, 0.85, 0.01, 0.95, 0.003));
+  for (let i = 0; i < 16; i++) {                                                         // 面周一圈毛绺
+    const a = (i / 16) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+    if (sa > 0.55) continue;
+    g.add(T(bezier([ca * 0.055, 0.005 + sa * 0.058, 0.035], [ca * 0.068, 0.0 + sa * 0.07, 0.022], [ca * 0.078, -0.005 + sa * 0.08, 0.002], null, 6), 0.014, 0.004, 0.02));
+  }
+  const face = (x, y, z) => z > 0.032 && Math.hypot(x, (y + 0.005) * 0.9) < 0.05;
+  const tex = () => 0;
+  const flow = (x, y, z) => face(x, y, z) ? F([1, 0, 0], 4) : F([x, y, -0.4 * (0.1 - z)], 2);
+  return { g, tex, flow, R: 0.2, neck: [0, -0.055, -0.05], spout: [0, -0.032, 0.095], spoutDir: [0, -0.3, 1], pitch: 0.0 };
 }
 
 function headRooster() {
-  const g = new Group([], 0.018);
-  g.add(E([0, 0.03, 0.0], [0.055, 0.062, 0.068], 0.025));
-  g.add(C([0, 0.02, 0.045], [0, -0.006, 0.122], 0.026, 0.004, 0.012));     // 喙
-  g.add(C([0, 0.012, 0.11], [0, -0.004, 0.128], 0.008, 0.002, 0.006));     // 喙尖下勾
-  g.add(P((x, y, z) => sd.ellipsoid(x, y - 0.012 + (z - 0.06) * 0.15, z - 0.085, 0.03, 0.002, 0.045), [0, 0.012, 0.085], 0.05, 0.002, { sub: true }));
-  // 鸡冠：薄片，上缘锯齿
-  g.add(P((x, y, z) => {
+  const g = new Group([], 0.015);
+  g.add(E([0, 0.03, 0.0], [0.048, 0.054, 0.062], 0.022));
+  g.add(C([0, 0.018, 0.045], [0, -0.004, 0.116], 0.02, 0.004, 0.01));                // 喙
+  g.add(C([0, 0.01, 0.104], [0, -0.006, 0.122], 0.0065, 0.0017, 0.005));             // 喙尖下勾
+  g.add(P((x, y, z) => sd.ellipsoid(x, y - 0.01 + (z - 0.06) * 0.15, z - 0.085, 0.026, 0.0017, 0.045), [0, 0.01, 0.085], 0.05, 0.002, { sub: true }));
+  pair(g, (s) => E([0.0055 * s, 0.02, 0.076], [0.0023, 0.0019, 0.0038], 0.001, { sub: true }));
+  g.add(P((x, y, z) => {                                                                // 鸡冠
     const u = clamp((0.085 - z) / 0.16, 0, 1);
-    const top = 0.105 + 0.045 * Math.sin(u * Math.PI) ** 0.6 + 0.022 * Math.abs(Math.sin(u * Math.PI * 5.5)) ** 0.7;
-    const prof = Math.max(y - top, 0.06 - y, z - 0.09, -0.075 - z);
-    return smax(prof, Math.abs(x) - 0.008 + 0.004 * (y - 0.06) / 0.08, 0.004);
-  }, [0, 0.11, 0.005], 0.11, 0.008));
-  pair(g, (s) => E([0.012 * s, -0.045, 0.065], [0.011, 0.03, 0.018], 0.01));  // 肉垂
-  pair(g, (s) => E([0.045 * s, 0.0, 0.025], [0.012, 0.02, 0.014], 0.008));    // 耳叶
-  eyeParts(g, [0.04, 0.042, 0.045], 0.012, [0.9, 0.05, 0.45], { lid: 0.1 });
-  // 颈羽（蓑羽）：向下披的长羽
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.06, z + 0.02, 0.07, 0.085, 0.07), [0, -0.06, -0.02], 0.09, 0.03));
-  const tex = (x, y, z) => {
-    if (Math.abs(x) < 0.012 && y > 0.09) return 0.0006 * vnoise3(x * 400, y * 400, z * 400); // 冠
-    if (z > 0.04 && y < 0.03 && y > -0.02) return 0;
-    if (y < -0.015 && z > 0.02 && Math.abs(x) < 0.03) return 0.0007 * vnoise3(x * 300, y * 300, z * 300);
-    return feathers(x, y, z, norm([x * 0.6, -1, -0.5]), 70, 0.0022);
-  };
-  return { g, tex, R: 0.2, neck: [0, -0.08, -0.03], spout: [0, 0.008, 0.115], spoutDir: [0, -0.3, 1], pitch: -0.1, neckR: 0.06 };
+    const top = 0.098 + 0.038 * Math.sin(u * Math.PI) ** 0.6 + 0.022 * Math.pow(Math.abs(Math.sin(u * Math.PI * 5)), 0.6);
+    const prof = Math.max(y - top, 0.05 - y, z - 0.088, -0.075 - z);
+    return smax(prof, Math.abs(x) - 0.0065 + 0.0035 * (y - 0.06) / 0.08, 0.003);
+  }, [0, 0.11, 0.005], 0.11, 0.006));
+  pair(g, (s) => C([0.01 * s, -0.005, 0.07], [0.012 * s, -0.045, 0.068], 0.01, 0.014, 0.012)); // 肉垂（连在喙下）
+  pair(g, (s) => E([0.04 * s, 0.002, 0.02], [0.009, 0.016, 0.012], 0.006));         // 耳叶
+  eyeParts(g, [0.034, 0.038, 0.04], 0.0105, [0.92, 0.1, 0.38], { w: 0.95, h: 0.8, lid: 0.14, depth: 0.35 });
+  for (let i = 0; i < 13; i++) {                                                         // 蓑羽：向下披的长羽绺
+    const a = (i / 12 - 0.5) * 3.8;
+    g.add(T(bezier([Math.sin(a) * 0.042, 0.0, Math.cos(a) * 0.03 - 0.012], [Math.sin(a) * 0.066, -0.055, Math.cos(a) * 0.048 - 0.03], [Math.sin(a) * 0.075, -0.12, Math.cos(a) * 0.052 - 0.04], null, 8), 0.019, 0.005, 0.02));
+  }
+  const comb = (x, y) => Math.abs(x) < 0.012 && y > 0.085;
+  const bare = (x, y, z) => (z > 0.04 && y < 0.03 && y > -0.02) || (y < -0.012 && z > 0.035 && Math.abs(x) < 0.025);
+  const tex = (x, y, z) => (comb(x, y) || bare(x, y, z)) ? 0 : feathers(x, y, z, norm([x * 0.6, -1, -0.5]), 75, 0.0012);
+  const flow = (x, y, z) => comb(x, y) ? F([0, 1, 0], 0) : bare(x, y, z) ? F([1, 0, 0], 4) : F([x * 0.6, -1, -0.5], 3);
+  return { g, tex, flow, R: 0.2, neck: [0, -0.065, -0.035], spout: [0, 0.004, 0.11], spoutDir: [0, -0.3, 1], pitch: 0.0, neckR: 0.06 };
 }
 
 function headDog() {
-  const g = new Group([], 0.022);
-  g.add(E([0, 0.03, -0.02], [0.078, 0.072, 0.085], 0.03));
-  g.add(C([0, 0.004, 0.05], [0, -0.022, 0.165], 0.048, 0.034, 0.03));
-  g.add(E([0, -0.006, 0.178], [0.024, 0.019, 0.017], 0.01));                  // 鼻头
-  pair(g, (s) => ER([0.01 * s, -0.008, 0.192], rotY(0.4 * s), [0.005, 0.004, 0.006], 0.002, { sub: true }));
-  pair(g, (s) => E([0.026 * s, -0.048, 0.13], [0.024, 0.028, 0.04], 0.012));   // 垂唇
-  g.add(E([0, -0.062, 0.1], [0.03, 0.02, 0.05], 0.015));
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.055, z - 0.13, 0.04, 0.004, 0.05), [0, -0.055, 0.13], 0.05, 0.003, { sub: true }));
-  pair(g, (s) => ER([0.04 * s, 0.05, 0.075], rotZ(0.3 * s), [0.03, 0.013, 0.025], 0.012));
-  eyeParts(g, [0.04, 0.035, 0.08], 0.015, [0.45, 0.05, 0.9], { lid: 0.35 });
-  // 垂耳
-  pair(g, (s) => earPart([0.07 * s, 0.06, -0.03], [0.1 * s, -0.07, 0.0], [1 * s, 0.1, 0.2], 0.04, 0.007, 0.5, 0.015, 0.55));
-  const tex = (x, y, z) => hair(x, y, z, radial(x, y, z, [0, -0.01, 0.18]), 210, 0.0011);
-  return { g, tex, R: 0.22, neck: [0, -0.06, -0.08], spout: [0, -0.055, 0.17], spoutDir: [0, -0.3, 1], pitch: 0.0 };
+  const g = new Group([], 0.016);
+  g.add(E([0, 0.03, -0.03], [0.064, 0.062, 0.076], 0.03));                            // 颅
+  g.add(BX([0, 0.005, 0.0], [0, -0.022, 0.16], 0.048, 0.055, 0.026, 0.03, 0.02, 0.03)); // 吻（含下颌）
+  g.add(BX([0, 0.045, 0.02], [0, 0.006, 0.158], 0.034, 0.018, 0.022, 0.014, 0.012, 0.025)); // 鼻梁（额段明显）
+  g.add(E([0, 0.004, 0.165], [0.019, 0.015, 0.013], 0.008));                          // 鼻头
+  pair(g, (s) => ER([0.0085 * s, 0.0, 0.176], rotY(0.4 * s), [0.0042, 0.0033, 0.0045], 0.002, { sub: true }));
+  pair(g, (s) => E([0.024 * s, -0.035, 0.115], [0.018, 0.022, 0.036], 0.012));       // 垂唇
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.045, z - 0.125, 0.033, 0.0033, 0.045), 0.08 - z, 0.006), [0, -0.045, 0.125], 0.05, 0.003, { sub: true }));
+  pair(g, (s) => ER([0.038 * s, 0.05, 0.06], rotZ(0.3 * s), [0.026, 0.011, 0.022], 0.012));
+  eyeParts(g, [0.036, 0.035, 0.065], 0.0125, [0.45, 0.08, 0.89], { w: 0.85, h: 0.45, tilt: 0.1, lid: 0.22 });
+  // 垂耳：耳根在颅侧上方，耳片厚而软，垂在颊侧（耳窝朝内）
+  pair(g, (s) => earPart([0.05 * s, 0.07, -0.04], [0.078 * s, -0.025, -0.01], [-0.9 * s, 0.1, 0.3], 0.03, 0.0055, 0.6, 0.014, 0.7, 0.0));
+  const tex = () => 0;
+  const flow = (x, y, z) => F(radial(x, y, z, [0, -0.01, 0.18]), 1);
+  return { g, tex, flow, R: 0.22, neck: [0, -0.045, -0.085], spout: [0, -0.045, 0.16], spoutDir: [0, -0.3, 1], pitch: 0.1 };
 }
 
 function headPig() {
-  const g = new Group([], 0.025);
-  g.add(E([0, 0.02, -0.01], [0.088, 0.082, 0.088], 0.035));
-  pair(g, (s) => E([0.05 * s, -0.04, 0.03], [0.058, 0.058, 0.068], 0.035));    // 腮
-  g.add(C([0, -0.01, 0.07], [0, -0.022, 0.172], 0.05, 0.042, 0.03));          // 吻
-  g.add(P((x, y, z) => { // 鼻盘（平端面 + 圆边）
-    const d = sd.cylinder(x, z - 0.178, y + 0.022, 0.043, 0.01);
-    return d - 0.004;
-  }, [0, -0.022, 0.178], 0.05, 0.008));
-  pair(g, (s) => ER([0.017 * s, -0.022, 0.19], rotX(0), [0.008, 0.012, 0.012], 0.003, { sub: true }));
-  g.add(P((x, y, z) => sd.ellipsoid(x, y + 0.075, z - 0.12, 0.05, 0.005, 0.05), [0, -0.075, 0.12], 0.05, 0.004, { sub: true }));
-  // 吻上横皱
-  g.add(P((x, y, z) => { const r = Math.hypot(x, y + 0.012); return Math.max(Math.abs(r - 0.05) - 0.003, Math.abs(z - 0.12) - 0.012 + 0.003 * Math.sin(z * 900)); }, [0, -0.01, 0.12], 0.06, 0.004));
-  eyeParts(g, [0.045, 0.028, 0.085], 0.011, [0.5, 0.05, 0.85], { lid: 0.6 });
-  // 大耳前垂，盖住眼上方
-  pair(g, (s) => earPart([0.055 * s, 0.085, -0.01], [0.105 * s, 0.07, 0.12], [0.6 * s, 1, 0.1], 0.052, 0.006, 0.4, 0.015, 0.4));
-  const tex = (x, y, z) => hair(x, y, z, radial(x, y, z, [0, -0.02, 0.18]), 160, 0.0007) + 0.0004 * vnoise3(x * 220, y * 220, z * 220);
-  return { g, tex, R: 0.24, neck: [0, -0.07, -0.08], spout: [0, -0.075, 0.165], spoutDir: [0, -0.3, 1], pitch: 0.0, neckR: 0.075 };
+  const g = new Group([], 0.02);
+  g.add(E([0, 0.022, -0.02], [0.078, 0.072, 0.082], 0.035));                         // 颅
+  pair(g, (s) => E([0.045 * s, -0.035, 0.02], [0.045, 0.045, 0.06], 0.035));        // 腮（肥）
+  g.add(BX([0, 0.0, 0.03], [0, -0.018, 0.165], 0.05, 0.045, 0.04, 0.038, 0.03, 0.03)); // 吻（粗短）
+  g.add(P((x, y, z) => sd.cylinder(x, z - 0.168, y + 0.018, 0.038, 0.012) - 0.005, [0, -0.018, 0.168], 0.05, 0.008)); // 鼻盘
+  pair(g, (s) => ER([0.015 * s, -0.02, 0.183], rotX(0), [0.007, 0.0105, 0.012], 0.003, { sub: true }));
+  g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.062, z - 0.11, 0.044, 0.0045, 0.05), 0.06 - z, 0.008), [0, -0.062, 0.11], 0.05, 0.004, { sub: true }));
+  for (let i = 0; i < 3; i++) g.add(P((x, y, z) => { const r = Math.hypot(x, (y + 0.012) * 1.1); return Math.hypot(r - 0.047 - i * 0.0015, z - 0.1 + i * 0.016) - 0.0032; }, [0, -0.01, 0.1 - i * 0.016], 0.06, 0.004)); // 吻皱
+  pair(g, (s) => ER([0.038 * s, 0.045, 0.065], rotZ(0.3 * s), [0.024, 0.011, 0.02], 0.012));
+  eyeParts(g, [0.04, 0.03, 0.068], 0.0095, [0.5, 0.05, 0.86], { w: 0.85, h: 0.35, tilt: 0.1, lid: 0.3 });
+  // 大耳：耳根在头顶两侧，宽厚的耳片向前下垂，遮住眼上方
+  pair(g, (s) => earPart([0.05 * s, 0.08, -0.03], [0.1 * s, 0.045, 0.1], [0.45 * s, 1, 0.2], 0.046, 0.006, 0.55, 0.016, 0.5, 0.012));
+  const tex = () => 0;
+  const flow = (x, y, z) => {
+    if (z > 0.15) return F([1, 0, 0], 0);
+    if (z > 0.07 && Math.hypot(x, y + 0.012) < 0.05) return F([1, 0, 0], 4);
+    return F(radial(x, y, z, [0, -0.02, 0.18]), 1);
+  };
+  return { g, tex, flow, R: 0.24, neck: [0, -0.06, -0.085], spout: [0, -0.062, 0.15], spoutDir: [0, -0.3, 1], pitch: 0.15, neckR: 0.08 };
 }
 
 const HEADS = { rat: headRat, ox: headOx, tiger: headTiger, rabbit: headRabbit, dragon: headDragon, snake: headSnake, horse: headHorse, goat: headGoat, monkey: headMonkey, rooster: headRooster, dog: headDog, pig: headPig };
@@ -466,7 +547,7 @@ const HEADS = { rat: headRat, ox: headOx, tiger: headTiger, rabbit: headRabbit, 
 /** 兽首 SDF（头部局部坐标） */
 export function zodiacHeadLocal(kind) {
   const h = HEADS[kind]();
-  const band = 0.012;
+  const band = 0.01;
   h.sdf = (x, y, z) => {
     let d = h.g.eval(x, y, z);
     const ad = Math.abs(d);
@@ -476,153 +557,370 @@ export function zodiacHeadLocal(kind) {
   return h;
 }
 
-// ------------------------------------------------------------------ 人身：交领右衽宽袖袍，拱手端坐
-const HEAD_POS = [0, 1.2, 0.07];   // 头颅中心（名义坐标）
-const NECK_BASE = [0, 1.0, 0.0];
-const HEAD_SCALE = 1.25;           // 兽首相对真兽略放大（铜像的头比例偏大，远看才认得出）
+// ------------------------------------------------------------------ 人身：交领宽袖袍，盘腿 / 支一膝坐于台座，手持器物
+// 名义坐标：台面 y = 0，面朝 +Z；+X 为像的左侧（s = +1），-X 为右侧。
+export const ZODIAC_TOP = 1.06;          // 名义像高（头顶，不计长耳 / 角）
+const HEAD_POS = [0, 0.8, 0.075];       // 兽首颅中心
+const NECK_BASE = [0, 0.625, -0.03];
+const HEAD_SCALE = 1.3;                  // 兽首相对真兽略放大（铜像兽首比例偏大）
 
-function robeBody(seed = 0, variant = 0) {
-  // 袖手端坐：双手笼在对襟的宽袖里，袖口在腹前相合，袖尾垂到膝上；交领右衽，腰系大带，带端垂于两膝之间。
-  const g = new Group([], 0.04);
-  g.add(E([0, 0.5, -0.06], [0.2, 0.13, 0.17], 0.06));                  // 臀
-  g.add(E([0, 0.68, -0.01], [0.172, 0.15, 0.128], 0.06));              // 腹
-  g.add(E([0, 0.865, -0.005], [0.19, 0.14, 0.12], 0.06));              // 胸
-  g.add(C([-0.165, 0.965, -0.015], [0.165, 0.965, -0.015], 0.068, 0.068, 0.06)); // 肩
-  g.add(C(NECK_BASE, [0, 1.06, 0.015], 0.06, 0.055, 0.04));            // 颈根（衣领内）
-  for (const s of [1, -1]) {
-    g.add(C([0.1 * s, 0.5, -0.02], [0.13 * s, 0.5, 0.34], 0.11, 0.095, 0.05));   // 大腿
-    g.add(C([0.13 * s, 0.5, 0.34], [0.14 * s, 0.1, 0.4], 0.088, 0.092, 0.05));   // 小腿（袍内）
-    g.add(C([0.2 * s, 0.95, -0.015], [0.235 * s, 0.74, 0.05], 0.07, 0.074, 0.04)); // 上臂（袖）
-    g.add(C([0.235 * s, 0.74, 0.05], [0.05 * s, 0.71, 0.26], 0.076, 0.088, 0.04)); // 前臂（袖，向前渐宽）
-    // 垂袖：袖底布料自前臂下垂，搭在大腿上
-    g.add(ER([0.15 * s, 0.6, 0.19], mmul(rotY(-0.35 * s), rotX(-0.35)), [0.065, 0.12, 0.13], 0.05));
+// 坐姿表（按序号）：legs 'cross' 盘腿 | 'knee' 支一膝（side：支起的一侧）；arms[0] 为右手(-X)、arms[1] 为左手(+X)
+//   臂：{ e 肘, w 腕, hand: 'fist'|'flat'|'none', hd 指向, pn 掌心朝向 }；prop：持物
+const A = (e, w, hand, hd, pn) => ({ e, w, hand, hd, pn });
+const POSES = [
+  // 0 鼠：盘腿，右手持笔于胸前，左手抚膝
+  { legs: 'cross', lean: 0.06, yaw: 0.15, arms: [A([-0.25, 0.36, 0.0], [-0.1, 0.43, 0.19], 'fist', [0.3, 0.6, 0.6], [0.8, 0, 0.3]), A([0.25, 0.34, 0.0], [0.2, 0.17, 0.17], 'flat', [0.2, -0.5, 0.8], [0, -1, 0])], prop: 'brush' },
+  // 1 牛：支左膝，左臂搭膝，右手执鞭横于身前
+  { legs: 'knee', side: 1, lean: 0.04, yaw: -0.1, arms: [A([-0.26, 0.33, 0.04], [-0.12, 0.29, 0.22], 'fist', [0.6, 0.2, 0.7], [0.2, 0, -1]), A([0.24, 0.42, 0.06], [0.19, 0.45, 0.25], 'flat', [0, -0.6, 0.8], [0, -1, 0.2])], prop: 'whip' },
+  // 2 虎：盘腿，袖手
+  { legs: 'cross', lean: 0.03, yaw: 0.0, arms: [A([-0.25, 0.34, 0.02], [-0.05, 0.35, 0.22], 'none'), A([0.25, 0.34, 0.02], [0.05, 0.35, 0.22], 'none')], prop: 'sleeves' },
+  // 3 兔：盘腿，双手执折扇于胸前
+  { legs: 'cross', lean: 0.05, yaw: 0.2, arms: [A([-0.24, 0.35, 0.03], [-0.07, 0.39, 0.21], 'fist', [0.5, 0.4, 0.5], [1, 0, 0]), A([0.24, 0.35, 0.03], [0.06, 0.37, 0.22], 'fist', [-0.5, 0.4, 0.5], [-1, 0, 0])], prop: 'fan' },
+  // 4 龙：支右膝，右臂搭膝，左手托宝珠于腿上
+  { legs: 'knee', side: -1, lean: 0.0, yaw: 0.1, arms: [A([-0.24, 0.42, 0.06], [-0.19, 0.45, 0.25], 'flat', [0, -0.6, 0.8], [0, -1, 0.2]), A([0.25, 0.33, 0.02], [0.17, 0.22, 0.2], 'flat', [-0.3, -0.1, 0.9], [0, 1, 0.1])], prop: 'pearl' },
+  // 5 蛇：盘腿，袖手，略前倾
+  { legs: 'cross', lean: 0.1, yaw: -0.15, arms: [A([-0.24, 0.33, 0.03], [-0.05, 0.33, 0.23], 'none'), A([0.24, 0.33, 0.03], [0.05, 0.33, 0.23], 'none')], prop: 'sleeves' },
+  // 6 马：支左膝，左臂搭膝，右手按剑于膝前
+  { legs: 'knee', side: 1, lean: 0.02, yaw: 0.25, arms: [A([-0.26, 0.32, 0.03], [-0.14, 0.24, 0.2], 'fist', [0.2, 0.2, 1], [0.3, 0, -1]), A([0.24, 0.42, 0.06], [0.19, 0.45, 0.25], 'flat', [0, -0.6, 0.8], [0, -1, 0.2])], prop: 'sword' },
+  // 7 羊：支右膝，右手持卷轴搭在膝上，左手抚膝
+  { legs: 'knee', side: -1, lean: 0.04, yaw: -0.2, arms: [A([-0.25, 0.41, 0.05], [-0.17, 0.46, 0.24], 'fist', [0.4, 0.2, 0.8], [0.6, -0.4, 0.2]), A([0.25, 0.34, 0.0], [0.2, 0.17, 0.17], 'flat', [0.2, -0.5, 0.8], [0, -1, 0])], prop: 'scroll' },
+  // 8 猴：盘腿，右手持长杖斜倚肩头，左手执环
+  { legs: 'cross', lean: 0.02, yaw: 0.1, arms: [A([-0.26, 0.35, 0.02], [-0.13, 0.36, 0.2], 'fist', [0.6, 0.0, 0.4], [0, 0, -1]), A([0.25, 0.33, 0.02], [0.17, 0.3, 0.2], 'fist', [-0.4, 0.3, 0.6], [-0.6, 0, -0.2])], prop: 'staff' },
+  // 9 鸡：盘腿，双手抚膝
+  { legs: 'cross', lean: 0.0, yaw: -0.1, arms: [A([-0.25, 0.34, 0.0], [-0.2, 0.17, 0.17], 'flat', [-0.2, -0.5, 0.8], [0, -1, 0]), A([0.25, 0.34, 0.0], [0.2, 0.17, 0.17], 'flat', [0.2, -0.5, 0.8], [0, -1, 0])], prop: null },
+  // 10 狗：支左膝，左臂搭膝，右手托书于腿上
+  { legs: 'knee', side: 1, lean: 0.06, yaw: -0.25, arms: [A([-0.25, 0.32, 0.03], [-0.12, 0.22, 0.2], 'flat', [0.5, -0.1, 0.8], [0, -1, 0]), A([0.24, 0.42, 0.06], [0.19, 0.45, 0.25], 'flat', [0, -0.6, 0.8], [0, -1, 0.2])], prop: 'book' },
+  // 11 猪：盘腿，袖手，大腹
+  { legs: 'cross', lean: -0.04, yaw: 0.12, belly: 1.15, arms: [A([-0.26, 0.34, 0.03], [-0.05, 0.36, 0.25], 'none'), A([0.26, 0.34, 0.03], [0.05, 0.36, 0.25], 'none')], prop: 'sleeves' },
+];
+
+/** 局部标架：a 为主轴，返回 local→world 旋转（列 = a, up', b） */
+function frameOf(a, upHint = [0, 1, 0]) {
+  a = norm(a);
+  let u = sub(upHint, scale(a, dot(upHint, a)));
+  if (len(u) < 1e-4) u = sub([1, 0, 0], scale(a, a[0]));
+  u = norm(u);
+  const b = cross(a, u);
+  return [a[0], u[0], b[0], a[1], u[1], b[1], a[2], u[2], b[2]];
+}
+/** 尖锐的褶脊：|sin| 的谷变成窄而锐的脊（v 为相位） */
+const crisp = (v) => 1 - Math.pow(Math.abs(Math.sin(v)), 0.7);
+
+function robeBody(index) {
+  const pose = POSES[index % 12];
+  const seed = index * 3.7 + 1.3;
+  const lean = pose.lean || 0, bel = pose.belly || 1;
+  // 上身前倾：绕臀部横轴转
+  const piv = [0, 0.12, -0.06];
+  const tf = (p) => { const q = mv(rotX(lean), p[0] - piv[0], p[1] - piv[1], p[2] - piv[2]); return add(q, piv); };
+  // ---- 躯干
+  const torso = new Group([], 0.05);
+  torso.add(E([0, 0.13, -0.07], [0.19, 0.12, 0.16], 0.06));                                  // 臀
+  torso.add(E(tf([0, 0.28, -0.04 + (bel - 1) * 0.08]), [0.165 * bel, 0.13 * bel, 0.125 * bel], 0.06)); // 腹
+  torso.add(E(tf([0, 0.45, -0.045]), [0.16, 0.13, 0.108], 0.06));                          // 胸
+  torso.add(C(tf([-0.13, 0.56, -0.06]), tf([0.13, 0.56, -0.06]), 0.058, 0.058, 0.06));      // 肩
+  torso.add(C(tf([0, 0.58, -0.045]), tf(NECK_BASE), 0.06, 0.055, 0.04));                    // 颈根
+  const torsoD = (x, y, z) => torso.eval(x, y, z);
+  // 腹前（束带处）表面位置
+  const yb = tf([0, 0.3, 0])[1];
+  let zf = 0.0;
+  for (let i = 0; i < 40 && torsoD(0, yb, zf) < 0; i++) zf += 0.005;
+  for (let i = 0; i < 12; i++) zf -= torsoD(0, yb, zf) * 0.9;
+
+  const g = new Group([], 0.05);
+  g.add(P(torsoD, torso.c, torso.r, 0.05));
+  // ---- 腿（袍内）
+  const knees = [];
+  if (pose.legs === 'cross') {
+    for (const s of [1, -1]) {
+      const K = [0.33 * s, 0.1 + (s > 0 ? -0.01 : 0), 0.16];
+      knees.push(K);
+      g.add(C([0.09 * s, 0.12, -0.04], K, 0.1, 0.076, 0.06));
+      const ank = s < 0 ? [0.1, 0.065, 0.29] : [-0.1, 0.06, 0.2];
+      g.add(C(K, ank, 0.066, 0.046, 0.05));
+    }
+    g.add(E([0, 0.075, 0.12], [0.36, 0.07, 0.22], 0.08));                                    // 两膝间垂下的袍裾
+  } else {
+    const s = pose.side;
+    const K = [0.17 * s, 0.42, 0.2], K2 = [-0.33 * s, 0.1, 0.15];
+    knees.push(K, K2);
+    g.add(C([0.1 * s, 0.13, -0.03], K, 0.1, 0.075, 0.06));
+    g.add(C(K, [0.16 * s, 0.08, 0.3], 0.07, 0.05, 0.05));
+    g.add(C([0.16 * s, 0.25, 0.24], [0.17 * s, 0.03, 0.27], 0.085, 0.13, 0.06));            // 支起的膝前垂下的袍幅
+    g.add(C([-0.09 * s, 0.12, -0.04], K2, 0.1, 0.076, 0.06));
+    g.add(C(K2, [0.05 * s, 0.06, 0.25], 0.066, 0.046, 0.05));
+    g.add(E([-0.06 * s, 0.07, 0.13], [0.3, 0.07, 0.18], 0.08));
   }
-  g.add(C([-0.07, 0.71, 0.27], [0.07, 0.71, 0.27], 0.09, 0.09, 0.04));  // 两袖口相合（袖手）
-  // 袍裙：膝前垂到地面的前幅 + 后身钟形下摆
-  g.add(P((x, y, z) => {
-    const sag = 0.025 * Math.cos(clamp(x / 0.16, -1, 1) * Math.PI * 0.5);
-    const yc = Math.min(y, 0.5);
-    const front = 0.43 + (0.5 - yc) * 0.07 + sag;
-    const half = 0.235 + (0.55 - Math.min(y, 0.55)) * 0.12;
-    // 圆角盒：膝前与两侧的布面转折是圆的
-    const r = 0.06;
-    const zc = (front - 0.1) * 0.5, hz = (front + 0.1) * 0.5;
-    const qx = Math.abs(x) - half + r, qy = Math.abs(y - 0.275) - 0.275 + r, qz = Math.abs(z - zc) - hz + r;
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r;
-  }, [0, 0.3, 0.1], 0.5, 0.05));
-  g.add(P((x, y, z) => {
-    const r = 0.235 + (0.6 - clamp(y, 0, 0.66)) * 0.13;
-    return Math.max(sd.ellipsoid(x, (y - 0.3) * 0.6, z + 0.03, r, 0.3, r * 0.95), y - 0.66, -y);
-  }, [0, 0.3, -0.03], 0.42, 0.05));
-  // 云头履
-  const shoes = new Group([], 0.0);
+  g.add(E([0, 0.035, 0.03], [0.4, 0.045, 0.3], 0.06));                                       // 袍摆铺在座面
+  // ---- 臂（宽袖）
+  const arms = [];
+  pose.arms.forEach((ar, k) => {
+    const s = k === 0 ? -1 : 1;
+    const S = tf([0.162 * s, 0.545, -0.06]);
+    const e = ar.e, w = ar.w;
+    const dir = norm(sub(w, e));
+    const cuff = sub(w, scale(dir, 0.03));
+    g.add(C(S, e, 0.056, 0.064, 0.04));                                                        // 上臂
+    g.add(C(e, cuff, 0.074, 0.098, 0.04));                                                     // 前臂（袖口渐宽）
+    // 垂袖：前臂下方垂坠的袖袋（扁）
+    const fm = frameOf(dir);
+    const flen = len(sub(cuff, e));
+    const bagC = add(add(e, scale(dir, flen * 0.55)), [0, -0.075, 0]);
+    g.add(ER(bagC, fm, [flen * 0.5, 0.085, 0.05], 0.05));
+    arms.push({ s, S, e, w, dir, cuff, flen, hand: ar.hand, hd: ar.hd ? norm(ar.hd) : dir, pn: ar.pn ? norm(ar.pn) : [0, -1, 0] });
+  });
+  // ---- 交领、束带、带结、带端（凸起的布边，硬接，不留缝）
+  const trims = (x, y, z) => {
+    const td = torsoD(x, y, z);
+    if (td > 0.05) return 1e9;
+    let d = 1e9;
+    d = Math.min(d, Math.max(Math.abs(y - yb) - 0.024, td - 0.011, -td - 0.03));               // 束带
+    if (z > -0.04) {
+      // 外襟边：自颈左(+X)斜向右腋(-X)；内襟边：自颈右短斜下
+      const p = tf([0.07, 0.6, 0]), q = tf([-0.13, 0.37, 0]);
+      const lx = q[0] - p[0], ly = q[1] - p[1], ll = Math.hypot(lx, ly);
+      const t = clamp(((x - p[0]) * lx + (y - p[1]) * ly) / (ll * ll), 0, 1);
+      const dl = Math.hypot(x - p[0] - lx * t, y - p[1] - ly * t);
+      d = Math.min(d, Math.max(dl - 0.019, td - 0.009, -td - 0.03, yb + 0.02 - y));
+      const p2 = tf([-0.065, 0.6, 0]), q2 = tf([0.0, 0.47, 0]);
+      const lx2 = q2[0] - p2[0], ly2 = q2[1] - p2[1], ll2 = Math.hypot(lx2, ly2);
+      const t2 = clamp(((x - p2[0]) * lx2 + (y - p2[1]) * ly2) / (ll2 * ll2), 0, 1);
+      const dl2 = Math.hypot(x - p2[0] - lx2 * t2, y - p2[1] - ly2 * t2);
+      d = Math.min(d, Math.max(dl2 - 0.015, td - 0.007, -td - 0.03));
+    }
+    return d;
+  };
+  const nb = tf(NECK_BASE);
+  const knot = new Group([], 0.008);
+  knot.add(E([0, yb - 0.004, zf + 0.012], [0.03, 0.025, 0.02], 0.01));
   for (const s of [1, -1]) {
-    shoes.add(C([0.14 * s, 0.045, 0.42], [0.15 * s, 0.04, 0.535], 0.046, 0.036, 0.01));
-    shoes.add(E([0.15 * s, 0.07, 0.55], [0.032, 0.026, 0.018], 0.01));
+    knot.add(ER([0.03 * s, yb + 0.002, zf + 0.008], rotZ(0.5 * s), [0.03, 0.016, 0.012], 0.01));            // 结耳
+    knot.add(BX([0.01 * s, yb - 0.02, zf + 0.018], [0.035 * s, yb - 0.17, zf + 0.09 + 0.02 * s], 0.017, 0.006, 0.02, 0.005, 0.004, 0.008, [0, 0, 1])); // 带端
   }
+  // ---- 手
+  const hands = new Group([], 0.012);
+  for (const a of arms) {
+    if (a.hand === 'none') continue;
+    const hd = a.hd, pn = a.pn;
+    const side = norm(cross(hd, pn));
+    const m = [hd[0], pn[0], side[0], hd[1], pn[1], side[1], hd[2], pn[2], side[2]];       // 列：指向、掌心、侧
+    const wr = sub(a.w, scale(a.dir, 0.02));
+    hands.add(C(wr, a.w, 0.03, 0.033, 0.01));                                                  // 腕
+    if (a.hand === 'fist') {
+      const c = add(a.w, scale(hd, 0.035));
+      hands.add(ER(c, m, [0.042, 0.03, 0.036], 0.012));                                        // 握拳
+      hands.add(C(add(c, add(scale(hd, 0.02), scale(pn, 0.02))), add(c, add(scale(hd, 0.02), scale(pn, 0.02))).map((v, i) => v + side[i] * 0.001), 0.0, 0.0, 0.0));
+      for (let f = 0; f < 4; f++) {                                                              // 指节
+        const o = (f - 1.5) * 0.017;
+        hands.add(E(add(add(c, scale(hd, 0.03)), add(scale(side, o), scale(pn, 0.012))), [0.011, 0.011, 0.011], 0.006));
+      }
+      hands.add(C(add(c, add(scale(side, 0.03), scale(pn, -0.005))), add(c, add(scale(hd, 0.03), add(scale(side, 0.02), scale(pn, 0.022)))), 0.011, 0.009, 0.006)); // 拇指
+    } else {
+      const c = add(a.w, scale(hd, 0.04));
+      hands.add(ER(c, m, [0.045, 0.016, 0.04], 0.012));                                        // 掌
+      for (let f = 0; f < 4; f++) {
+        const o = (f - 1.5) * 0.019, L = 0.05 - Math.abs(f - 1.3) * 0.008;
+        const b0 = add(add(c, scale(hd, 0.035)), scale(side, o));
+        hands.add(C(b0, add(add(b0, scale(hd, L)), scale(pn, 0.012)), 0.0095, 0.0075, 0.004));
+      }
+      hands.add(C(add(c, scale(side, 0.035)), add(add(c, scale(side, 0.05)), scale(hd, 0.04)), 0.011, 0.008, 0.006));
+    }
+  }
+  // ---- 持物
+  const props = new Group([], 0.006);
+  const pr = pose.prop;
+  const R0 = arms[0], R1 = arms[1];
+  const fistC = (a) => add(a.w, scale(a.hd, 0.035));
+  if (pr === 'brush') {
+    const c = fistC(R0);
+    props.add(C(add(c, [0.0, -0.07, -0.02]), add(c, [0.01, 0.13, 0.03]), 0.009, 0.008, 0.002));
+    props.add(C(add(c, [0.01, 0.13, 0.03]), add(c, [0.012, 0.17, 0.04]), 0.011, 0.002, 0.004)); // 笔头
+  } else if (pr === 'whip') {
+    const c = fistC(R0);
+    props.add(T(bezier(add(c, [-0.06, -0.03, -0.01]), add(c, [0.15, 0.06, 0.05]), add(c, [0.32, 0.2, 0.03]), add(c, [0.38, 0.34, -0.05]), 14), 0.011, 0.007, 0.003));
+  } else if (pr === 'fan') {
+    const o = [0, 0.37, 0.235], up = norm([0, 1, 0.25]), rt = [1, 0, 0], nm = norm(cross(rt, up));
+    props.add(P((x, y, z) => {
+      const v = [x - o[0], y - o[1], z - o[2]];
+      const a = dot(v, rt), b = dot(v, up), c = dot(v, nm);
+      const rho = Math.hypot(a, b), phi = Math.atan2(a, b);
+      const zig = 0.006 * (1 - 2 * Math.abs(((phi * 16 / Math.PI) % 2 + 2) % 2 - 1));
+      const ds = Math.max(Math.abs(phi) - 1.05, 0) * rho;
+      const dr = Math.max(0.02 - rho, rho - 0.21);
+      return Math.max(Math.abs(c - zig * 1.4) - 0.0055, Math.max(ds, dr));
+    }, add(o, scale(up, 0.12)), 0.24, 0.002));
+    props.add(C(add(o, [0, -0.02, 0]), add(o, scale(up, 0.03)), 0.009, 0.009, 0.002));       // 扇骨根
+  } else if (pr === 'sword') {
+    const c = fistC(R0);
+    const a0 = add(c, [-0.03, -0.01, -0.06]), a1 = add(c, [0.38, -0.12, 0.18]);
+    props.add(C(add(c, [-0.06, 0.0, -0.11]), add(c, [0.0, -0.005, 0.0]), 0.013, 0.013, 0.002));  // 剑柄
+    props.add(ER(add(c, [0.015, -0.005, 0.02]), frameOf(sub(a1, a0)), [0.01, 0.045, 0.02], 0.003)); // 剑格
+    props.add(BX(add(c, [0.03, -0.01, 0.04]), a1, 0.02, 0.011, 0.016, 0.009, 0.006, 0.003));     // 剑鞘
+  } else if (pr === 'scroll') {
+    const c = fistC(R0);
+    props.add(C(add(c, [-0.02, -0.01, -0.12]), add(c, [0.03, 0.01, 0.13]), 0.024, 0.024, 0.002));
+    for (const t of [-0.13, 0.14]) props.add(C(add(c, [0.002 + t * 0.2, t * 0.08, t]), add(c, [0.004 + t * 0.22, t * 0.085, t * 1.12]), 0.012, 0.012, 0.002));
+  } else if (pr === 'staff') {
+    const c = fistC(R0);
+    const top = add(c, [-0.2, 0.62, -0.1]), bot = add(c, [0.07, -0.33, 0.07]);
+    props.add(C(bot, top, 0.012, 0.011, 0.002));
+    props.add(E(top, [0.022, 0.03, 0.022], 0.004));
+    const c1 = fistC(R1);
+    props.add(P((x, y, z) => sd.torus(x - c1[0], (z - c1[2] - 0.0), (y - c1[1] - 0.05), 0.04, 0.007), add(c1, [0, 0.05, 0]), 0.05, 0.003)); // 环
+  } else if (pr === 'pearl') {
+    const c = add(add(R1.w, scale(R1.hd, 0.045)), scale(R1.pn, 0.045));
+    props.add(E(c, [0.04, 0.04, 0.04], 0.002));
+    for (let i = 0; i < 3; i++) props.add(T(bezier(add(c, [0.04, -0.01 + i * 0.01, 0]), add(c, [0.06, 0.03 + i * 0.02, -0.02]), add(c, [0.04, 0.08 + i * 0.02, -0.03]), null, 6), 0.008, 0.002, 0.004)); // 火焰
+  } else if (pr === 'book') {
+    const c = add(R0.w, [0.03, -0.012, 0.03]);
+    props.add(P((x, y, z) => { const q = mv(mT(rotY(0.5)), x - c[0], y - c[1], z - c[2]); return sd.roundBox(q[0], q[1], q[2], 0.07, 0.016, 0.1, 0.004); }, c, 0.13, 0.002));
+  }
+  // 云头履：盘腿时右足尖自袍下露出；支膝时支起一侧的足
+  const shoes = new Group([], 0.006);
+  const shoe = (a, b) => {                       // 云头履：鞋身 + 上卷的鞋头
+    const dd = norm(sub(b, a));
+    shoes.add(BX(a, b, 0.034, 0.024, 0.024, 0.016, 0.012, 0.006));
+    shoes.add(T(bezier(sub(b, scale(dd, 0.02)), add(b, [0, 0.025, 0]), add(add(b, scale(dd, -0.012)), [0, 0.035, 0]), null, 6), 0.012, 0.006, 0.004));
+  };
+  if (pose.legs === 'cross') shoe([0.12, 0.03, 0.3], [0.21, 0.025, 0.35]);
+  else { const s = pose.side; shoe([0.16 * s, 0.03, 0.3], [0.17 * s, 0.025, 0.4]); }
+
+  // ---- 衣褶
   const fold = (x, y, z, d) => {
     const ad = Math.abs(d);
     if (ad > 0.03) return 0;
     const fade = 1 - sstep(0.012, 0.03, ad);
     let f = 0;
-    // 下摆：自膝与臀垂下的长褶，越近地面越深、越宽
-    if (y < 0.56) {
-      const w = 1 - sstep(0.28, 0.56, y);
-      const a = Math.atan2(x, z + 0.06);
-      const wob = 1.4 * vnoise3(x * 5 + seed, y * 1.5, z * 5);
-      f += 0.011 * w * Math.sin(a * 9 + wob) + 0.004 * w * Math.sin(a * 23 + 2.0 * wob + seed);
+    // 下身：自腰向膝、自膝向座面放射的褶
+    if (y < 0.3) {
+      const w = 1 - sstep(0.18, 0.3, y);
+      const a = Math.atan2(x, z + 0.12);
+      const wob = 1.2 * vnoise3(x * 4 + seed, y * 2, z * 4);
+      f += 0.006 * w * crisp(a * 9 + wob) + 0.003 * w * Math.sin(a * 23 + 2.0 * wob + seed);
+      // 两膝之间下垂的弧形褶（悬链）
+      for (const K of knees) {
+        const dk = Math.hypot(x - K[0], z - K[2]);
+        if (dk < 0.22) f += 0.006 * (1 - dk / 0.22) * crisp(dk * 60 + seed);
+      }
     }
-    // 袖：袖底垂坠的弧形褶（以前臂为轴的悬链）
-    if (y > 0.5 && y < 0.95 && Math.abs(x) > 0.04) {
-      const ax = Math.abs(x);
-      const u = ax * 0.75 + z * 0.65;
-      f += 0.007 * Math.sin(u * 55 + (0.78 - y) * 18 + vnoise3(x * 9, y * 9, z * 9) * 1.5) * sstep(0.52, 0.6, y);
+    // 袖：袖袋上沿前臂方向排开的竖褶、肘弯的横褶
+    for (const a of arms) {
+      const v = [x - a.e[0], y - a.e[1], z - a.e[2]];
+      const u = dot(v, a.dir);
+      if (u < -0.05 || u > a.flen + 0.02) continue;
+      const r = len(sub(v, scale(a.dir, u)));
+      if (r > 0.2) continue;
+      const below = sstep(0.0, -0.06, v[1] - u * a.dir[1]);
+      f += 0.0055 * crisp(u * 30 + vnoise3(x * 6, y * 6, z * 6) * 2.2 + a.s * 1.7) * below;
+      f += 0.004 * crisp(Math.atan2(v[1], dot(v, cross(a.dir, [0, 1, 0]))) * 5 + u * 20) * (1 - below) * (1 - sstep(0.0, 0.08, u));
     }
-    // 胸腹：自右腋斜向左腰的浅褶
-    if (y > 0.6 && y < 0.98 && Math.abs(x) < 0.21 && z > -0.02) f += 0.0028 * Math.sin((x * 0.6 - y * 0.8) * 60 + seed) * sstep(0.6, 0.66, y);
-    f += 0.0015 * fbm3(x * 30 + seed, y * 30, z * 30, 2);
+    // 上身：自右腋斜向左腰的浅褶
+    if (y > 0.32 && y < 0.6 && Math.abs(x) < 0.2 && z > -0.02) {
+      const w = vnoise3(x * 5 + seed, y * 5, z * 5);
+      f += 0.0028 * Math.sin((x * 0.55 - y * 0.85) * 32 + w * 2.5 + seed) * sstep(0.32, 0.38, y) * (0.6 + 0.4 * w);
+    }
+    // 束带下：腹前向下放射的碎褶（布料被带子收紧）
+    if (y < yb - 0.02 && y > yb - 0.14 && z > 0) f += 0.004 * crisp(Math.atan2(x, 0.1) * 9 + seed) * sstep(yb - 0.15, yb - 0.06, y);
+    f += 0.001 * fbm3(x * 30 + seed, y * 30, z * 30, 2);
     return f * fade;
   };
-  // 交领（右衽）、腰带、带端：凸起的布边
-  const trims = (x, y, z) => {
-    let d = 1e9;
-    // 腰带：腹部一圈宽带
-    const ring = ellipse2(x, z + 0.01, 0.192, 0.152);
-    d = Math.min(d, Math.max(Math.abs(y - 0.62) - 0.03, Math.abs(ring + 0.004) - 0.012));
-    // 带端：两条自带结垂到两膝之间
-    for (const s of [1, -1]) {
-      const bx = 0.03 * s + (0.6 - y) * 0.03 * s;
-      const zf = 0.15 + (0.62 - y) * 1.35;
-      if (y < 0.62 && y > 0.16) d = Math.min(d, sd.roundBox(x - bx, y - 0.39, z - Math.min(zf, 0.44 + (0.5 - Math.min(y, 0.5)) * 0.07 + 0.012), 0.022, 0.23, 0.006, 0.004));
+  // 袖口：开口挖空（锐利的袖缘 + 一道镶边）
+  const cuffs = (x, y, z, d) => {
+    for (const a of arms) {
+      if (pose.prop === 'sleeves') continue;
+      const v = [x - a.cuff[0], y - a.cuff[1], z - a.cuff[2]];
+      const u = dot(v, a.dir);
+      if (u < -0.08 || u > 0.05) continue;
+      const r = len(sub(v, scale(a.dir, u)));
+      if (r < 0.15) d = smax(d, u - 0.004 * (r / 0.1) ** 2, 0.006);                          // 袖端齐口
+      d = smax(d, -(Math.max(r - 0.068, -u - 0.05)), 0.003);                                 // 袖筒口（挖空）
+      d = Math.min(d, Math.max(Math.abs(u + 0.013) - 0.013, Math.abs(r - 0.094) - 0.01, -r + 0.07)); // 袖缘镶边
     }
-    d = Math.min(d, sd.ellipsoid(x, y - 0.615, z - 0.155, 0.035, 0.028, 0.02)); // 带结
-    if (y > 0.62 && y < 1.1) {
-      // 交领：两道布边自颈两侧斜下，右衽交于胸右侧
-      const chest = sd.ellipsoid(x, y - 0.865, z + 0.005, 0.205, 0.155, 0.133);
-      // 外襟（大襟）边：自颈部左侧斜向右腋下；内襟边：短，自颈部右侧斜下，被外襟压住
-      const u = (y - 1.0), t1 = x - (-0.05 + u * -0.62);
-      const l1 = smax(Math.abs(t1) - 0.02, Math.max(0.72 - y, y - 1.02), 0.01);
-      const t2 = x - (0.05 + u * 0.3);
-      const l2 = smax(Math.abs(t2) - 0.014, Math.max(0.86 - y, y - 1.02), 0.01);
-      const lap = Math.min(l1, smax(l2, -t1, 0.006));
-      d = Math.min(d, Math.max(lap, Math.abs(chest) - 0.011));
-      // 衣领绕颈
-      d = Math.min(d, sd.torus(x, (y - 1.01) * 1.15, z - 0.005, 0.068, 0.022));
+    if (pose.prop === 'sleeves') {
+      // 袖手：两袖口相合处的一道合缝 + 两圈镶边
+      for (const a of arms) {
+        const v = [x - a.cuff[0], y - a.cuff[1], z - a.cuff[2]];
+        const u = dot(v, a.dir), r = len(sub(v, scale(a.dir, u)));
+        if (Math.abs(u) < 0.04 && r < 0.13) d = Math.min(d, Math.max(Math.abs(u + 0.008) - 0.012, Math.abs(r - 0.095) - 0.01));
+      }
+      if (Math.abs(x) < 0.012 && Math.hypot(y - arms[0].cuff[1], z - arms[0].cuff[2]) < 0.1) d = smax(d, -(Math.abs(x) - 0.003), 0.002);
     }
     return d;
   };
   const sdf = (x, y, z) => {
     let d = g.eval(x, y, z);
     d -= fold(x, y, z, d);
-    d = smin(d, trims(x, y, z), 0.008);
+    d = cuffs(x, y, z, d);
+    d = smin(d, trims(x, y, z), 0.006);
+    d = Math.min(d, knot.eval(x, y, z));
+    d = Math.min(d, hands.eval(x, y, z));
+    d = Math.min(d, props.eval(x, y, z));
     d = Math.min(d, shoes.eval(x, y, z));
-    // 袖口：两个袖口在腹前相合处的布边环（略凹进的袖筒口）
-    for (const s of [1, -1]) {
-      const cx = 0.07 * s;
-      const q = Math.hypot(y - 0.71, z - 0.27);
-      const rim = Math.max(Math.abs(x - cx) - 0.008, Math.abs(q - 0.088) - 0.008);
-      d = smin(d, rim, 0.006);
-    }
-    return Math.max(d, -y); // 坐底切平
+    // 衣领绕颈
+    d = Math.min(d, sd.torus(x - nb[0], (y - nb[1] - 0.005) * 1.1, z - nb[2] - 0.01, 0.07, 0.022));
+    d = Math.min(d, Math.max(sd.cylinder(x - nb[0], y - nb[1] - 0.035, z - nb[2] - 0.01, 0.075, 0.03), -(Math.hypot(x - nb[0], z - nb[2] - 0.01) - 0.06))); // 立领
+    return Math.max(d, -y);                                                                    // 坐底切平
   };
-  return { sdf, bounds: { min: [-0.42, 0, -0.38], max: [0.42, 1.12, 0.62] } };
+  // 包围盒：躯干 + 持物
+  let mn = [-0.48, 0, -0.32], mx = [0.48, 0.72, 0.5];
+  if (pr === 'staff') { mn = [-0.52, 0, -0.32]; mx = [0.48, 1.1, 0.5]; }
+  if (pr === 'whip') mx = [0.48, 0.8, 0.5];
+  return { sdf, bounds: { min: mn, max: mx }, pose };
 }
 
-/** 完整坐像（名义坐标）：{ sdf, headSdf, bodySdf, headBounds, bodyBounds, spout, spoutDir } */
+/** 完整坐像（名义坐标）：{ sdf, headSdf, bodySdf, headBounds, bodyBounds, spout, spoutDir, toLocal, R } */
 export function zodiacFigure(index) {
   const kind = ZODIAC[index];
   const H = zodiacHeadLocal(kind);
-  const body = robeBody(index * 3.1);
-  const pitch = H.pitch || 0;
-  const R = rotX(-pitch);           // 局部→名义
+  const body = robeBody(index);
+  const yaw = body.pose.yaw || 0, pitch = H.pitch || 0;
+  const R = mmul(rotY(yaw), rotX(pitch));   // 局部→名义（pitch > 0 低头）
   const Rt = mT(R);
-  const hp = HEAD_POS;
-  const HS = HEAD_SCALE;
+  const hp = HEAD_POS, HS = HEAD_SCALE;
   const toLocal = (x, y, z) => { const q = mv(Rt, x - hp[0], y - hp[1], z - hp[2]); return [q[0] / HS, q[1] / HS, q[2] / HS]; };
   const toFig = (p) => add(mv(R, p[0] * HS, p[1] * HS, p[2] * HS), hp);
   const neckTop = toFig(H.neck);
-  const neckR = (H.neckR || 0.06) * HS;
-  // 兽颈：从衣领伸出，接到兽首
-  const neckSdf = (x, y, z) => sd.roundCone(x, y, z, NECK_BASE[0], NECK_BASE[1] + 0.02, NECK_BASE[2] + 0.01, neckTop[0], neckTop[1], neckTop[2], neckR * 1.05, neckR);
+  const neckR = (H.neckR || 0.06) * 0.92;
+  const nb = NECK_BASE;
+  // 兽颈：从衣领伸出，接到兽首；马加颈背长鬃
+  const neckSdf = (x, y, z) => {
+    let d = sd.roundCone(x, y, z, nb[0], nb[1] - 0.01, nb[2] + 0.005, neckTop[0], neckTop[1], neckTop[2], neckR * 1.18, neckR);
+    if (H.mane) {
+      const t0 = toFig([0, 0.07, -0.11]), t1 = [nb[0], nb[1] + 0.03, nb[2] - 0.045];
+      d = smin(d, boxSeg(t0, t1, 0.02, 0.035, 0.022, 0.03, 0.012, [0, 0, -1])(x, y, z), 0.02);
+    }
+    return d;
+  };
   const headOnly = (x, y, z) => {
     const q = toLocal(x, y, z);
     let d = H.sdf(q[0], q[1], q[2]) * HS;
-    // 颈部并入头部网格（毛发同纹理）
     let dn = neckSdf(x, y, z);
-    if (dn < 0.006 && dn > -0.006) dn += H.neckScales ? scales(q[0], q[1], q[2], 120, 0.001) : hair(q[0], q[1], q[2], norm([0, -1, -0.3]), 200, 0.0009);
+    if (dn < 0.006 && dn > -0.006 && H.neckScales) dn += rowScales(q[0], q[1], q[2], [0, -1, 0], 0.009, 0.001);
     d = smin(d, dn, 0.03);
-    // 颈根埋进衣领（衣领以下切掉，避免与身体网格重叠太多）
-    return Math.max(d, 0.985 - y);
+    return Math.max(d, nb[1] - 0.02 - y);   // 颈根埋进衣领
   };
   const bodySdf = body.sdf;
   const sdf = (x, y, z) => Math.min(bodySdf(x, y, z), headOnly(x, y, z));
-  const hb = H.R * HS + 0.04;
-  const headBounds = { min: [-hb, 0.96, hp[2] - hb], max: [hb, hp[1] + hb, hp[2] + hb + 0.05] };
+  const hb = H.R * HS + 0.03;
+  const headBounds = { min: [hp[0] - hb, nb[1] - 0.03, hp[2] - hb], max: [hp[0] + hb, hp[1] + hb, hp[2] + hb] };
   const spout = toFig(H.spout), spoutDir = norm(mv(R, ...H.spoutDir));
-  return { kind, sdf, headSdf: headOnly, bodySdf, headBounds, bodyBounds: body.bounds, spout, spoutDir };
+  // 毛流：名义坐标 → [方向(名义), 类型]
+  const flowAt = (x, y, z) => {
+    const q = toLocal(x, y, z);
+    const dh = H.sdf(q[0], q[1], q[2]) * HS, dn = neckSdf(x, y, z);
+    if (dn < dh - 0.004) {
+      if (H.neckScales) return [0, -1, 0, 0];
+      const dd = norm(sub(nb, neckTop));
+      return [dd[0], dd[1], dd[2], H.mane && z < neckTop[2] - 0.02 ? 2 : 1];
+    }
+    const f = H.flow(q[0], q[1], q[2]);
+    const fw = norm(mv(R, f[0], f[1], f[2]));
+    return [fw[0], fw[1], fw[2], f[3]];
+  };
+  return { kind, sdf, headSdf: headOnly, bodySdf, headBounds, bodyBounds: body.bounds, spout, spoutDir, flowAt, pose: body.pose };
 }
 
-// ------------------------------------------------------------------ 网格化 + 烘焙 aux
+// ------------------------------------------------------------------ 网格化 + 烘焙 aux / eng
 /** aux（Uint8 归一化 vec4）：x = 凹腔 + 遮蔽（锈暗），y = 凸棱（磨亮） */
 function bakeAux(geo, sdf, { aoDist = 0.05, cavDist = 0.006 } = {}) {
   const Pp = geo.attributes.position.array, N = geo.attributes.normal.array;
@@ -650,23 +948,97 @@ function bakeAux(geo, sdf, { aoDist = 0.05, cavDist = 0.006 } = {}) {
   geo.setAttribute('aux', new THREE.BufferAttribute(aux, 4, true));
   return geo;
 }
-export { bakeAux };
+/**
+ * eng（Float32 vec2）：錾刻纹的曲面参数 (φ, ψ)，单位米（名义坐标）——φ 沿"横过毛流"方向递增，ψ 沿毛流递增；
+ * 纹理类型写进 aux.z（类型 × 32 / 255：0 光面，1 短毛，2 长鬃，3 羽枝，4 皱纹）。
+ * 着色器直接拿插值后的 (φ, ψ) 画发丝，所以纹路沿曲面连续、间距均匀（不能在着色器里用"位置·方向"现算：
+ * 方向随曲面转动时，离原点远的点相位会被放大成摩尔纹）。
+ * 求法：每顶点的切向标架（横 = n × 毛流），沿网格边广度优先积分 dφ = 横·dP、dψ = 流·dP，再 Jacobi 松弛
+ * （让不同积分路径汇合处的接缝摊平）。
+ */
+function bakeEng(geo, flowAt) {
+  const Pp = geo.attributes.position.array, N = geo.attributes.normal.array;
+  const n = Pp.length / 3;
+  const eng = new Float32Array(n * 2);
+  const aux = geo.attributes.aux?.array;
+  if (flowAt) {
+    const AC = new Float32Array(n * 3), FL = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const x = Pp[i * 3], y = Pp[i * 3 + 1], z = Pp[i * 3 + 2];
+      const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+      const f = flowAt(x, y, z);
+      let fx = f[0], fy = f[1], fz = f[2];
+      const dn = fx * nx + fy * ny + fz * nz;
+      fx -= nx * dn; fy -= ny * dn; fz -= nz * dn;
+      let l = Math.hypot(fx, fy, fz);
+      if (l < 1e-4) { fx = ny; fy = -nx; fz = 0; l = Math.hypot(fx, fy) || 1; if (l < 1e-3) { fx = 0; fy = nz; fz = -ny; l = Math.hypot(fy, fz) || 1; } }
+      fx /= l; fy /= l; fz /= l;
+      FL[i * 3] = fx; FL[i * 3 + 1] = fy; FL[i * 3 + 2] = fz;
+      AC[i * 3] = ny * fz - nz * fy; AC[i * 3 + 1] = nz * fx - nx * fz; AC[i * 3 + 2] = nx * fy - ny * fx;
+      if (aux) aux[i * 4 + 2] = Math.round(clamp(f[3], 0, 7) * 32);
+    }
+    // 邻接（CSR）
+    const I = geo.index.array, deg = new Uint32Array(n + 1);
+    for (let t = 0; t < I.length; t++) deg[I[t] + 1] += 2;
+    for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
+    const adj = new Uint32Array(deg[n]), fill = deg.slice(0, n);
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2];
+      adj[fill[a]++] = b; adj[fill[a]++] = c; adj[fill[b]++] = a; adj[fill[b]++] = c; adj[fill[c]++] = a; adj[fill[c]++] = b;
+    }
+    const step = (i, j, F) => 0.5 * ((F[i * 3] + F[j * 3]) * (Pp[j * 3] - Pp[i * 3]) + (F[i * 3 + 1] + F[j * 3 + 1]) * (Pp[j * 3 + 1] - Pp[i * 3 + 1]) + (F[i * 3 + 2] + F[j * 3 + 2]) * (Pp[j * 3 + 2] - Pp[i * 3 + 2]));
+    // 广度优先积分
+    const seen = new Uint8Array(n), queue = new Uint32Array(n);
+    for (let s0 = 0; s0 < n; s0++) {
+      if (seen[s0]) continue;
+      seen[s0] = 1; let qh = 0, qt = 0; queue[qt++] = s0;
+      while (qh < qt) {
+        const i = queue[qh++];
+        for (let k = deg[i]; k < deg[i + 1]; k++) {
+          const j = adj[k];
+          if (seen[j]) continue;
+          seen[j] = 1;
+          eng[j * 2] = eng[i * 2] + step(i, j, AC);
+          eng[j * 2 + 1] = eng[i * 2 + 1] + step(i, j, FL);
+          queue[qt++] = j;
+        }
+      }
+    }
+    // Jacobi 松弛
+    let cur = eng, nxt = new Float32Array(n * 2);
+    for (let it = 0; it < 48; it++) {
+      for (let i = 0; i < n; i++) {
+        let sa = 0, sb = 0, c = 0;
+        for (let k = deg[i]; k < deg[i + 1]; k++) { const j = adj[k]; sa += cur[j * 2] - step(i, j, AC); sb += cur[j * 2 + 1] - step(i, j, FL); c++; }
+        if (c) { nxt[i * 2] = sa / c; nxt[i * 2 + 1] = sb / c; } else { nxt[i * 2] = cur[i * 2]; nxt[i * 2 + 1] = cur[i * 2 + 1]; }
+      }
+      const t = cur; cur = nxt; nxt = t;
+    }
+    eng.set(cur);
+  }
+  geo.setAttribute('eng', new THREE.BufferAttribute(eng, 2));
+  if (aux) geo.attributes.aux.needsUpdate = true;
+  return geo;
+}
+export { bakeAux, bakeEng };
 
 /** 单个生肖坐像的头、身网格（名义坐标）。lod 0 = 近景，1 = 远景 */
 export function buildZodiacGeometry(index, lod = 0, detail = 1) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-  const F = zodiacFigure(index);
+  const Fg = zodiacFigure(index);
   const f = 1 / Math.sqrt(Math.max(0.05, detail));
-  const ch = [0.0024, 0.005][lod] * f, cb = [0.008, 0.014][lod] * f;
+  const ch = [0.0026, 0.0052][lod] * f, cb = [0.006, 0.0115][lod] * f;
   const pad = (b, p) => ({ min: b.min.map((v) => v - p), max: b.max.map((v) => v + p) });
-  const hb = pad(F.headBounds, ch * 2), bb = pad(F.bodyBounds, cb * 2);
-  const head = meshSDF(F.headSdf, { min: hb.min, max: hb.max, cell: ch, smooth: 1, smoothFactor: 0.4, project: 1, bandScale: 1.6 });
-  const body = meshSDF(F.bodySdf, { min: bb.min, max: bb.max, cell: cb, smooth: 1, smoothFactor: 0.45, project: 1, bandScale: 1.6 });
-  bakeAux(head, F.sdf, { aoDist: 0.035, cavDist: 0.003 });
-  bakeAux(body, F.sdf, { aoDist: 0.08, cavDist: 0.008 });
+  const hb = pad(Fg.headBounds, ch * 2), bb = pad(Fg.bodyBounds, cb * 2);
+  const head = meshSDF(Fg.headSdf, { min: hb.min, max: hb.max, cell: ch, smooth: 1, smoothFactor: 0.35, project: 1, bandScale: 1.6 });
+  const body = meshSDF(Fg.bodySdf, { min: bb.min, max: bb.max, cell: cb, smooth: 1, smoothFactor: 0.35, project: 1, bandScale: 1.6 });
+  bakeAux(head, Fg.sdf, { aoDist: 0.035, cavDist: 0.003 });
+  bakeAux(body, Fg.sdf, { aoDist: 0.07, cavDist: 0.006 });
+  bakeEng(head, Fg.flowAt);
+  bakeEng(body, null);
   const ms = typeof performance !== 'undefined' ? Math.round(performance.now() - t0) : 0;
   console.log(`[zodiac] ${ZODIAC_CN[index]} lod${lod}: head ${head.index.count / 3} + body ${body.index.count / 3} tris, ${ms} ms`);
-  return { head, body, spout: F.spout, spoutDir: F.spoutDir };
+  return { head, body, spout: Fg.spout, spoutDir: Fg.spoutDir };
 }
 
 /** 缓存版本（浏览器从 generated/ 读取；缺失时现场构建） */
@@ -676,16 +1048,19 @@ export async function zodiacGeometries(index, lod = 0, detail = 1) {
   const get = () => (built ||= buildZodiacGeometry(index, lod, detail));
   const head = await loadOrBuild(name + '-head', () => get().head);
   const body = await loadOrBuild(name + '-body', () => get().body);
-  const F = built || zodiacFigure(index);
-  return { head, body, spout: F.spout, spoutDir: F.spoutDir };
+  const Fg = built || zodiacFigure(index);
+  return { head, body, spout: Fg.spout, spoutDir: Fg.spoutDir };
 }
 
-/** 本地预览用：返回 { sdf, center, radius } */
+/** 本地预览用 */
 export function previewHead(index) {
   const H = zodiacHeadLocal(ZODIAC[index]);
   return { sdf: H.sdf, center: [0, 0.02, 0.03], radius: H.R * 0.75 };
 }
 export function previewFigure(index) {
-  const F = zodiacFigure(index);
-  return { sdf: F.sdf, center: [0, 0.65, 0.1], radius: 0.75 };
+  const Fg = zodiacFigure(index);
+  return { sdf: Fg.sdf, center: [0, 0.55, 0.1], radius: 0.7 };
 }
+
+// 供 animals.js 复用的雕刻小件
+export { P as partOf, E as partE, ER as partER, C as partC, BX as partBX, T as partT, earPart, eyeParts, locks, boxSeg, pair as partPair };

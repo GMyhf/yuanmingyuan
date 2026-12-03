@@ -15,7 +15,7 @@ vec3 tBump;
 
 // 园区外轮廓（与 heightfield.gardenSD 一致）
 float tRoundRect(vec2 p, vec2 c, vec2 h, float r){ vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float tGardenSD(vec2 p){ return min(tRoundRect(p, vec2(275.0, -25.0), vec2(925.0, 675.0), 40.0), tRoundRect(p, vec2(1675.0, 175.0), vec2(475.0, 875.0), 40.0)); }
+float tGardenSD(vec2 p){ return min(tRoundRect(p, vec2(275.0, -25.0), vec2(925.0, 675.0), 40.0), tRoundRect(p, vec2(1675.0, 135.0), vec2(475.0, 915.0), 40.0)); }
 
 // 值噪声 fbm 的梯度（数值差分），用于法线扰动
 vec2 tGrad(vec2 p, int oct){

@@ -101,65 +101,200 @@ function clouds(P, x, y, w, h, rnd, color, gold) {
   }
 }
 function dragon(P, x, y, w, h, rnd) {
-  // 金龙（意象）：粗壮波浪龙身（描深金边、鳞点）、背鳍、四爪、龙头、火焰珠、周围金云
-  const amp = h * 0.2, cy = y + h * 0.52;
-  const body = (t) => [x + w * (0.14 + 0.7 * t), cy + Math.sin(t * Math.PI * 2.2 + 0.6) * amp * (0.7 + 0.3 * t)];
-  const path = (g, off = 0) => { for (let i = 0; i <= 48; i++) { const t = i / 48; const [px, py] = body(t); if (!i) g.moveTo(px, py + off); else g.lineTo(px, py + off); } };
-  P.stroke(C.goldD, h * 0.2, (g) => path(g), true);
-  P.stroke(C.gold, h * 0.15, (g) => path(g), true);
-  // 鳞
-  for (let i = 2; i < 46; i += 2) { const [px, py] = body(i / 48); P.fill(C.goldD, (g) => g.arc(px, py, h * 0.025, 0, Math.PI * 2), true); }
-  // 背鳍
-  for (let i = 3; i < 44; i += 4) { const [px, py] = body(i / 48); P.fill(C.gold, (g) => { g.moveTo(px - h * 0.03, py - h * 0.06); g.lineTo(px, py - h * 0.16); g.lineTo(px + h * 0.04, py - h * 0.06); }, true); }
-  // 爪
-  for (let k = 0; k < 4; k++) {
-    const [px, py] = body(0.16 + k * 0.2);
-    const sgn = k % 2 ? -1 : 1;
-    P.goldLine(h * 0.04, (g) => { g.moveTo(px, py); g.lineTo(px + h * 0.1, py + sgn * h * 0.18); g.lineTo(px + h * 0.18, py + sgn * h * 0.2); });
-    for (let f = -1; f <= 1; f++) P.goldLine(h * 0.02, (g) => { g.moveTo(px + h * 0.18, py + sgn * h * 0.2); g.lineTo(px + h * 0.24, py + sgn * h * (0.2 + f * 0.05)); });
+  // 金龙（和玺）：渐细的龙身（深金描边 + 浅金腹甲 + 鳞片）、火焰背鳍、四足三爪、
+  // 张口龙头（双角、怒目、须髯、火焰鬃）、火焰尾；前方火焰珠，周围金云。龙头朝左。
+  const c = P.c;
+  const amp = h * 0.2, cy = y + h * 0.54;
+  const ph0 = rnd() * 0.6;
+  const C0 = (t) => [x + w * (0.17 + 0.78 * t), cy + Math.sin(t * Math.PI * 2.3 + 0.4 + ph0) * amp * (0.75 + 0.25 * t)];
+  const th = (t) => h * 0.12 * (1 - 0.78 * Math.pow(t, 1.25)) + h * 0.012;
+  const N = 64;
+  const pts = [], nrm = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, p = C0(t), q = C0(Math.min(1, t + 0.01)), o = C0(Math.max(0, t - 0.01));
+    let dx = q[0] - o[0], dy = q[1] - o[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    pts.push(p); nrm.push([-dy, dx]);
   }
-  // 龙头：鬃毛 + 角 + 口
-  const [hx, hy] = body(0);
-  P.fill(C.gold, (g) => g.ellipse(hx - h * 0.04, hy, h * 0.15, h * 0.11, -0.2, 0, Math.PI * 2), true);
-  P.goldLine(h * 0.03, (g) => { g.moveTo(hx, hy - h * 0.08); g.lineTo(hx + h * 0.1, hy - h * 0.25); g.moveTo(hx - h * 0.05, hy - h * 0.08); g.lineTo(hx + h * 0.02, hy - h * 0.27); });
-  P.fill(C.goldD, (g) => g.arc(hx - h * 0.09, hy - h * 0.02, h * 0.025, 0, Math.PI * 2), true);
-  P.goldLine(h * 0.02, (g) => { g.moveTo(hx - h * 0.18, hy + h * 0.02); g.quadraticCurveTo(hx - h * 0.3, hy + h * 0.12, hx - h * 0.22, hy + h * 0.2); });
+  const side = (s, k = 1) => pts.map((p, i) => [p[0] + nrm[i][0] * th(i / N) * s * k, p[1] + nrm[i][1] * th(i / N) * s * k]);
+  const up = side(-1), dn = side(1);
+  const outline = (g, k = 1) => { const u = side(-1, k), d = side(1, k); g.moveTo(u[0][0], u[0][1]); for (const q of u) g.lineTo(q[0], q[1]); for (let i = d.length - 1; i >= 0; i--) g.lineTo(d[i][0], d[i][1]); g.closePath(); };
+  // 背鳍（火焰形，沿上缘）
+  for (let i = 4; i < N - 4; i += 3) {
+    const [px, py] = up[i], [nx, ny] = nrm[i], t = i / N, s = h * 0.09 * (1 - 0.6 * t);
+    P.fill(C.goldD, (g) => { g.moveTo(px - s * 0.4, py); g.quadraticCurveTo(px - nx * s * 1.4 - s * 0.6, py - ny * s * 1.4, px - nx * s * 1.6 + s * 0.3, py - ny * s * 1.6); g.quadraticCurveTo(px - nx * s * 0.6 + s * 0.2, py - ny * s * 0.6, px + s * 0.5, py); }, true);
+  }
+  // 足（四足，上下交替），三爪
+  for (let k = 0; k < 4; k++) {
+    const i = Math.round(N * (0.1 + k * 0.2)), [px, py] = pts[i], sg = k % 2 ? -1 : 1;
+    const ex = px + h * 0.06, ey = py + sg * h * 0.2, fx = ex + h * 0.12, fy = ey + sg * h * 0.04;
+    P.stroke(C.goldD, h * 0.07, (g) => { g.moveTo(px, py); g.quadraticCurveTo(px - h * 0.04, ey, ex, ey); g.lineTo(fx, fy); }, true);
+    P.stroke(C.gold, h * 0.045, (g) => { g.moveTo(px, py); g.quadraticCurveTo(px - h * 0.04, ey, ex, ey); g.lineTo(fx, fy); }, true);
+    // 肘毛（火焰）
+    P.fill(C.goldD, (g) => { g.moveTo(ex - h * 0.02, ey); g.quadraticCurveTo(ex - h * 0.12, ey + sg * h * 0.02, ex - h * 0.16, ey - sg * h * 0.06); g.quadraticCurveTo(ex - h * 0.07, ey - sg * h * 0.01, ex + h * 0.02, ey - sg * h * 0.03); }, true);
+    for (let f = -1; f <= 1; f++) P.stroke(C.gold, h * 0.022, (g) => { g.moveTo(fx, fy); g.quadraticCurveTo(fx + h * 0.06, fy + f * h * 0.05, fx + h * 0.07, fy + f * h * 0.07 + sg * h * 0.03); }, true);
+  }
+  // 龙身
+  P.fill(C.goldD, (g) => outline(g, 1.22), true);
+  P.fill(C.gold, (g) => outline(g, 1.0), true);
+  // 腹甲（下缘一条浅金带，分节）
+  const belly = side(1, 0.55);
+  P.stroke('#f3d78a', h * 0.035, (g) => { g.moveTo(belly[2][0], belly[2][1]); for (let i = 2; i < N - 6; i++) g.lineTo(belly[i][0], belly[i][1]); }, true);
+  for (let i = 3; i < N - 6; i += 2) { const [bx, by] = belly[i], [nx, ny] = nrm[i]; P.stroke(C.goldD, 1.2, (g) => { g.moveTo(bx - nx * h * 0.02, by - ny * h * 0.02); g.lineTo(bx + nx * h * 0.02, by + ny * h * 0.02); }, true); }
+  // 鳞片：两行交错的小弧
+  for (let row = -1; row <= 0; row++) for (let i = 4 + (row & 1); i < N - 4; i += 2) {
+    const t = i / N, [px, py] = pts[i], [nx, ny] = nrm[i];
+    const off = (row + 0.25) * th(t) * 0.9, rr = th(t) * 0.42;
+    const cx2 = px + nx * off, cy2 = py + ny * off;
+    const ang = Math.atan2(nrm[i][0], -nrm[i][1]);
+    P.stroke(C.goldD, Math.max(1, h * 0.012), (g) => g.arc(cx2, cy2, rr, ang + Math.PI * 0.5, ang + Math.PI * 1.5), true);
+  }
+  // 尾：火焰尾
+  const [tx, ty] = pts[N];
+  for (let f = 0; f < 4; f++) P.fill(C.gold, (g) => { g.moveTo(tx, ty); g.quadraticCurveTo(tx + h * 0.12, ty + (f - 1.5) * h * 0.06, tx + h * (0.18 + 0.03 * f), ty + (f - 1.5) * h * 0.1); g.quadraticCurveTo(tx + h * 0.08, ty + (f - 1.5) * h * 0.03, tx, ty + h * 0.01); }, true);
+  // 龙头（朝左）：上颌、下颌张开，鼻卷，怒目，双角，须髯，火焰鬃
+  const [hx, hy] = pts[0];
+  const s = h * 0.13;
+  for (let f = 0; f < 5; f++) P.fill(C.goldD, (g) => { const a = -0.3 - f * 0.35; g.moveTo(hx + s * 0.3, hy - s * 0.3); g.quadraticCurveTo(hx + s * (0.9 + Math.cos(a) * 0.4), hy + s * Math.sin(a) * 1.5, hx + s * (1.6 + f * 0.15), hy + s * (Math.sin(a) * 1.4 + 0.2)); g.quadraticCurveTo(hx + s * 1.0, hy + s * Math.sin(a) * 0.6, hx + s * 0.4, hy + s * 0.1); }, true);
+  P.fill(C.gold, (g) => { g.moveTo(hx + s * 0.6, hy - s * 0.6); g.quadraticCurveTo(hx - s * 0.2, hy - s * 1.0, hx - s * 1.3, hy - s * 0.45); g.quadraticCurveTo(hx - s * 1.55, hy - s * 0.35, hx - s * 1.45, hy - s * 0.1); g.lineTo(hx - s * 0.4, hy - s * 0.02); g.quadraticCurveTo(hx + s * 0.3, hy + s * 0.25, hx + s * 0.7, hy + s * 0.2); g.closePath(); }, true);
+  P.fill(C.gold, (g) => { g.moveTo(hx - s * 0.3, hy + s * 0.1); g.lineTo(hx - s * 1.2, hy + s * 0.55); g.quadraticCurveTo(hx - s * 1.25, hy + s * 0.7, hx - s * 1.05, hy + s * 0.7); g.lineTo(hx + s * 0.4, hy + s * 0.45); g.closePath(); }, true);
+  P.fill('#9b2a1c', (g) => { g.moveTo(hx - s * 0.3, hy + s * 0.02); g.lineTo(hx - s * 1.2, hy - s * 0.05); g.lineTo(hx - s * 1.1, hy + s * 0.45); g.closePath(); });
+  P.stroke(C.goldD, Math.max(1, s * 0.08), (g) => { g.moveTo(hx - s * 1.45, hy - s * 0.25); g.quadraticCurveTo(hx - s * 1.65, hy - s * 0.55, hx - s * 1.35, hy - s * 0.62); }, true);
+  P.fill(C.white, (g) => g.ellipse(hx - s * 0.35, hy - s * 0.48, s * 0.2, s * 0.15, 0, 0, Math.PI * 2));
+  P.fill(C.black, (g) => g.arc(hx - s * 0.4, hy - s * 0.48, s * 0.08, 0, Math.PI * 2));
+  for (const k of [0, 1]) P.stroke(C.goldD, s * 0.14, (g) => { g.moveTo(hx + s * (0.1 + k * 0.25), hy - s * 0.7); g.quadraticCurveTo(hx + s * (0.4 + k * 0.3), hy - s * 1.5, hx + s * (1.2 + k * 0.3), hy - s * (1.7 - k * 0.2)); }, true);
+  for (const k of [0, 1]) P.stroke(C.gold, Math.max(1, s * 0.06), (g) => { g.moveTo(hx - s * 1.3, hy - s * 0.3); g.bezierCurveTo(hx - s * 1.9, hy - s * (0.9 + k * 0.4), hx - s * 1.2, hy - s * (1.3 + k * 0.3), hx - s * (1.8 + k * 0.4), hy - s * (1.9 + k * 0.2)); }, true);
+  P.stroke(C.gold, Math.max(1, s * 0.05), (g) => { g.moveTo(hx - s * 0.9, hy + s * 0.6); g.bezierCurveTo(hx - s * 1.2, hy + s * 1.2, hx - s * 0.4, hy + s * 1.0, hx - s * 0.7, hy + s * 1.6); }, true);
   // 火焰珠
-  const fx = x + w * 0.04, fy = cy - amp * 0.9;
-  P.fill('#c8462a', (g) => g.arc(fx, fy, h * 0.07, 0, Math.PI * 2));
-  for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2; P.goldLine(h * 0.018, (g) => { g.moveTo(fx + Math.cos(a) * h * 0.08, fy + Math.sin(a) * h * 0.08); g.lineTo(fx + Math.cos(a + 0.3) * h * 0.14, fy + Math.sin(a + 0.3) * h * 0.14); }); }
+  const fx = x + w * 0.045, fy = cy - amp * 0.7;
+  const R = h * 0.075;
+  for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; P.fill(C.gold, (g) => { g.moveTo(fx + Math.cos(a - 0.3) * R, fy + Math.sin(a - 0.3) * R); g.quadraticCurveTo(fx + Math.cos(a) * R * 1.9, fy + Math.sin(a) * R * 1.9, fx + Math.cos(a + 0.45) * R * 2.1, fy + Math.sin(a + 0.45) * R * 2.1); g.quadraticCurveTo(fx + Math.cos(a + 0.3) * R * 1.3, fy + Math.sin(a + 0.3) * R * 1.3, fx + Math.cos(a + 0.3) * R, fy + Math.sin(a + 0.3) * R); }, true); }
+  const rg = c.createRadialGradient(fx - R * 0.3, fy - R * 0.3, R * 0.1, fx, fy, R);
+  rg.addColorStop(0, '#f7c77a'); rg.addColorStop(0.6, '#d0502c'); rg.addColorStop(1, '#8a2414');
+  P.fill(rg, (g) => g.arc(fx, fy, R, 0, Math.PI * 2));
+  P.stroke(C.gold, Math.max(1, R * 0.12), (g) => { for (let t = 0; t < 4 * Math.PI; t += 0.3) { const rr = R * 0.8 * (1 - t / (4.4 * Math.PI)); const px = fx + Math.cos(t) * rr, py = fy + Math.sin(t) * rr; if (!t) g.moveTo(px, py); else g.lineTo(px, py); } }, true);
   // 金云
-  clouds(P, x + w * 0.55, y + h * 0.02, w * 0.3, h * 0.3, rnd, C.gold, true);
+  clouds(P, x + w * 0.5, y + h * 0.0, w * 0.32, h * 0.26, rnd, C.gold, true);
+  clouds(P, x + w * 0.25, y + h * 0.78, w * 0.3, h * 0.22, rnd, C.gold, true);
 }
 function xuanhua(P, cx, cy, r, base, light) {
-  // 旋花：同心花瓣环（头路瓣、二路瓣）+ 旋眼
-  for (let ring = 2; ring >= 0; ring--) {
-    const rr = r * (0.4 + ring * 0.3), n = 6 + ring * 3;
+  // 旋花：外圈二路瓣（旋转的逗号形瓣，退晕：白 → 浅 → 本色，墨线勾边）+ 内圈头路瓣 + 旋眼（螺旋）+ 四角栀花
+  const c = P.c;
+  const ring = (rIn, rOut, n, rot, cA, cB) => {
     for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + ring * 0.3;
-      P.fill(ring % 2 ? light : base, (g) => g.ellipse(cx + Math.cos(a) * rr * 0.75, cy + Math.sin(a) * rr * 0.75, rr * 0.32, rr * 0.2, a, 0, Math.PI * 2));
-      P.stroke(C.white, Math.max(1, r * 0.035), (g) => g.ellipse(cx + Math.cos(a) * rr * 0.75, cy + Math.sin(a) * rr * 0.75, rr * 0.32, rr * 0.2, a, 0, Math.PI * 2));
+      const a0 = (k / n) * Math.PI * 2 + rot, da = (Math.PI * 2) / n;
+      const path = (g) => {
+        g.moveTo(cx + Math.cos(a0) * rIn, cy + Math.sin(a0) * rIn);
+        g.quadraticCurveTo(cx + Math.cos(a0 + da * 0.1) * rOut * 1.05, cy + Math.sin(a0 + da * 0.1) * rOut * 1.05, cx + Math.cos(a0 + da * 0.7) * rOut, cy + Math.sin(a0 + da * 0.7) * rOut);
+        g.quadraticCurveTo(cx + Math.cos(a0 + da * 1.05) * rOut * 0.8, cy + Math.sin(a0 + da * 1.05) * rOut * 0.8, cx + Math.cos(a0 + da) * rIn, cy + Math.sin(a0 + da) * rIn);
+        g.closePath();
+      };
+      const gr = c.createRadialGradient(cx, cy, rIn, cx, cy, rOut);
+      gr.addColorStop(0, C.white); gr.addColorStop(0.35, cA); gr.addColorStop(1, cB);
+      P.fill(gr, path);
+      P.stroke(C.black, Math.max(1, r * 0.025), path);
     }
+  };
+  ring(r * 0.5, r * 1.0, 10, 0.2, light === C.white ? '#9fc0d8' : light, base);
+  ring(r * 0.26, r * 0.56, 7, -0.4, '#d8e6ee', base);
+  P.fill(C.lv, (g) => g.arc(cx, cy, r * 0.25, 0, Math.PI * 2));
+  P.stroke(C.gold, Math.max(1.5, r * 0.05), (g) => { for (let t = 0; t < 3.2 * Math.PI; t += 0.25) { const rr = r * 0.22 * (1 - t / (3.6 * Math.PI)); const px = cx + Math.cos(t) * rr, py = cy + Math.sin(t) * rr; if (!t) g.moveTo(px, py); else g.lineTo(px, py); } }, true);
+  P.stroke(C.black, Math.max(1, r * 0.03), (g) => g.arc(cx, cy, r * 0.25, 0, Math.PI * 2));
+  // 栀花（四角四瓣小花）
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const px = cx + sx * r * 0.98, py = cy + sy * r * 0.82;
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; P.fill(C.white, (g) => g.ellipse(px + Math.cos(a) * r * 0.09, py + Math.sin(a) * r * 0.09, r * 0.09, r * 0.05, a, 0, Math.PI * 2)); }
+    P.fill(C.gold, (g) => g.arc(px, py, r * 0.04, 0, Math.PI * 2), true);
   }
-  P.fill(C.gold, (g) => g.arc(cx, cy, r * 0.2, 0, Math.PI * 2), true);
-  P.stroke(C.black, Math.max(1, r * 0.03), (g) => g.arc(cx, cy, r * 0.2, 0, Math.PI * 2));
+}
+function pine(c, x, y, s, col) {
+  // 一株小松：斜干 + 几簇扁平松针团
+  c.strokeStyle = '#5a4030'; c.lineWidth = Math.max(1, s * 0.07); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + s * 0.2, y - s * 0.5, x - s * 0.1, y - s); c.stroke();
+  c.fillStyle = col;
+  for (const [dx, dy, w] of [[-0.1, -1.0, 0.45], [0.18, -0.72, 0.38], [-0.22, -0.55, 0.3], [0.05, -0.38, 0.28]]) { c.beginPath(); c.ellipse(x + dx * s, y + dy * s, w * s, w * s * 0.28, -0.1, 0, Math.PI * 2); c.fill(); }
 }
 function landscape(P, x, y, w, h, rnd) {
-  // 包袱心：淡彩山水（远山、近树、水面）
+  // 包袱心：青绿山水（远山石青石绿退晕 + 皴线、湖水与小舟、近岸松石、亭子、飞鸟），或花鸟（按种子交替）
   const c = P.c;
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
-  const grd = c.createLinearGradient(0, y, 0, y + h); grd.addColorStop(0, '#f2ecda'); grd.addColorStop(1, '#e2d8bd');
+  const grd = c.createLinearGradient(0, y, 0, y + h); grd.addColorStop(0, '#f4eedc'); grd.addColorStop(1, '#e6dcc0');
   c.fillStyle = grd; c.fillRect(x, y, w, h);
-  for (let layer = 0; layer < 3; layer++) {
-    const col = ['#a9b8b6', '#7f9a8c', '#4f6f5c'][layer];
-    c.fillStyle = col; c.beginPath(); c.moveTo(x, y + h);
-    const base = y + h * (0.55 + layer * 0.12);
-    for (let i = 0; i <= 24; i++) { const t = i / 24; c.lineTo(x + w * t, base - h * (0.12 + 0.25 * Math.abs(Math.sin(t * (3 + layer) + rnd() * 0.5 + layer))) * (1 - layer * 0.2)); }
+  if (rnd() < 0.35) { flowerBird(c, x, y, w, h, rnd); c.restore(); return; }
+  // 远山 → 中山
+  const layers = [['#b7c6c4', '#dfe3d6', 0.42], ['#6f9a92', '#c9d5c2', 0.52], ['#3f7a6c', '#9bb59a', 0.6]];
+  for (let L = 0; L < layers.length; L++) {
+    const [top, bot, base] = layers[L];
+    const g2 = c.createLinearGradient(0, y + h * (base - 0.3), 0, y + h * (base + 0.08)); g2.addColorStop(0, top); g2.addColorStop(1, bot);
+    c.fillStyle = g2; c.beginPath(); c.moveTo(x, y + h);
+    const peaks = [];
+    const ph = rnd() * 6, fq = 2.2 + L * 1.3;
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      const yy = y + h * base - h * (0.08 + 0.22 * Math.pow(Math.abs(Math.sin(t * fq + ph)), 1.5) * (1 - L * 0.15) + 0.04 * Math.sin(t * 17 + L));
+      c.lineTo(x + w * t, yy); peaks.push([x + w * t, yy]);
+    }
     c.lineTo(x + w, y + h); c.fill();
+    // 皴线
+    c.strokeStyle = L === 2 ? '#24483f' : '#5d7c74'; c.lineWidth = Math.max(1, h * 0.006);
+    for (let i = 2; i < 38; i += 3) { const [px, py] = peaks[i]; c.beginPath(); c.moveTo(px, py + h * 0.01); c.quadraticCurveTo(px + w * 0.01, py + h * 0.05, px - w * 0.005, py + h * 0.09); c.stroke(); }
   }
-  // 小树点
-  for (let i = 0; i < 8; i++) { c.fillStyle = '#2d4a35'; c.beginPath(); c.arc(x + w * rnd(), y + h * (0.7 + rnd() * 0.2), h * 0.04, 0, Math.PI * 2); c.fill(); }
+  // 水面
+  c.fillStyle = '#dfe2d2'; c.fillRect(x, y + h * 0.66, w, h * 0.34);
+  c.strokeStyle = '#a9b5ad'; c.lineWidth = Math.max(1, h * 0.005);
+  for (let i = 0; i < 10; i++) { const yy = y + h * (0.7 + rnd() * 0.25), xx = x + w * rnd(); c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx + w * 0.06, yy); c.stroke(); }
+  // 小舟
+  const bx = x + w * (0.25 + rnd() * 0.4), by = y + h * 0.78;
+  c.fillStyle = '#4b3a2c'; c.beginPath(); c.moveTo(bx - w * 0.03, by); c.quadraticCurveTo(bx, by + h * 0.025, bx + w * 0.03, by); c.closePath(); c.fill();
+  c.fillRect(bx - w * 0.002, by - h * 0.05, Math.max(1, w * 0.003), h * 0.05);
+  // 近岸石 + 松 + 亭
+  const sx = rnd() < 0.5 ? x + w * 0.08 : x + w * 0.7;
+  c.fillStyle = '#6e7a6a'; c.beginPath(); c.moveTo(sx, y + h * 0.86); c.quadraticCurveTo(sx + w * 0.05, y + h * 0.66, sx + w * 0.12, y + h * 0.7); c.quadraticCurveTo(sx + w * 0.2, y + h * 0.72, sx + w * 0.22, y + h * 0.86); c.closePath(); c.fill();
+  pine(c, sx + w * 0.06, y + h * 0.72, h * 0.32, '#2e5a44');
+  pine(c, sx + w * 0.15, y + h * 0.74, h * 0.24, '#3d6b50');
+  const tx = sx + w * 0.11, ty = y + h * 0.69;
+  c.fillStyle = '#7a2a1e'; c.fillRect(tx - w * 0.012, ty - h * 0.07, Math.max(1, w * 0.004), h * 0.07); c.fillRect(tx + w * 0.008, ty - h * 0.07, Math.max(1, w * 0.004), h * 0.07);
+  c.fillStyle = '#3c4446'; c.beginPath(); c.moveTo(tx - w * 0.03, ty - h * 0.065); c.quadraticCurveTo(tx, ty - h * 0.1, tx, ty - h * 0.13); c.quadraticCurveTo(tx, ty - h * 0.1, tx + w * 0.03, ty - h * 0.065); c.closePath(); c.fill();
+  // 飞鸟
+  c.strokeStyle = '#3a3a3a'; c.lineWidth = Math.max(1, h * 0.006);
+  for (let i = 0; i < 3; i++) { const px = x + w * (0.4 + rnd() * 0.3), py = y + h * (0.12 + rnd() * 0.12), s = h * 0.02; c.beginPath(); c.moveTo(px - s, py); c.quadraticCurveTo(px - s * 0.4, py - s * 0.6, px, py); c.quadraticCurveTo(px + s * 0.4, py - s * 0.6, px + s, py); c.stroke(); }
   c.restore();
+}
+function flowerBird(c, x, y, w, h, rnd) {
+  // 花鸟：一枝折枝花（梅/桃）+ 立在枝上的小鸟
+  c.strokeStyle = '#4a3426'; c.lineCap = 'round';
+  const bx = x + w * 0.1, by = y + h * 0.95;
+  const br = [[bx, by, x + w * 0.45, y + h * 0.45, h * 0.035], [x + w * 0.45, y + h * 0.45, x + w * 0.85, y + h * 0.3, h * 0.022], [x + w * 0.3, y + h * 0.66, x + w * 0.35, y + h * 0.2, h * 0.018]];
+  for (const [x0, y0, x1, y1, lw] of br) { c.lineWidth = lw; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + w * 0.05, (y0 + y1) / 2 + h * 0.08, x1, y1); c.stroke(); }
+  const pink = rnd() < 0.5;
+  for (let i = 0; i < 16; i++) {
+    const t = rnd(), b = br[Math.floor(rnd() * 3)];
+    const px = b[0] + (b[2] - b[0]) * t + (rnd() - 0.5) * w * 0.03, py = b[1] + (b[3] - b[1]) * t + (rnd() - 0.5) * h * 0.06;
+    const r = h * (0.025 + rnd() * 0.02);
+    c.fillStyle = pink ? '#e9a6a6' : '#f5f2ea';
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; c.beginPath(); c.arc(px + Math.cos(a) * r * 0.6, py + Math.sin(a) * r * 0.6, r * 0.55, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#d09030'; c.beginPath(); c.arc(px, py, r * 0.25, 0, Math.PI * 2); c.fill();
+  }
+  // 小鸟
+  const qx = x + w * 0.52, qy = y + h * 0.4;
+  c.fillStyle = '#4c5f7a'; c.beginPath(); c.ellipse(qx, qy, w * 0.05, h * 0.07, -0.4, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e8e0cc'; c.beginPath(); c.ellipse(qx + w * 0.01, qy + h * 0.025, w * 0.03, h * 0.04, -0.4, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#3b4a60'; c.beginPath(); c.arc(qx - w * 0.04, qy - h * 0.06, h * 0.04, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#c87a2a'; c.beginPath(); c.moveTo(qx - w * 0.065, qy - h * 0.065); c.lineTo(qx - w * 0.085, qy - h * 0.055); c.lineTo(qx - w * 0.065, qy - h * 0.05); c.fill();
+  c.strokeStyle = '#3b4a60'; c.lineWidth = h * 0.02; c.beginPath(); c.moveTo(qx + w * 0.04, qy + h * 0.04); c.lineTo(qx + w * 0.1, qy + h * 0.12); c.stroke();
+}
+function jujin(P, x, y, w, h, rnd, shape) {
+  // 聚锦：找头里的小画框（扇面 / 圆光 / 海棠），框内小景
+  const c = P.c;
+  c.save();
+  const path = (g) => {
+    if (shape === 0) { g.ellipse(x + w / 2, y + h / 2, w * 0.45, h * 0.42, 0, 0, Math.PI * 2); }
+    else if (shape === 1) { const cx = x + w / 2, cy = y + h * 1.05; g.arc(cx, cy, h * 0.95, Math.PI * 1.22, Math.PI * 1.78); g.arc(cx, cy, h * 0.35, Math.PI * 1.78, Math.PI * 1.22, true); g.closePath(); }
+    else { for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; const k = 0.8 + 0.2 * Math.abs(Math.cos(2 * a)); const px = x + w / 2 + Math.cos(a) * w * 0.45 * k, py = y + h / 2 + Math.sin(a) * h * 0.42 * k; if (!i) g.moveTo(px, py); else g.lineTo(px, py); } g.closePath(); }
+  };
+  P.fill(C.white, path);
+  c.beginPath(); path(c); c.clip();
+  landscape(P, x, y, w, h, rnd);
+  c.restore();
+  P.stroke(C.gold, Math.max(2, h * 0.04), path, true);
 }
 
 // 一条彩画带：区域 (x0,y0,w,h)，按"檩 / 垫板 / 枋"三段
@@ -179,8 +314,8 @@ function drawBand(P, style, x0, y0, w, h, seed) {
       P.rect(C.black, x0, py + ph - 3, w, 3);
       continue;
     }
-    if (isDian) {
-      // 垫板：朱红地，和玺画金龙/行龙，旋子画小池子，苏式画卡子
+    if (isDian && style !== 'suzhi') {
+      // 垫板：朱红地，和玺画金龙/行龙，旋子画小池子
       P.rect(C.zhu, x0, py, w, ph);
       if (style === 'hexi') { for (let k = 0; k < 3; k++) dragon(P, x0 + w * (0.08 + k * 0.3), py, w * 0.25, ph, rnd); }
       else if (style === 'xuanzi') { for (let k = 0; k < 6; k++) clouds(P, x0 + w * (0.05 + k * 0.155), py + ph * 0.1, w * 0.12, ph * 0.8, rnd, C.lv, false); }
@@ -188,11 +323,12 @@ function drawBand(P, style, x0, y0, w, h, seed) {
       P.goldRect(x0, py, w, 3); P.goldRect(x0, py + ph - 3, w, 3);
       continue;
     }
-    // 底色
-    P.rect(main, x0, py, w, ph);
+    // 底色（苏式垫板：朱红地）
+    P.rect(isDian ? C.zhu : main, x0, py, w, ph);
+    if (isDian) { clouds(P, x0 + w * 0.06, py + ph * 0.15, w * 0.2, ph * 0.7, rnd, C.lv, false); clouds(P, x0 + w * 0.74, py + ph * 0.15, w * 0.2, ph * 0.7, rnd, C.lv, false); }
     // 箍头（两端）
     const gt = w * 0.035;
-    for (const ex of [x0, x0 + w - gt]) {
+    for (const ex of isDian ? [] : [x0, x0 + w - gt]) {
       P.rect(alt, ex, py, gt, ph);
       P.goldRect(ex + gt * 0.15, py, gt * 0.08, ph); P.goldRect(ex + gt * 0.77, py, gt * 0.08, ph);
       if (style === 'hexi') P.goldRect(ex + gt * 0.45, py, gt * 0.1, ph);
@@ -201,7 +337,9 @@ function drawBand(P, style, x0, y0, w, h, seed) {
     const fx0 = x0 + w * 0.34, fx1 = x0 + w * 0.66;
     if (style === 'suzhi') {
       // 包袱：半圆形大画框（只在檩/枋两段画出对应的上/下部分）
-      const bx = x0 + w * 0.5, bw = w * 0.24, top = y0 + h * 0.3, bot = y0 + h * 0.99;
+      const bx = x0 + w * 0.5, bw = w * 0.24, top = y0 + h * 0.03, bot = y0 + h * 0.99;
+      // 找头：聚锦小画框（檩、枋各一对，形状交替）
+      if (!isDian) for (const [jx, k] of [[x0 + w * 0.17, 0], [x0 + w * 0.72, 1]]) jujin(P, jx, py + ph * 0.12, w * 0.1, ph * 0.76, mulberry32(seed * 3 + pi * 7 + k), (pi + k) % 3);
       c.save(); c.beginPath(); c.rect(x0, py, w, ph); c.clip();
       P.c.save(); P.m.save();
       // 烟云退晕（多层轮廓）
@@ -218,7 +356,7 @@ function drawBand(P, style, x0, y0, w, h, seed) {
       landscape(P, bx - bw, top, bw * 2, bot - top, mulberry32(seed + 7));
       c.restore();
       // 卡子（软卡子：卷草）
-      for (const sx of [x0 + w * 0.12, x0 + w * 0.82]) clouds(P, sx, py + ph * 0.15, w * 0.06, ph * 0.7, rnd, C.gold, true);
+      if (!isDian) for (const sx of [x0 + w * 0.07, x0 + w * 0.88]) clouds(P, sx, py + ph * 0.15, w * 0.05, ph * 0.7, rnd, C.gold, true);
       continue;
     }
     // 藻头与枋心分界的"圭线光"/ 括号线

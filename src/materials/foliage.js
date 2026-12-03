@@ -104,7 +104,7 @@ roughnessFactor = clamp(roughnessFactor - 0.12 * vFol.y, 0.3, 1.0);
 `;
 
 const FOL_AO = /* glsl */ `
-cgAO = mix(0.45, 1.0, clamp(vFol.x, 0.0, 1.0)) * uAmb;
+cgAO = mix(0.52, 1.0, clamp(vFol.x, 0.0, 1.0)) * uAmb;
 // foliage: rough, sub-pixel leaves → much weaker sky reflection than a smooth surface
 reflectedLight.indirectSpecular *= 0.3 * cgAO;
 // 叶片卡片的边缘法线在逆光时会产生白色闪点：直射高光压到很弱
@@ -131,15 +131,16 @@ const FOL_EMISSIVE = /* glsl */ `
 // was OkLab L 0.36-0.47 vs refs 0.21-0.33 and the grade had to pull greens down; sunlit tips of broadleaf / shrubs warmer
 // and more saturated (vegetation request), less blue in the crown interiors
 // 每个树种：color × 图集 × gain ≈ 线性反照率；柳/槐偏黄绿，松柏偏蓝黑绿（ART_BIBLE：0.04–0.15）
+// r2：阔叶与松类 deepK 上调 ~0.06–0.08（低机位近景大树的背光面不再发黑）
 const SPECIES = {
   bai: { relief: 0.6, amb: 1.0, gain: 2.6, up: 0.18, color: '#a3a896', rough: 0.8, tip: [1.35, 1.3, 0.75], deep: [0.95, 1.0, 0.95], dry: [1.08, 1.02, 0.85], tipAmt: 0.85, deepK: 0.42, transl: 0.45, vari: 1.1 },
-  pine: { amb: 1.05, gain: 1.65, up: 0.3, color: '#949e86', rough: 0.7, tip: [1.25, 1.22, 0.8], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.82], tipAmt: 0.6, deepK: 0.34, transl: 0.45, vari: 0.8 },
-  baipi: { amb: 1.05, gain: 1.9, up: 0.3, color: '#9aa68a', rough: 0.7, tip: [1.25, 1.22, 0.85], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.85], tipAmt: 0.6, deepK: 0.36, transl: 0.45, vari: 0.8 },
-  willow: { amb: 1.1, gain: 1.35, up: 0.35, color: '#a8ac86', rough: 0.6, tip: [1.3, 1.25, 0.7], deep: [0.85, 0.95, 0.85], dry: [1.12, 1.05, 0.8], tipAmt: 0.7, deepK: 0.4, transl: 0.85, vari: 0.8 },
-  huai: { amb: 1.1, gain: 2.0, up: 0.3, color: '#9aa07a', rough: 0.6, tip: [1.38, 1.3, 0.7], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.75, deepK: 0.36, transl: 0.7, vari: 0.9 },
-  elm: { amb: 1.1, gain: 2.0, up: 0.3, color: '#949a74', rough: 0.6, tip: [1.35, 1.28, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.7, deepK: 0.36, transl: 0.65, vari: 0.9 },
-  ginkgo: { amb: 1.1, gain: 1.4, up: 0.3, color: '#9aa47e', rough: 0.55, tip: [1.3, 1.28, 0.72], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.06, 0.78], tipAmt: 0.7, deepK: 0.38, transl: 0.8, vari: 0.8 },
-  wutong: { amb: 1.1, gain: 1.7, up: 0.3, color: '#9ca27c', rough: 0.55, tip: [1.3, 1.26, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.04, 0.8], tipAmt: 0.7, deepK: 0.36, transl: 0.85, vari: 0.85 },
+  pine: { amb: 1.05, gain: 1.65, up: 0.3, color: '#949e86', rough: 0.7, tip: [1.25, 1.22, 0.8], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.82], tipAmt: 0.6, deepK: 0.4, transl: 0.45, vari: 0.8 },
+  baipi: { amb: 1.05, gain: 1.9, up: 0.3, color: '#9aa68a', rough: 0.7, tip: [1.25, 1.22, 0.85], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.85], tipAmt: 0.6, deepK: 0.42, transl: 0.45, vari: 0.8 },
+  willow: { amb: 1.1, gain: 1.35, up: 0.35, color: '#a8ac86', rough: 0.6, tip: [1.3, 1.25, 0.7], deep: [0.85, 0.95, 0.85], dry: [1.12, 1.05, 0.8], tipAmt: 0.7, deepK: 0.47, transl: 0.85, vari: 0.8 },
+  huai: { amb: 1.1, gain: 2.0, up: 0.3, color: '#9aa07a', rough: 0.6, tip: [1.38, 1.3, 0.7], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.75, deepK: 0.44, transl: 0.7, vari: 0.9 },
+  elm: { amb: 1.1, gain: 2.0, up: 0.3, color: '#949a74', rough: 0.6, tip: [1.35, 1.28, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.7, deepK: 0.43, transl: 0.65, vari: 0.9 },
+  ginkgo: { amb: 1.1, gain: 1.4, up: 0.3, color: '#9aa47e', rough: 0.55, tip: [1.3, 1.28, 0.72], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.06, 0.78], tipAmt: 0.7, deepK: 0.45, transl: 0.8, vari: 0.8 },
+  wutong: { amb: 1.1, gain: 1.7, up: 0.3, color: '#9ca27c', rough: 0.55, tip: [1.3, 1.26, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.04, 0.8], tipAmt: 0.7, deepK: 0.44, transl: 0.85, vari: 0.85 },
   peach: { amb: 1.1, gain: 1.7, up: 0.3, color: '#a0a49c', rough: 0.6, tip: [1.15, 1.15, 1.0], deep: [0.85, 0.95, 0.9], dry: [1.05, 1.0, 0.95], tipAmt: 0.5, deepK: 0.4, transl: 0.7, vari: 0.9 },
   bamboo: { amb: 1.1, gain: 1.6, up: 0.3, color: '#a0a87e', rough: 0.55, tip: [1.3, 1.26, 0.7], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.05, 0.75], tipAmt: 0.7, deepK: 0.38, transl: 0.85, vari: 0.9 },
   shrub: { amb: 1.1, gain: 2.1, up: 0.3, color: '#8a9270', rough: 0.72, tip: [1.38, 1.3, 0.7], deep: [0.8, 0.95, 0.9], dry: [1.15, 1.02, 0.75], tipAmt: 0.75, deepK: 0.34, transl: 0.5, vari: 1.0 },

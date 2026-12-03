@@ -52,13 +52,57 @@ export function hallCN(s, { rng, detail, lod }) {
     columnColor: same(s.colColor, C.green) ? 'green' : 'red',
     plaque: s.plaque !== false,
     beasts: s.beasts ?? (s.dougong ? 3 : 0),
+    storeys: s.storeys, upperHeight: s.upperHeight, doors2: s.doors2,
     rng, detail, lod,
   });
 }
 
-/** 楼阁上层（落在 tower 下层的平座上；无台基） */
-export function upperCN(s, { rng, detail, lod }) {
-  return hallCN({ ...s, platH: 0.01, steps: 'none', balustrade: false }, { rng, detail, lod });
+/**
+ * 楼阁规格（lower / upper 两段，可选 third）→ ARCH.buildTower（arch-cn 第 2 轮楼阁：下层檐廊/敞厅、腰檐、平坐镂空木栏杆、上层）。
+ * arch-cn 尚无 buildTower 时退回 buildHall({ storeys: 2 })。
+ */
+export function towerCN(s, opt) {
+  const lo = s.lower || {}, up = s.upper || {};
+  if (typeof ARCH.buildTower !== 'function') {
+    const d2 = { front: doorsOf(up.front, 'windows'), back: doorsOf(up.back, 'windows'), sides: up.sideWindows ? 'windows' : 'wall' };
+    return hallCN({
+      ...lo, name: s.name, n: lo.n || up.n, mb: lo.mb || up.mb, d: lo.d ?? up.d,
+      roof: up.roof || 'xieshan', juan: up.juan, tile: up.tile, ridgeColor: up.ridgeColor,
+      colColor: lo.colColor || up.colColor, panelColor: lo.panelColor || up.panelColor,
+      storeys: 2, upperHeight: up.colH, doors2: d2, plaque: s.plaque, beasts: s.beasts ?? 0,
+    }, opt);
+  }
+  const n = lo.n || up.n || 3, mb = lo.mb || up.mb || 3.6;
+  const green = same(lo.colColor || up.colColor, C.green);
+  const platH = lo.platH ?? 0.6;
+  const storeys = s.storeys || 2;
+  const doors = [
+    { front: doorsOf(lo.front, 'mixed'), back: doorsOf(lo.back, 'windows'), sides: lo.sideWalls === 'open' ? 'open' : 'windows' },
+    { front: doorsOf(up.front, 'windows'), back: doorsOf(up.back, 'windows'), sides: up.sideWindows === false ? 'wall' : 'windows' },
+  ];
+  if (storeys > 2) doors.push({ front: 'windows', back: 'windows', sides: 'windows' });
+  return ARCH.buildTower({
+    name: s.name || 'tower',
+    storeys,
+    bays: halfBays(n, mb, lo.dec ?? 0.9),
+    depth: lo.d ?? up.d,
+    heights: [lo.colH, up.colH, s.thirdH].filter((v) => v !== undefined),
+    lower: s.lowerMode || 'gallery',
+    gallery: lo.porch || undefined,
+    setback: s.setback,
+    balcony: { out: s.balcony, pattern: s.railPattern || 'wan', style: s.railStyle || 'xunzhang', ...(s.railColors || {}) },
+    doors,
+    roof: (up.juan ? 'juanpeng_' : '') + (up.roof || 'xieshan'),
+    tiles: tilesOf(up.tile ? up : s),
+    dougong: s.dougong ? 'sandou' : 'none',
+    painting: s.painting || 'suzhi',
+    columnColor: green ? 'green' : 'red',
+    lattice: same(lo.panelColor || up.panelColor, C.green) ? 'green' : 'red',
+    platform: { height: platH, material: platH >= 1.0 ? 'marble' : 'bluestone', balustrade: false, steps: lo.steps || 'front' },
+    plaque: s.plaque !== false,
+    beasts: s.beasts ?? 0,
+    ...opt,
+  });
 }
 
 /** 亭规格 → ARCH.buildPavilion */

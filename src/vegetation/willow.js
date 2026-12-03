@@ -191,24 +191,28 @@ export function buildWillow(seed) {
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 3, [12, 7, 5, 4], 0.012);
     const rC = new RNG('w0' + seed);
-    emitCore(blob, 6, [8, 6], 0.55, rC);
-    emitStrands(card, strands(300, rC, 1.0), true);
+    emitCore(blob, 6, [8, 6], 0.5, rC);
+    // r2：柳丝更多、更窄（每条只代表几根下垂枝），近看不再像一幅幅布帘
+    emitStrands(card, strands(640, rC, 0.62), true);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD1
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 1, [7, 4], 0.05);
     const rC = new RNG('w1' + seed);
-    emitCore(blob, 10, [7, 5], 0.85, rC, 0.3, 0.25);
-    emitStrands(card, strands(140, rC, 1.45), false);
+    // r2：中景不再靠大叶团撑体积（像水母），而是更多、更宽的柳丝成层垂挂；叶团缩小、压暗，只遮内部空洞
+    emitCore(blob, 7, [7, 5], 0.6, rC, 0.15, 0.0);
+    const s1 = strands(300, rC, 1.35);
+    emitStrands(card, s1.slice(0, 120), true);
+    emitStrands(card, s1.slice(120), false);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD2
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 0, [5], 0.1);
     const rC = new RNG('w2' + seed);
-    emitCore(blob, 9, [6, 4], 1.05, rC, 0.6, 0.3);
-    emitStrands(card, strands(45, rC, 2.3), false);
+    emitCore(blob, 8, [6, 4], 0.8, rC, 0.4, 0.1);
+    emitStrands(card, strands(150, rC, 2.0), false);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD3

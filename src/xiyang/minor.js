@@ -11,6 +11,9 @@ import { pavedSlab, poolBasin, offsetPoly, orient, flatPoly } from './site.js';
 import { finial, shell, cScroll, cartouche, rosette } from './ornament.js';
 import { addTopiary } from './topiary.js';
 import { heightAt } from '../world/heightfield.js';
+import { muralMaterial } from './mural.js';
+
+const PLANE = new THREE.PlaneGeometry(1, 1);
 
 // =====================================================================================  养雀笼
 /** 原点 = 西立面中点地坪，+Z = 西 */
@@ -89,7 +92,7 @@ export function buildFangwaiguan(o = {}) {
   pools.push({ name: '方外观圆池', outline: offsetPoly(orient(ring), -0.45), level: lv });
   jets.push({ pos: [0, lv + 0.2, 14], dir: [0, 1, 0], height: 3.5, kind: 'vertical', pool: '方外观圆池' });
   let v = 0;
-  for (const s of [-1, 1]) for (const z of [6, 12, 18]) addTopiary(B, v % 2 ? 'cone' : 'tiered', [s * 12, 0, z], 3.2, { variant: v++, detail: d });
+  for (const s of [-1, 1]) for (const z of [6, 12, 18]) addTopiary(B, v % 2 ? 'tcone' : 'tiered', [s * 12, 0, z], 3.2, { variant: v++, detail: d });
   return { B, jets, pools, bbox: { min: [-18, -1, -14], max: [18, 17, 22] } };
 }
 
@@ -133,17 +136,46 @@ export function buildXianfashan(o = {}) {
     { h: 4.2, order: 'ionic', cols: 'single', colD: 0.36, win: { w: 1.4, h: 3.0, sill: 0.1, top: 'arch', kind: 'open' }, ent: { H: 0.6, P: 0.4 } },
   ], roof: { H: 3.4, mat: 'roofY', trim: 'roofG', finial: 'urn', finialH: 1.2, over: 1.0, lift: 0.5, flare: 0.4 } });
   B.pop();
-  // 东西两门（三券门墙）
+  // 东西两门（r2：三券穿堂门楼——前后两道券门立面，中间三条筒拱门洞，顶上平台栏杆）
+  const gateSpec = (dd) => ({ x0: -9, x1: 9, y0: 0, T: 1.2, bays: [5.4, 7.2, 5.4], detail: dd, storeys: [{ h: 7.2, order: 'corinthian', pil: { w: 0.7, p: 0.22, panel: true, double: true }, win: { w: 3.0, h: 3.8, sill: 0, top: 'arch', kind: 'through', crown: 'shell' }, bayWin: { 1: { w: 3.8, h: 4.4, sill: 0, top: 'arch', kind: 'through', crown: 'cartouche' } }, ent: { H: 0.9, P: 0.55, full: true } }] });
+  const Dg = 7.0;
+  const holes = [[-6.3, 3.0, 3.8], [0, 3.8, 4.4], [6.3, 3.0, 3.8]];
   for (const [gx, rot] of [[o.gateW ?? -52, -Math.PI / 2], [o.gateE ?? 24, Math.PI / 2]]) {
-    const gy = Math.max(H(gx, -8), H(gx, 8), H(gx, 0)) + 0.05;
-    B.push(); B.translate(gx, gy, 0); B.rotateY(rot);
-    facade(B, { x0: -9, x1: 9, y0: 0, T: 1.2, bays: [5.4, 7.2, 5.4], detail: d * 0.8, storeys: [{ h: 7.2, order: 'corinthian', pil: { w: 0.7, p: 0.22, panel: true, double: true }, win: { w: 3.0, h: 3.8, sill: 0, top: 'arch', kind: 'open', crown: 'shell' }, bayWin: { 1: { w: 3.8, h: 4.4, sill: 0, top: 'arch', kind: 'open', crown: 'cartouche' } }, ent: { H: 0.9, P: 0.55, full: true } }] });
-    box(B.marble, [-9, -0.8, -1.2], [9, 0.02, 0], 0, [0.2, 0, 0.2, 0]);
-    // 门洞背面的深色（穿堂）
-    const cv = B.carved; cv.push(); cv.translate(0, 8.1, 0.05); for (const s of [-1, 1]) cScroll(cv, [s * 0.3, 1.8], [s * 4.5, 0.2], 0.45, { kind: 'S', side: s, w: 0.34, t: 0.38 }); cv.translate(0, 1.8, 0); finial(cv, 1.6, 'urn', { detail: d }); cv.pop();
+    const gy = Math.max(H(gx, -8), H(gx, 8), H(gx, 0), H(gx - 4, 0), H(gx + 4, 0)) + 0.05;
+    B.push(); B.translate(gx, gy, 0); B.rotateY(rot); B.translate(0, 0, Dg / 2);
+    facade(B, gateSpec(d * 0.8));
+    B.push(); B.translate(0, 0, -Dg); B.rotateY(Math.PI); facade(B, gateSpec(d * 0.55)); B.pop();
+    // 台基与门洞地面
+    box(B.stone, [-9.4, -0.9, -Dg - 0.4], [9.4, 0.04, 0.4], 0.02, [0.2, 0.3, 0.2, 5.08]);
+    // 两端山墙 + 门洞之间的实心墙体（顶面以下）
+    const mb = B.marble;
+    for (const s of [-1, 1]) box(mb, [s > 0 ? 8.4 : -9, 0, -Dg + 1.2], [s > 0 ? 9 : -8.4, 7.2, -1.2], 0, [0.1, 0.1, 0.3, 3.05]);
+    // 筒拱门洞：侧墙 + 拱腹（深处更暗）+ 洞间填充
+    let xPrev = -8.4;
+    for (const [cx, w, hh] of holes) {
+      const r = w / 2, ys = hh - r;
+      box(mb, [xPrev, 0, -Dg + 1.2], [cx - r, 7.2, -1.2], 0, [0.1, 0.1, 0.3, 3.05]);
+      // 拱腹（内表面，法线朝内）
+      surface(B.carved, (u, v, out) => { const a = Math.PI * (1 - u); out[0] = cx + r * Math.cos(a); out[1] = ys + r * Math.sin(a); out[2] = -1.2 - v * (Dg - 2.4); }, 16, 4, { flip: true, aux: (u, v) => [0.55 + 0.35 * Math.sin(Math.PI * v), 0.1, 0.3, 0] });
+      for (const sd of [-1, 1]) {
+        const x = cx + sd * r;
+        const za = sd < 0 ? -1.2 : -Dg + 1.2, zb = sd < 0 ? -Dg + 1.2 : -1.2; // 法线朝门洞内
+        B.carved.quadP([x, 0, za], [x, 0, zb], [x, ys, zb], [x, ys, za], [0.6, 0.1, 0.3, 0]);
+      }
+      // 拱顶以上的填充墙
+      box(mb, [cx - r, hh, -Dg + 1.2], [cx + r, 7.2, -1.2], 0, [0.1, 0.1, 0.3, 3.05]);
+      xPrev = cx + r;
+    }
+    box(mb, [xPrev, 0, -Dg + 1.2], [8.4, 7.2, -1.2], 0, [0.1, 0.1, 0.3, 3.05]);
+    // 门洞地面（条石，湿暗）
+    flatPoly(B.stone, [[-8.4, -1.2], [8.4, -1.2], [8.4, -Dg + 1.2], [-8.4, -Dg + 1.2]], 0.05, [0.5, 0, 0, 5.06]);
+    // 顶部平台 + 栏杆 + 中央涡卷山花
+    box(B.stone, [-9.3, 8.1, -Dg - 0.3], [9.3, 8.35, 0.3], 0.02, [0.05, 0.4, 0.1, 5.08]);
+    balustrade(B, [[-9, 0.1], [9, 0.1], [9, -Dg - 0.1], [-9, -Dg - 0.1]], 8.35, 0.9, { closed: true, postEvery: 2.4, finial: 'urn', finialH: 0.6, detail: d * 0.6 });
+    const cv = B.carved; cv.push(); cv.translate(0, 8.35, 0.05); for (const s of [-1, 1]) cScroll(cv, [s * 0.3, 1.8], [s * 4.5, 0.2], 0.45, { kind: 'S', side: s, w: 0.34, t: 0.38 }); cv.translate(0, 1.8, 0); finial(cv, 1.6, 'urn', { detail: d }); cv.pop();
     B.pop();
   }
-  return { B, jets: [], pools: [], bbox: { min: [-56, -1, -32], max: [34, 30, 32] } };
+  return { B, jets: [], pools: [], bbox: { min: [Math.min(-56, (o.gateW ?? -52) - 6), -1, -32], max: [Math.max(34, (o.gateE ?? 24) + 6), 30, 32] } };
 }
 
 // =====================================================================================  线法画
@@ -151,18 +183,24 @@ export function buildXianfashan(o = {}) {
 export function buildXianfahua(o = {}) {
   const d = o.detail ?? 1;
   const B = new XB('线法画', { detail: d, seed: 59 });
+  const extras = [];
   pavedSlab(B.stone, [[-2, -26], [28, -26], [28, 26], [-2, 26]], 0, -1.2, 0.9);
   for (let i = 0; i < 7; i++) {
     const x = 2 + i * 3.6, off = 7 + i * 2.2, L = 5.6 - i * 0.35, H = 5.6 - i * 0.3;
     for (const s of [-1, 1]) {
       B.push(); B.translate(x, 0, s * off); B.rotateY(s > 0 ? Math.PI + 0.35 : -0.35);
-      // 正面朝向中轴：粉墙画面 + 石框 + 小顶
+      // 正面朝向中轴：粉墙 + 透视画（r2：canvas 程序化画面，另成网格）+ 石框 + 小顶
       box(B.m('stucco'), [-L / 2, 0, -0.35], [L / 2, H, 0], 0, [0.05, 0, 0, 0]);
+      {
+        const pw = L - 0.3, ph = H - 0.65;
+        const m = B.xf.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.5 + ph / 2, 0.012)).multiply(new THREE.Matrix4().makeScale(pw, ph, 1));
+        extras.push({ geometry: PLANE, material: muralMaterial((i * 2 + (s > 0 ? 1 : 0)) % 6, s > 0), matrix: m });
+      }
       box(B.marble, [-L / 2 - 0.15, 0, -0.45], [L / 2 + 0.15, 0.5, 0.1], 0.02, [0.2, 0.3, 0.2, 0]);
       box(B.marble, [-L / 2 - 0.15, H, -0.45], [L / 2 + 0.15, H + 0.3, 0.1], 0.02, [0.1, 0.4, 0.2, 0]);
       for (const e of [-1, 1]) box(B.marble, [e * L / 2 - 0.15, 0.5, -0.4], [e * L / 2 + 0.15, H, 0.05], 0.01, [0.1, 0.3, 0.3, 0]);
       B.pop();
     }
   }
-  return { B, jets: [], pools: [], bbox: { min: [-2, -1, -26], max: [28, 7, 26] } };
+  return { B, jets: [], pools: [], extras, bbox: { min: [-2, -1, -26], max: [28, 7, 26] } };
 }

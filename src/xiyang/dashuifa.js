@@ -167,16 +167,22 @@ export function buildDashuifa(o = {}) {
   const lvl = poolBasin(B, outline, 0, { rim: 0.6, curbW: 0.55 });
   pools.push({ name: '大水法菊花池', outline: offsetPoly(orient(outline), -0.55), level: lvl });
   // 逐鹿：中央叠石上立鹿，十只猎犬环逐
-  const rk = B.stone;
-  for (let i = 0; i < 9; i++) { rk.push(); rk.translate(Math.cos(i * 0.7) * (i % 3) * 0.7, 0.2, pc[1] + Math.sin(i * 0.7) * (i % 3) * 0.6); rock(rk, 0.9, 0.7, 0.8, i * 2.3 + 1, d); rk.pop(); }
-  deer.push({ pos: [0, 1.15, pc[1]], facing: 180, size: 1.6 });
-  for (let k = 0; k < 8; k++) jets.push({ pos: [Math.cos(k / 8 * Math.PI * 2) * 0.35, 3.4, pc[1] + Math.sin(k / 8 * Math.PI * 2) * 0.2], dir: [Math.cos(k / 8 * Math.PI * 2) * 0.3, 1, Math.sin(k / 8 * Math.PI * 2) * 0.2], height: 3.0, kind: 'spray', pool: '大水法菊花池' });
+  // r5：逐鹿是 ref9 前景的主角——鹿像放大（像高 1.6 → 3.2 m）、立在更高更大的灰色湖石堆上（原来的青白石偏白，
+  // 在镜头 9 里读成一摊白块，把鹿淹没）；鹿角上的散喷随之抬高
+  const rk = B.m('rock');
+  for (let i = 0; i < 11; i++) { rk.push(); rk.translate(Math.cos(i * 0.7) * (i % 3) * 0.95, 0.2, pc[1] - 0.6 + Math.sin(i * 0.7) * (i % 3) * 0.7); rk.rotateY(i * 0.9); rock(rk, 1.15 - (i % 3) * 0.15, i % 3 ? 0.75 : 1.2, 1.0, i * 2.3 + 1, d); rk.pop(); }
+  // 鹿身转成斜侧（罗盘 150°，朝镜头偏东），正对镜头时只剩一条窄影；叠石堆整体后移 0.6 m，鹿腿不被前面的石头挡住
+  const deerH = 3.2, deerY = 1.35, deerZ = pc[1] - 0.4;
+  // 鹿脚下的主峰石（两块高石叠成石台，鹿蹄略陷进石面，不再悬空）
+  for (const [ox, oz, ry, sd] of [[-0.25, 0.1, 1.6, 7.7], [0.3, -0.15, 1.5, 9.1], [0.05, 0.45, 1.25, 4.4]]) { rk.push(); rk.translate(ox, 0.15, deerZ + oz); rk.rotateY(sd); rock(rk, 0.85, ry, 0.75, sd, d); rk.pop(); }
+  deer.push({ pos: [0, deerY, deerZ], facing: 150, size: deerH });
+  for (let k = 0; k < 8; k++) jets.push({ pos: [Math.cos(k / 8 * Math.PI * 2) * 0.45, deerY + deerH * 0.95, deerZ + Math.sin(k / 8 * Math.PI * 2) * 0.25], dir: [Math.cos(k / 8 * Math.PI * 2) * 0.3, 1, Math.sin(k / 8 * Math.PI * 2) * 0.2], height: 2.0, kind: 'spray', pool: '大水法菊花池' });
   for (let i = 0; i < 10; i++) {
     const side = i < 5 ? -1 : 1, j = i % 5;
     const x = side * (3.6 + j * 1.9), z = pc[1] + (j % 2 ? 1.6 : -1.2) + j * 0.3;
-    rk.push(); rk.translate(x, 0.15, z); rock(rk, 0.7, 0.45, 0.6, i * 3.1, d); rk.pop();
+    rk.push(); rk.translate(x, 0.15, z); rock(rk, 0.8, 0.5, 0.7, i * 3.1, d); rk.pop();
     const facing = (Math.atan2(-x, -(pc[1] - z)) * 180) / Math.PI;
-    hound.push({ pos: [x, 0.72, z], facing: (facing + 360) % 360, size: 0.9 });
+    hound.push({ pos: [x, 0.78, z], facing: (facing + 360) % 360, size: 1.15 }); // r5：0.9 → 1.15 m，与放大的鹿相称
     jets.push({ pos: [x - side * 0.5, 1.4, z], dir: [-side * 0.9, 0.35, 0], height: 1.2, kind: 'arc', pool: '大水法菊花池' });
   }
   // 池沿一圈小喷口 + 盆栽造型树
@@ -290,7 +296,7 @@ export function buildGuanshuifa(o = {}) {
     sweep(mb, corniceProfile(0.45, 0.25), [[-w / 2, -0.3], [w / 2, -0.3], [w / 2, 0.3], [-w / 2, 0.3]], h, { closed: true });
     B.translate(0, 0, 0.3);
     raisedPanel(cv, -w / 2 + 0.25, 0.75, w / 2 - 0.25, h - 0.3, { fp: 0.06 });
-    trophy(cv, 0, 0.75 + (h - 1.05) * 0.5, Math.min(w, h) * 0.42, d);
+    trophy(cv, 0, 0.75 + (h - 1.05) * 0.5, Math.min(w, h) * 0.52, d); // r5：战利品浮雕放大（0.42→0.52），屏风上的甲胄刀剑可读
     // 顶上卷草冠
     cv.push(); cv.translate(0, h + 0.45, -0.3);
     for (const s of [-1, 1]) cScroll(cv, [s * 0.1, 0.9], [s * w * 0.42, 0.05], 0.22, { kind: 'S', side: s, w: 0.18, t: 0.18 });

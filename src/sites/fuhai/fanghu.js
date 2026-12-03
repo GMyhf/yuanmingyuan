@@ -11,6 +11,10 @@ import { revetment, roundRect, terrace, balustrade, stairs, flatBridge, offsetPo
 import { TILE, WALL } from './mats.js';
 import { waterSDF, heightAt } from '../../world/heightfield.js';
 import { whiteWall, flowerBed } from './pengdao.js';
+import { SHOTS } from '../../world/shots.js';
+
+// 镜头 5 机位（爬山廊让出朝机位一侧的植被）
+const SHOT5_POS = (SHOTS.find((s) => s.id === 5) || { pos: [912.7, 138.6, -219.4] }).pos;
 
 // 屋面配色按 ref5 核对（第 3 轮）：
 //   水中中亭纯黄琉璃；左右两亭翠蓝琉璃（黄剪边）；
@@ -190,6 +194,16 @@ export function buildFanghu(engine, kit) {
     flowerBed(S, sx * 8, -27.5, 4.2, 3.0, YB);
     for (const z of [-23, -26.5]) S.slot('urn', sx * 2.4, YB, z, { tag: 'hall', facing: 180 });
     S.slot('urn', sx * 13.5, YB, -31.5, { kind: 'vat', tag: 'vat', size: 1.1, facing: 180 });
+    // 第 5 轮：后台前庭两翼（镜头 5 里一大片空白方砖）——横甬路通到两侧楼踏跺，楼前香炉一对，
+    // 台角峰石一座、沿栏杆盆花
+    pavedStrip(kit, S, [[sx * 12, -22.8], [sx * 37, -22.8], [sx * 37, -33]], 2.0, YB);
+    for (const x of [33, 41]) S.slot('urn', sx * x, YB, -31.4, { kind: 'incense', size: 1.3, facing: 180 });
+    S.slot('rock', sx * 47.5, YB, -30.5, { kind: 'peak', size: 2.2 });
+    for (const x of [16, 26, 45]) S.slot('urn', sx * x, YB, -21.3, { tag: 'hall', facing: 180 });
+    // 后台两翼台边（楼外 x ±44.5…±56 的空台面）：松柏成行
+    S.courtTree(sx * 50.5, YB, -44, 'pine', 10);
+    S.courtTree(sx * 50.5, YB, -56, 'cypress', 8);
+    S.courtTree(sx * 50.5, YB, -68, 'pine', 9);
   }
   balustrade(kit, splitAt(S.wp([[-55.6, -20.4], [55.6, -20.4]]), [[S.w(0, -20.4), 3.6]]), YB, { segments: true });
 
@@ -304,11 +318,19 @@ function buildWest(engine, kit, S, cx, cz) {
   (engine.slots.boat ||= []).push({ pos: [(pier[0][0] + xFT) / 2 + 4, 0, zB + 14], facing: 80, size: 6, kind: 'skiff', tag: 'boat', site: S.name });
 
   // ---- 爬山廊节点（由北向南）
+  // 第 5 轮（ref5 左侧显眼的折线）：爬山廊从西岸亭继续向北上土岗，沿岗脊三折上到岗顶六角重檐亭，
+  // 全长约 130 m、升高约 13 m；'turn' 为不设亭的折点（廊身搭交 / 跌落相接）。节点坐标相对方壶中心，
+  // 地坪全部运行时按 heightAt 取（岗形改了也不悬空、不插坡）。
   const PAV = 5.0, PH = 0.55;            // 亭柱距、亭台高
   const RP = PAV / 2 + 1.9;              // 亭台半宽
   const xDyke = (xS + xE) / 2 + 1;       // 堤上廊中线
   const nodes = [
-    { p: [shoreX(cz - 60) - 14, cz - 60], kind: 'pav', sides: 6 },
+    { p: [cx - 136, cz - 170], kind: 'pav', sides: 6, name: '翠微亭', hill: true },   // 岗顶
+    { p: [cx - 154, cz - 154], kind: 'turn', hill: true },
+    { p: [cx - 143, cz - 132], kind: 'pav', single: true, hill: true },
+    { p: [cx - 150, cz - 104], kind: 'turn', hill: true },
+    { p: [cx - 134, cz - 82], kind: 'pav', single: true, hill: true },
+    { p: [shoreX(cz - 60) - 14, cz - 60], kind: 'pav', hill: true },
     { p: [shoreX(cz - 30) - 9, cz - 30], kind: 'pav' },
     { p: [xDyke - 1, cz + 8], kind: 'pav', flat: true },
     { p: [xDyke + 0.5, cz + 31], kind: 'pav', flat: true },
@@ -322,24 +344,29 @@ function buildWest(engine, kit, S, cx, cz) {
     }
     return [lo, hi];
   };
-  const pavY = [];                        // 亭台/轩台顶面高
   for (const nd of nodes) {
     const [x, z] = nd.p;
+    if (nd.kind === 'turn') { nd.r = 0; continue; }
+    if (nd.name === '翠微亭') {
+      // 岗顶亭：朝机位一侧再让出一片（镜头 5 里亭子正落在顶边树冠之间）
+      const l = Math.hypot(SHOT5_POS[0] - x, SHOT5_POS[2] - z);
+      engine.footprints.addCircle(x + (SHOT5_POS[0] - x) / l * 9, z + (SHOT5_POS[2] - z) / l * 9, 11, 'fuhai-clear');
+    }
     if (nd.kind === 'pav') {
       const [lo, hi] = ground(x, z, RP);
       // 台面：坡地上取台座范围地形高点（一侧露出虎皮石台帮）；堤上的亭与桥头同高
       const y = nd.flat ? Math.max(YBR + 0.25, hi + 0.1) : hi + 0.15;
-      nd.r = RP; pavY.push(y);
+      nd.r = RP; nd.y = y;
       const P = [[x - RP, z - RP], [x + RP, z - RP], [x + RP, z + RP], [x - RP, z + RP]];
       revetment(kit, P, y, { style: 1, step: 2.0, yBot: lo - 0.6, batter: 0.05, capH: 0.22 });
       fillPoly(kit, offsetPoly(P, -0.5), y, 2);
       S.surfaces.push({ poly: P, y });
-      S.hallWorld(x, y, z, 90, { name: nd.sides === 6 ? '翠微亭' : undefined, w: nd.sides === 6 ? 4.2 : PAV, d: PAV, bays: 1, roof: 'cuanjian', sides: nd.sides ?? 4, double: true, tile: TILE.gray, trim: TILE.green, plinth: PH, front: 'open', back: 'open', side: 'open', rail: false, colH: 3.1, steps: false, plaque: false });
-      if (nd === nodes[4]) { stairs(kit, x + RP, zB, Math.PI / 2, 3.6, y, YBR, { cheeks: true }); fillPoly(kit, [[x + RP, zB - 2.6], [xE - 0.4, zB - 2.6], [xE - 0.4, zB + 2.6], [x + RP, zB + 2.6]], YBR + 0.01, 2); }
+      S.hallWorld(x, y, z, 90, { name: nd.name, w: nd.sides === 6 ? 4.2 : PAV, d: PAV, bays: 1, roof: 'cuanjian', sides: nd.sides ?? 4, double: !nd.single, tile: TILE.gray, trim: TILE.green, plinth: PH, front: 'open', back: 'open', side: 'open', rail: false, colH: 3.1, steps: false, plaque: false });
+      if (nd === nodes[9]) { stairs(kit, x + RP, zB, Math.PI / 2, 3.6, y, YBR, { cheeks: true }); fillPoly(kit, [[x + RP, zB - 2.6], [xE - 0.4, zB - 2.6], [xE - 0.4, zB + 2.6], [x + RP, zB + 2.6]], YBR + 0.01, 2); }
     } else {
       // 尽端临水轩（面东朝湖，ref5 左下的卷棚敞轩），坐汉白玉台
       const y = YBR + 0.45;
-      nd.r = 6; pavY.push(y);
+      nd.r = 6; nd.y = y;
       const P = [[x - 7.5, z - 5.5], [x + 7.5, z - 5.5], [x + 7.5, z + 5.5], [x - 7.5, z + 5.5]];
       terrace(kit, P, y, YBR - 0.3, { xumi: false, paveKind: 0, rim: 0.4 });
       S.surfaces.push({ poly: P, y });
@@ -347,48 +374,77 @@ function buildWest(engine, kit, S, cx, cz) {
       stairs(kit, x + 7.5, z, Math.PI / 2, 3.2, y, YBR - 0.06, { cheeks: true });
     }
   }
-  // 廊段：相邻节点之间，端点退到亭台/轩台边；跌落廊（每间水平、逐间跌落），按地形取每间地坪
+  // 廊段：相邻两座亭（台）之间为一段，中间可夹 'turn' 折点；端点退到亭台/轩台边。
+  // 地坪：两端为亭台面，中间每约 4.5 m 一个折点，取其前后半段内（含两侧檐柱位）的地形最高点 + 0.15 m，
+  // 且最多高出该值 0.6 m（第 5 轮：岗脊起伏处随地形起落，不再按两端直线架空）；坡陡则用跌落廊（每间水平）。
   const FH = 0.35;
-  for (let i = 0; i < nodes.length - 1; i++) {
-    const a = nodes[i].p, b = nodes[i + 1].p;
-    const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const ux = (b[0] - a[0]) / L2, uz = (b[1] - a[1]) / L2;
-    const ra = nodes[i].r / Math.max(Math.abs(ux), Math.abs(uz)), rb = nodes[i + 1].r / Math.max(Math.abs(ux), Math.abs(uz));
-    const pa = [a[0] + ux * ra, a[1] + uz * ra], pb = [b[0] - ux * rb, b[1] - uz * rb];
-    const ya = pavY[i] + PH - FH, yb = pavY[i + 1] + PH - FH;
-    // 中间按地形抬起：保证廊地坪高出地形 ≥ 0.15 m
-    const pts = [[pa[0] - ux * 0.4, ya, pa[1] - uz * 0.4]];
-    const Lr = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
-    // 第 4 轮：折点加密到约 4.5 m，且每个折点取其前后半段内（含两侧檐柱位）的地形最高点，廊身不再插入坡面
-    const nSub = Math.max(1, Math.round(Lr / 4.5));
-    for (let k = 1; k < nSub; k++) {
-      const t = k / nSub, x = pa[0] + (pb[0] - pa[0]) * t, z = pa[1] + (pb[1] - pa[1]) * t;
-      let need = YBR - 0.06 + 0.1 - FH;
-      for (let q = -2; q <= 2; q++) {
-        const tq = Math.min(1, Math.max(0, t + (q / 4) / nSub)), qx = pa[0] + (pb[0] - pa[0]) * tq, qz = pa[1] + (pb[1] - pa[1]) * tq;
-        for (const o of [-1.3, 0, 1.3]) need = Math.max(need, heightAt(qx - uz * o, qz + ux * o) + 0.15 - FH);
+  const [camX, , camZ] = SHOT5_POS;
+  const anchors = nodes.map((nd, i) => (nd.kind === 'turn' ? -1 : i)).filter((i) => i >= 0);
+  for (let r = 0; r < anchors.length - 1; r++) {
+    const ia = anchors[r], ib = anchors[r + 1];
+    const run = nodes.slice(ia, ib + 1);
+    const hill = run.every((nd) => nd.hill);
+    const P0 = run[0].p, P1 = run[1].p, Q0 = run[run.length - 2].p, Q1 = run[run.length - 1].p;
+    const dirOf = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const u0 = dirOf(P0, P1), u1 = dirOf(Q0, Q1);
+    const ra = run[0].r / Math.max(Math.abs(u0[0]), Math.abs(u0[1])), rb = run[run.length - 1].r / Math.max(Math.abs(u1[0]), Math.abs(u1[1]));
+    const pa = [P0[0] + u0[0] * ra, P0[1] + u0[1] * ra], pb = [Q1[0] - u1[0] * rb, Q1[1] - u1[1] * rb];
+    const legs = [pa, ...run.slice(1, -1).map((nd) => nd.p), pb];
+    const ya = run[0].y + PH - FH, yb = run[run.length - 1].y + PH - FH;
+    let total = 0;
+    for (let k = 0; k < legs.length - 1; k++) total += Math.hypot(legs[k + 1][0] - legs[k][0], legs[k + 1][1] - legs[k][1]);
+    const pts = [[pa[0] - u0[0] * 0.4, ya, pa[1] - u0[1] * 0.4]];
+    let acc = 0;
+    for (let k = 0; k < legs.length - 1; k++) {
+      const a = legs[k], b = legs[k + 1];
+      const Lr = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const ux = (b[0] - a[0]) / Lr, uz = (b[1] - a[1]) / Lr;
+      const nSub = Math.max(1, Math.round(Lr / 4.5));
+      const last = k === legs.length - 2;
+      for (let j = 1; j <= (last ? nSub - 1 : nSub); j++) {
+        const t = j / nSub, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        let need = YBR - 0.06 + 0.1 - FH;
+        for (let q = -2; q <= 2; q++) {
+          // 折点处（j = nSub）两侧都查：本段末与下一段起点一样处理（半段窗口）
+          const tq = Math.min(1, Math.max(0, t + (q / 4) / nSub)), qx = a[0] + (b[0] - a[0]) * tq, qz = a[1] + (b[1] - a[1]) * tq;
+          for (const o of [-1.3, 0, 1.3]) need = Math.max(need, heightAt(qx - uz * o, qz + ux * o) + 0.15 - FH);
+        }
+        // 折点：下一段的起始半段也要压得住，按半径 2.2 m 一圈补查
+        if (j === nSub) for (let q = 0; q < 8; q++) need = Math.max(need, heightAt(x + 2.2 * Math.cos(q * 0.785), z + 2.2 * Math.sin(q * 0.785)) + 0.15 - FH);
+        const lin = ya + (yb - ya) * ((acc + Lr * t) / total);
+        pts.push([x, Math.max(need, Math.min(lin, need + 0.6)), z]);
       }
-      const lin = ya + (yb - ya) * t;
-      pts.push([x, Math.max(lin, need), z]);
+      acc += Lr;
     }
-    pts.push([pb[0] + ux * 0.4, yb, pb[1] + uz * 0.4]);
-    const steep = Math.abs(ya - yb) / Lr > 0.06;
+    pts.push([pb[0] + u1[0] * 0.4, yb, pb[1] + u1[1] * 0.4]);
+    let steep = false;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const h = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][2] - pts[k][2]);
+      if (Math.abs(pts[k + 1][1] - pts[k][1]) / Math.max(0.5, h) > 0.06) steep = true;
+    }
     if (A) {
       // 镜头 5 里廊离机位 150 m 以上：挂落、坐凳棂格看不出，用远景 LOD（色板棂格）省三角形
       const g = A.archCorridor(pts, { d: 2.6, colH: 2.7, tile: TILE.gray, trim: TILE.green, plinth: FH, columnColor: 'red', stepped: steep }, { ...S.archCtx(), lod: 'far' });
       A.ARCH.placeOnSite(engine, g, [0, 0, 0], 180);
       g.userData.fhBoth = true; S.groups.push(g);
     }
-    engine.footprints.addPath([pa, pb], 2.4, 'fuhai-gallery');
+    engine.footprints.addPath(legs, 2.4, 'fuhai-gallery');
     for (let k = 0; k < pts.length - 1; k++) corridorFooting(kit, [pts[k][0], pts[k][2]], [pts[k + 1][0], pts[k + 1][2]], pts[k][1], pts[k + 1][1], 1.75);
-    // 廊外侧（背湖一侧）点景：松、桃、柏
-    const mx = (pa[0] + pb[0]) / 2, mz = (pa[1] + pb[1]) / 2;
-    const wx = mx - 7.5, wz = mz;
-    const sp = ['pine', 'peach', 'pine', 'cypress'][i % 4];
-    const gy = Math.max(heightAt(wx, wz), S.surfaces.some((q) => pointInPoly(wx, wz, q.poly)) ? YBR - 0.06 : -9);
-    if (waterSDF(wx, wz) > 2 || gy > 1) (engine.slots.specimen_tree ||= []).push({ pos: [wx, gy, wz], tag: sp, species: sp, size: sp === 'peach' ? 5 : 10, site: S.name });
-    // 廊与湖之间留空（不让植被散布遮住镜头 5 里的爬山廊）
-    engine.footprints.addPath([[pa[0] + 6.5, pa[1]], [pb[0] + 6.5, pb[1]]], 4.5, 'fuhai-clear');
+    for (let k = 0; k < legs.length - 1; k++) {
+      const a = legs[k], b = legs[k + 1];
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      // 岗上各段：植被让出朝机位一侧（镜头 5 俯看，廊前的树冠会把廊身盖住），树种在背机位一侧；
+      // 岸边各段沿用第 3 轮做法（廊东侧临湖留空、西侧点树）
+      let ox = 1, oz = 0;
+      if (hill) { const l = Math.hypot(camX - mx, camZ - mz); ox = (camX - mx) / l; oz = (camZ - mz) / l; }
+      const wx = mx - ox * 7.5, wz = mz - oz * 7.5;
+      const sp = ['pine', 'peach', 'pine', 'cypress'][(r + k) % 4];
+      const gy = Math.max(heightAt(wx, wz), S.surfaces.some((q) => pointInPoly(wx, wz, q.poly)) ? YBR - 0.06 : -9);
+      if (waterSDF(wx, wz) > 2 || gy > 1) (engine.slots.specimen_tree ||= []).push({ pos: [wx, gy, wz], tag: sp, species: sp, size: sp === 'peach' ? 5 : 10, site: S.name });
+      // 廊与机位之间留空（不让植被散布遮住镜头 5 里的爬山廊）
+      const off = hill ? 10 : 6.5;
+      engine.footprints.addPath([[a[0] + ox * off, a[1] + oz * off], [b[0] + ox * off, b[1] + oz * off]], hill ? 9.0 : 4.5, 'fuhai-clear');
+    }
   }
   // 堤上点景：廊西侧湖石、桃花（ref5 廊边粉桃）、临水垂柳
   const dz = [[xS - 3, cz + 22, 'peach', 5], [xS - 2, cz + 44, 'pine', 9], [xS - 3, cz + 66, 'peach', 5.5], [xE - 2, cz + 94, 'willow', 10], [xS - 4, cz + 2, 'willow', 10]];

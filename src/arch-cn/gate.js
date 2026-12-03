@@ -96,11 +96,13 @@ export function buildGate(o = {}) {
 /**
  * 牌楼（三间四柱三楼 / 一间二柱一楼）。
  * @param {object} o bays: 1|3（默认 3）；width: 明间宽（默认 4.2）；sideWidth（默认 3.2）；height: 柱高（默认 5.5）
- *   tiles（默认 yellow）；painting（默认 hexi）；material: 'wood'（朱红木柱）|'stone'（石牌坊，汉白玉）；rng；detail
+ *   tiles（默认 yellow）；painting（默认 hexi）；material: 'wood'（朱红木柱）|'stone'（石牌坊，汉白玉）；rng；detail；lod（'far' 第 5 轮）
  */
 export function buildPaifang(o = {}) {
   const rng = asRng(o.rng ?? o.seed, 'paifang');
-  const det = o.detail ?? 1;
+  // 第 5 轮：lod 'far'——斗拱退为一条彩画斗栱带、不出雀替与柱础细部，楼顶用远景屋面（无瓦垄实体、无走兽）
+  const far = o.lod === 'far';
+  const det = far ? Math.min(o.detail ?? 1, 0.4) : o.detail ?? 1;
   const kit = new Kit(o.name || 'paifang', { tileKey: tileKeyOf(o.tiles || 'yellow') });
   const nb = o.bays === 1 ? 1 : 3;
   const bw = o.width ?? 4.2, sw = o.sideWidth ?? 3.2;
@@ -125,8 +127,10 @@ export function buildPaifang(o = {}) {
     paintedBeam(kit, a + r, b - r, top - 1.5, top - 1.05, 0, 0.4, paint, 2);
     paintedBeam(kit, a + r, b - r, top - 1.05, top - 0.75, 0, 0.16, paint, 1);
     paintedBeam(kit, a + r, b - r, top - 0.75, top - 0.2, 0, 0.42, paint, 0);
-    queti(kit, a + r, top - 1.5, 0, 1, Math.min(1.0, (b - a) * 0.2), 0.5, 0.16, { swatch: 'greenG' });
-    queti(kit, b - r, top - 1.5, 0, -1, Math.min(1.0, (b - a) * 0.2), 0.5, 0.16, { swatch: 'greenG' });
+    if (!far) {
+      queti(kit, a + r, top - 1.5, 0, 1, Math.min(1.0, (b - a) * 0.2), 0.5, 0.16, { swatch: 'greenG' });
+      queti(kit, b - r, top - 1.5, 0, -1, Math.min(1.0, (b - a) * 0.2), 0.5, 0.16, { swatch: 'greenG' });
+    }
     if (main) {
       const pr = atlasRect('plaque');
       box(kit.mb('painted'), [-(b - a) * 0.22, top - 1.0, 0.18], [(b - a) * 0.22, top - 0.25, 0.26], { uv: (fi) => (fi === 0 || fi === 1 ? pr : atlasRect('swatch', 'gold', 4)) });
@@ -136,7 +140,9 @@ export function buildPaifang(o = {}) {
     box(kit.mb('painted'), [a - 0.1, yD, -0.3], [b + 0.1, yD + 0.15, 0.3], { uv: () => atlasRect('swatch', 'blueG', 4) });
     const dk = 0.06;
     const n = Math.max(2, Math.round((b - a) / (11 * dk)));
-    for (let k = 0; k <= n; k++) {
+    const gH = dougongGeometry('wucai', dk, 0, 'G');
+    if (far) box(kit.mb('painted'), [a - 0.05, yD + 0.15, -gH.proj * 0.8], [b + 0.05, yD + 0.15 + gH.height, gH.proj * 0.8], { uv: () => atlasRect('swatch', 'blueG', 4) });
+    else for (let k = 0; k <= n; k++) {
       const x = a + (k / n) * (b - a);
       for (const ang of [0, PI]) {
         const gi = dougongGeometry('wucai', dk, k % 2, 'G');
@@ -144,14 +150,13 @@ export function buildPaifang(o = {}) {
         P.push(); P.translate(x, yD + 0.15, 0); P.rotateY(ang); P.merge(gi.mb); P.pop();
       }
     }
-    const gH = dougongGeometry('wucai', dk, 0, 'G');
     // 楼顶：庑殿
     const ovh = 0.55, hx = (b - a) / 2 + ovh + 0.2, hz = 0.5 + gH.proj + ovh;
     const k0 = 0.45, k1 = 1.1, p = 1.6, T = 0.14;
     const prof = (d) => { const t = clamp(d / hz, 0, 1.2); return d * (k0 + (k1 - k0) * Math.pow(t, p) / (p + 1)); };
     const yEave = yD + 0.15 + gH.height + T - prof(ovh);
     const sub = new Kit('lou', { tileKey: kit.tileKey });
-    buildRoof(sub, { type: 'wudian', hx, hz, yEave, k0, k1, p, lift: 0.35, out: 0.3, liftLen: 1.2, tileSp: 0.18, tileR: 0.055, ridgeH: 0.45, beasts: spec.field === 'grey' ? 0 : 3, edgeW: spec.edge !== spec.field ? 0.5 : 0, soffit: hz, thick: T, detail: det, rng });
+    buildRoof(sub, { type: 'wudian', hx, hz, yEave, k0, k1, p, lift: 0.35, out: 0.3, liftLen: 1.2, tileSp: 0.18, tileR: 0.055, ridgeH: 0.45, beasts: spec.field === 'grey' ? 0 : 3, edgeW: spec.edge !== spec.field ? 0.5 : 0, soffit: hz, thick: T, detail: det, lod: far ? 'far' : undefined, rng });
     kit.absorb(sub, new THREE.Matrix4().makeTranslation((a + b) / 2, 0, 0));
   }
   // 戗杆（斜撑）

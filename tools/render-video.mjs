@@ -281,7 +281,7 @@ function encode() {
   a.push('-map', '[vout]');
   if (music) a.push('-map', '[aout]', '-c:a', 'aac', '-b:a', '256k', '-shortest');
   const venc = CODEC === 'h265'
-    ? ['-c:v', 'libx265', '-preset', PRESET, '-crf', String(CRF), '-tag:v', 'hvc1', '-x265-params', 'log-level=error:aq-mode=3']
+    ? ['-c:v', 'libx265', '-preset', PRESET, '-crf', String(CRF), '-tag:v', 'hvc1', '-x265-params', 'log-level=error:aq-mode=3:colorprim=bt709:transfer=bt709:colormatrix=bt709']
     : ['-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-profile:v', 'high', '-tune', 'film'];
   const tags = ['-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart'];
   a.push(...venc, '-r', String(FPS), ...tags, outFile);

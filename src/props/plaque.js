@@ -28,7 +28,7 @@ function drawCell(ctx, x0, y0, text, style, seed) {
   const blue = style === 'blue';
   // 地：蓝（青金）或黑漆，带细微刷纹
   const g = ctx.createLinearGradient(x0, y0, x0, y0 + CH);
-  if (blue) { g.addColorStop(0, '#1d3a78'); g.addColorStop(1, '#16306a'); } else { g.addColorStop(0, '#1a1714'); g.addColorStop(1, '#100e0c'); }
+  if (blue) { g.addColorStop(0, '#152c5e'); g.addColorStop(1, '#0f2350'); } else { g.addColorStop(0, '#1a1714'); g.addColorStop(1, '#100e0c'); }
   ctx.fillStyle = g;
   ctx.fillRect(x0, y0, CW, CH);
   let h = seed * 9301 + 49297;
@@ -42,9 +42,9 @@ function drawCell(ctx, x0, y0, text, style, seed) {
   // 字：自右向左，楷书，金色带立体感（阴影 + 高光）
   const chars = [...text].reverse();
   const n = chars.length;
-  const pad = CH * 0.1;
+  const pad = CH * 0.06;
   const cell = Math.min((CW - pad * 2) / n, CH * 0.95);
-  const fs = Math.floor(Math.min(cell * 0.86, CH * 0.74));
+  const fs = Math.floor(Math.min(cell * 0.94, CH * 0.8)); // r5：字放大（原 0.86 / 0.74），4K 近看字占匾心约七成高
   ctx.font = `bold ${fs}px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -112,11 +112,12 @@ export function buildPlaques(slots) {
     // 字多时加宽一点
     const n = [...text].length;
     if (n >= 4 && w / h < 3.0) w = h * 3.0;
-    const fw = Math.min(0.14 * h + 0.04, 0.16);
+    const fw = Math.min(0.11 * h + 0.03, 0.14);
     const rotY = headingToRotY(s.facing ?? 180);
     const m = M(s.pos[0], s.pos[1], s.pos[2], rotY);
     // 边框：四条贴金木枋（外缘倒角感：内外两层）
-    Fr.set({ col: C.gold, z: 0.3, w: 1, ao: 1, cav: 0, edge: 0.5 });
+    // r5：贴金边框改为偏暖的赤金（原 C.gold 在天光下发灰白，像纸板），框条收窄
+    Fr.set({ col: [0.8, 0.52, 0.17], z: 0.32, w: 1, ao: 1, cav: 0, edge: 0.5 });
     const d = 0.1;
     const bar = (x, y, bw, bh, dz, dd) => Fr.box(bw, bh, dd, m.clone().multiply(M(x, y, dz + dd / 2)));
     bar(0, h / 2 - fw / 2, w, fw, -0.005, d);

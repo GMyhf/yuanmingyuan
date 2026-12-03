@@ -6,6 +6,7 @@
 //     --jobs N      并行进程数（默认 = CPU 核数的一半，最多 6）
 //     --skip a,b    跳过某些条目        --prune    删除本次没有产出的旧版本文件（默认只列出）
 //     --dry         只生成、不写文件：列出"当前生成器会产出的文件名"与 generated/ 里的旧文件（清理前核对用）
+//                   --dry --prune：不重写文件，只删除旧文件（perf r5；有任务失败时不删）
 //     --keep f.json 另外保留这些名字（render.mjs --cache-used 导出的页面实际用到的烘焙名）
 import fs from 'node:fs';
 import os from 'node:os';
@@ -93,11 +94,17 @@ async function bakeAll() {
   for (const f of all) if (keep.has(f) && !written.has(f)) console.log(`  ${f}  （--keep：页面在用、本次未产出）`);
   if (opt('dry', false)) console.log(`[bake] --dry：当前生成器产出 ${written.size} 个名字，其中 generated/ 里已有 ${all.filter((f) => written.has(f)).length} 个`);
   const stale = all.filter((f) => !written.has(f) && !keep.has(f));
-  if (opt('dry', false) && opt('prune', false)) { console.log('[bake] --dry 与 --prune 不能同时用'); process.exit(2); }
+  // perf r5：--dry --prune = 只按"当前生成器会产出的名字"清理旧文件，不重写在用的文件。
+  // 任何一个烘焙任务失败时不删除（失败任务的产物不在 written 里，会被误判为旧文件）。
+  const prune = opt('prune', false) && !failed.length;
+  if (opt('prune', false) && failed.length) console.log('[bake] 有任务失败：本次不执行 --prune');
+  const sizeOf = (list) => list.reduce((s, f) => s + fs.statSync(path.join(GEN, f)).size, 0);
+  console.log(`[bake] generated/ 清理前：${all.length} 个文件，${(sizeOf(all) / 1e6).toFixed(0)} MB`);
   if (stale.length) {
-    console.log(`[bake] 本次没有产出的旧文件 ${stale.length} 个${opt('prune', false) ? '（--prune：已删除）' : '（加 --prune 删除）'}：`);
-    for (const f of stale) { console.log('  ' + f); if (opt('prune', false)) fs.rmSync(path.join(GEN, f)); }
+    console.log(`[bake] 本次没有产出的旧文件 ${stale.length} 个，${(sizeOf(stale) / 1e6).toFixed(0)} MB${prune ? '（--prune：已删除）' : '（加 --prune 删除）'}：`);
+    for (const f of stale) { console.log('  ' + f); if (prune) fs.rmSync(path.join(GEN, f)); }
   }
+  if (prune) { const left = fs.readdirSync(GEN).filter((f) => f.endsWith('.bin')); console.log(`[bake] generated/ 清理后：${left.length} 个文件，${(sizeOf(left) / 1e6).toFixed(0)} MB`); }
   console.log(`[bake] all done in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${(total / 1e6).toFixed(0)} MB${failed.length ? '; FAILED: ' + failed.join(', ') : ''}`);
   if (failed.length) process.exit(1);
 }

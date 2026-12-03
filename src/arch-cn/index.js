@@ -3,7 +3,7 @@
 export { buildHall, gateLeaves } from './hall.js';
 export { buildPavilion } from './pavilion.js';
 export { buildCorridor } from './corridor.js';
-export { buildWall, buildGardenWall } from './wall.js';
+export { buildWall, buildGardenWall, buildWaterGate } from './wall.js';
 export { buildGate, buildPaifang } from './gate.js';
 export { buildBridge, buildPavingPath } from './bridge.js';
 export { buildRoof } from './roof.js';

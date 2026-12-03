@@ -126,9 +126,10 @@ export function buildHaiyantang(o = {}) {
   }
   // 下跑（r3）：更宽（4.8 m）更长（20 级 × 0.42 m）的弧形大台阶——自中间平台西缘向西下行并向外弯出 60°，
   // 两跑的脚落在广场两侧（ref8：两翼环抱扇形水池，阶脚外展到画面 0.2/0.8）
-  const riseL = 0.15, treadL = 0.42;
-  const lenL = Math.round(yM / riseL) * treadL;
-  const xL = xM0 + 2.5, Th = Math.PI / 3, Rl = lenL / Th, sw = 2.4;
+  // r5：环抱更大（ref8 两跑下段的大弧把生肖池整个抱住）：弧角 60°→75°、弧半径 8.0→9.5 m（踏面随之 0.42→0.62 m），
+  // 阶脚落到广场两侧更靠前处；两角大台座相应外移
+  const riseL = 0.15;
+  const xL = xM0 + 2.5, Th = (Math.PI * 5) / 12, Rl = 9.5, sw = 2.4;
   const arcXZ = (s, th, r) => [s * (xL + Rl - r * Math.cos(th)), 8.0 + r * Math.sin(th)];
   const thOf = (x, z) => Math.atan2(z - 8.0, xL + Rl - Math.abs(x));
   const yArc = (x, z) => (z < 8.0 ? yM : yM * (1 - Math.min(1, Math.max(0, thOf(x, z) / Th))));
@@ -157,6 +158,16 @@ export function buildHaiyantang(o = {}) {
     balustrade(B, [[s * xM0, 4.0], [s * (xM0 - 0.2), 8.0 - 0.1]], yM, 1.1, { postEvery: 4, solid: true, detail: d });
     cascadeRail(B, [[s * (xM0 - 0.2), 8.0 - 0.1], ...inner], yArc, 1.1, jets, '海晏堂生肖池', d);
     balustrade(B, [[s * (xM0 + 4.9), 0.4], [s * (xM0 + 4.9), 8.0], ...outer.slice(1)], yArc, 1.1, { postEvery: 2.3, finial: 'urn', finialH: 0.9, solid: true, detail: d });
+    // r5：阶脚两侧的涡卷栏头（ref8 栏杆末端的大卷草）：方墩 + 竖向 S 形大涡卷，卷头朝外
+    for (const r of [Rl - sw - 0.15, Rl + sw + 0.15]) {
+      const [fx, fz] = arcXZ(s, Th, r);
+      const ang = Math.atan2(s * Math.sin(Th), Math.cos(Th)); // 阶脚处的下行方向
+      box(B.marble, [fx - 0.45, 0, fz - 0.45], [fx + 0.45, 0.5, fz + 0.45], 0.03, [0.2, 0.4, 0.3, 0]);
+      const cv = B.carved;
+      cv.push(); cv.translate(fx, 0, fz); cv.rotateY(ang - Math.PI / 2);
+      cScroll(cv, [-0.15, 1.75], [0.85, 0.45], 0.42, { kind: 'S', side: 1, w: 0.34, t: 0.36 });
+      cv.pop();
+    }
     for (let k = 0; k < 12; k++) {
       const [x0, z0] = outer[k], [x1, z1] = outer[k + 1];
       const y0 = yArc(x0, z0), y1 = yArc(x1, z1);
@@ -184,7 +195,7 @@ export function buildHaiyantang(o = {}) {
     mb.push(); mb.translate(0, yL - 2.9, lz + 0.05); rosette(mb, 0.5, { petals: 10, detail: d }); mb.pop();
     jets.push({ pos: [0, 4.2, lz + 0.7], dir: [0, 0.3, 1], height: 2.2, kind: 'arc', pool: '海晏堂生肖池' });
     // 贝壳下的叠石堆（ref8：横贯池后的一大片叠石）
-    const rk = B.stone;
+    const rk = B.m('rock'); // r5：灰湖石（原青白石偏白）
     for (let i = 0; i < 17; i++) {
       const t = i / 16, x = (t - 0.5) * 10.5 * (0.8 + 0.2 * Math.sin(i * 2.1)), zz = lz + 1.0 + (i % 3) * 0.75 + Math.abs(t - 0.5) * 1.2;
       rk.push(); rk.translate(x, 0.25, zz); rk.rotateY(i * 1.3);
@@ -282,7 +293,7 @@ export function buildHaiyantang(o = {}) {
   const trees = [], rocks = [];
   // ------------------------------------------------------------------ 广场两角的雕花大台座
   for (const s of [-1, 1]) {
-    const x = s * 21.5, z = 22.5; // r3：随外展的下跑台阶外移（ref8 中落在画面 0.08/0.92）
+    const x = s * 20.5, z = 26; // r3：随外展的下跑台阶外移；r5：台阶环抱加大、机位后退后前移到广场前角（21.5, 22.5 → 20.5, 26），镜头 8 前景两角入画（ref8）
     B.push(); B.translate(x, 0, z);
     box(B.marble, [-2.6, 0, -2.6], [2.6, 0.6, 2.6], 0.04, [0.2, 0.3, 0.2, 0]);
     box(B.marble, [-2.1, 0.6, -2.1], [2.1, 3.6, 2.1], 0.02, [0.1, 0.2, 0.4, 3.05]);
@@ -390,6 +401,13 @@ function cascadeRail(B, path, yAt, H, jets, pool, d) {
     for (const sd of [1, -1]) {
       cv.push(); cv.translate(L / 2, (yTop - 0.18) - 0.55, sd * W / 2); if (sd < 0) cv.rotateY(Math.PI);
       raisedPanel(cv, -L / 2 + 0.12, -0.38, L / 2 - 0.12, 0.38, { fp: 0.035, scrolls: d > 0.6 && L > 1.1, rosette: !(d > 0.6 && L > 1.1), detail: 0.45 });
+      cv.pop();
+    }
+    // r5：墩身两侧的涡卷托（ref8：每个栏墩下坡端外侧一枚卷草托，读成连续的涡卷装饰）
+    if (d > 0.25 && yTop > 0.9) for (const sd of [1, -1]) {
+      cv.push(); cv.translate(steps[k].down > 0 ? L - 0.12 : 0.12, 0, sd * (W / 2 + 0.02)); if (sd < 0) cv.rotateY(Math.PI);
+      const dx0 = (steps[k].down > 0 ? -1 : 1) * sd;
+      cScroll(cv, [dx0 * 0.05, yTop - 0.3], [-dx0 * 0.28, Math.max(0.15, yTop - 1.25)], 0.12, { kind: 'S', side: sd, w: 0.12, t: 0.1, n: d > 0.6 ? 14 : 8 });
       cv.pop();
     }
     // 槽沿（两条压顶）+ 槽底（深色湿石）

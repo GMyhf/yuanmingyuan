@@ -28,15 +28,17 @@ import { SHADOW_CULL } from '../core/shadowcull.js';
  */
 function vegShadowResolver(engine) {
   const sys = engine.registry.vegetation;
-  // 默认关闭：A/B（out/jpg/perf/vl2、vl3）显示粗一级树冠投在细一级树冠上会自遮挡变暗（中景阔叶树明显），
-  // 而只省 2–3 M 三角形。?shadowVegLod=1 打开
-  if (!sys?.variants || engine.params.get('shadowVegLod') !== '1') return null;
+  // r4 默认关闭：A/B（out/jpg/perf/vl2、vl3）显示粗一级树冠投在细一级树冠上会自遮挡变暗（中景阔叶树明显）。
+  // perf r5：默认 'far'——只在第 farFrom 级起换（第 2 级 L0/L1 → L2，最后一级 → L3），近处两级保持原 LOD，
+  // 自遮挡变暗只发生在远处几个像素大小的树上（4K A/B 见 out/jpg/perf/r5vl*）。?shadowVegLod=1 全开（含第 1 级），=0 关闭
+  const mode = engine.params.get('shadowVegLod') ?? 'far';
+  if (!sys?.variants || mode === '0') return null;
   const byName = new Map(sys.variants.map((v) => [v.name, v]));
   const re = /^veg:(.+):L(\d+):(bark|blob):p\d+$/;
   const memo = new Map();
   return (o, c) => {
     const f = SHADOW_CULL.farFrom;
-    if (c < 1) return undefined;
+    if (c < (mode === 'far' ? f : 1)) return undefined;
     let m = memo.get(o);
     if (m === undefined) {
       m = null;

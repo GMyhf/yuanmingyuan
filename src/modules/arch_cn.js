@@ -20,6 +20,14 @@ export async function test(engine) {
   const groups = [];
   const put = (g, x, y, z, heading = 180) => { ARCH.placeOnSite(engine, g, [x, y, z], heading); groups.push(g); return g; };
   if (engine.params.get('tris')) triReport(engine);
+  // 开发用（第 5 轮）：tv=px,py,pz,tx,ty,tz,fov 追加为当前测试集的最后一个视角
+  const tv = engine.params.get('tv');
+  if (tv) {
+    const v = tv.split(',').map(Number);
+    const set = engine.params.get('set');
+    const r = await (set === '2' ? testSet2 : set === '3' ? testSet3 : set === '4' ? testSet4 : set === '5' ? testSet5 : async () => null)(engine, put, groups, det, t0);
+    if (r) { r.views.push({ pos: v.slice(0, 3), target: v.slice(3, 6), fov: v[6] || 40 }); return r; }
+  }
   if (engine.params.get('set') === '2') return testSet2(engine, put, groups, det, t0);
   if (engine.params.get('set') === '3') return testSet3(engine, put, groups, det, t0);
   if (engine.params.get('set') === '4') return testSet4(engine, put, groups, det, t0);
@@ -156,6 +164,8 @@ function testSet4(engine, put, groups, det, t0) {
       { pos: [-38, 2.2, 15.5], target: [-41, 4.4, 11.5], fov: 50 },   // 8 旋子彩画 + 一斗三升
       { pos: [37.5, 1.9, 15.5], target: [40, 3.4, 12], fov: 52 },     // 9 苏式包袱（廊下）
       { pos: [49, 4.8, 15], target: [45, 4.8, 9], fov: 45 },          // 10 卷棚歇山山面转角
+      { pos: [21.0, 6.6, 13.2], target: [17.4, 7.7, 9.6], fov: 26 },  // 11 翼角近景（套兽、仔角梁、老角梁霸王拳）——第 5 轮
+      { pos: [18.6, 11.4, 13.4], target: [15.6, 9.9, 9.6], fov: 20 },  // 12 走兽近景——第 5 轮
     ],
   };
 }

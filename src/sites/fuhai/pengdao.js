@@ -409,6 +409,23 @@ function bankDress(engine, S, bank, YG, rng, keep = [], density = 1) {
       (engine.slots.specimen_tree ||= []).push({ pos: [p[0] - n[0] * d, YG, p[1] - n[1] * d], tag: k, species: k, size: k === 'peach' ? rng.range(3.5, 5) : rng.range(1.2, 1.9), site: S.name });
     }
   }
+  // 第 5 轮（ref4 柳园岸"灌丛杂错"）：坡面上另撒成簇灌丛，簇距 5–12 m、每簇 1–3 丛，高低大小不一，
+  // 有的压到水线（坡上 y≈0.2），有的留在坡肩，中间留出几段开敞草坡入水
+  let g2 = rng.range(1, 5);
+  for (let i = 0; i < bank.length; i++) {
+    const { p, n, w } = bank[i];
+    g2 -= 1.6 * density;
+    if (g2 > 0) continue;
+    g2 = rng.range(5, 12);
+    if (keep.some(([x, z, r]) => Math.hypot(p[0] - x, p[1] - z) < r + 1.5) || rng.chance(0.25)) continue;
+    const m = rng.int(1, 3);
+    const tx = -n[1], tz = n[0];
+    for (let j = 0; j < m; j++) {
+      const dw = rng.range(0.15, 1.7), d = w * dw, off = rng.range(-1.8, 1.8);
+      const k = rng.chance(0.35) ? 'thicket' : 'shrub';
+      (engine.slots.specimen_tree ||= []).push({ pos: [p[0] + n[0] * d + tx * off, bankY(dw, YG) - 0.05, p[1] + n[1] * d + tz * off], tag: k, species: k, size: rng.range(0.9, 1.7) * (dw > 1.2 ? 0.8 : 1), site: S.name });
+    }
+  }
 }
 
 /**
@@ -499,7 +516,7 @@ export function bankSkirt(kit, polyW, yTop, center, rng, o = {}) {
   const pts = densify(o.closed ? [...polyW, polyW[0]] : polyW, o.step ?? 1.6, false);
   const n = pts.length;
   const PROF = BANK_PROF;
-  const ph = rng.range(0, 6.28), ph2 = rng.range(0, 6.28);
+  const ph = rng.range(0, 6.28), ph2 = rng.range(0, 6.28), ph3 = rng.range(0, 6.28);
   const nr = [], wv = [];
   let arc = 0;
   for (let i = 0; i < n; i++) {
@@ -510,10 +527,11 @@ export function bankSkirt(kit, polyW, yTop, center, rng, o = {}) {
     nr.push(v);
     if (i) arc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     // 坡宽起伏：长波（小湾/小嘴）+ 短波
-    const w = 1.1 + 0.35 * Math.sin(arc * 0.11 + ph) + 0.18 * Math.sin(arc * 0.37 + ph2) + rng.range(-0.06, 0.06);
+    // 第 5 轮：起伏加大并多一档短波，水线进出 2–4 m，岸线不再是一条顺滑的弧
+    const w = 1.15 + 0.5 * Math.sin(arc * 0.09 + ph) + 0.26 * Math.sin(arc * 0.31 + ph2) + 0.12 * Math.sin(arc * 0.83 + ph3) + rng.range(-0.06, 0.06);
     // 两端收窄（接院落台驳岸处）
     const t = Math.min(i, n - 1 - i);
-    wv.push(Math.max(0.55, w) * (o.closed ? 1 : Math.min(1, 0.45 + t * 0.12)));
+    wv.push(Math.max(0.5, w) * (o.closed ? 1 : Math.min(1, 0.45 + t * 0.12)));
   }
   const R = PROF.length;
   const base = mb.count;

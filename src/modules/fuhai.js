@@ -8,6 +8,9 @@
 // 第 4 轮：蓬岛柳园与东小岛改自然土坡岸（bankSkirt）、柳园疏密重排与卵石土径；院落甬路、牡丹台、盆花、香炉、太平缸挂点；
 //   正殿后殿对中轴；垂带栏杆改平行四边形华板 + 抱鼓石；爬山廊折点加密防插坡；arch-cn 合并按 144 m 空间格子切块、
 //   每格按相机距离（420 m）切近 / 远景版，近景版不进最远一级阴影级联。
+// 第 5 轮：西岸爬山廊沿岗脊三折上到岗顶六角亭（ref5 左侧折线，地坪随 heightAt 起落）、岗上廊朝机位一侧让出植被；
+//   柳园 / 东小岛土坡岸起伏加大、草皮铺到水边、坡面成簇灌丛；后台前庭甬路、香炉、峰石、盆花与两翼松柏；
+//   近景版 arch-cn 按到定稿机位的距离降 detail（ctx.detailByDistance，镜头 5 fuhai 三角形 13.1 M → 9.2 M）。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

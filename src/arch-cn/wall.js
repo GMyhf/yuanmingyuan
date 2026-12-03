@@ -18,7 +18,7 @@ const STYLE = {
  * @param {object} o
  *   style: 'red'|'grey'|'white'|'tiger'；height；thickness；capTiles: 覆盖墙帽釉色（如 'green'）
  *   openings: [{ seg: 段号(默认 0), at: 距段起点(米), type: 'moon'|'door'|'window', width, height, r }]
- *   detail；rng
+ *   detail；lod（'far'：墙帽不出筒瓦垄实体，第 5 轮）；rng
  * @returns {THREE.Group} userData.footprint = { path, width }
  */
 export function buildWall(points, o = {}) {
@@ -115,7 +115,7 @@ export function buildWall(points, o = {}) {
       // 檐下封面
       cap.quad(s > 0 ? [x1, pE[1] - 0.06, pE[2]] : [x0, pE[1] - 0.06, pE[2]], s > 0 ? [x0, pE[1] - 0.06, pE[2]] : [x1, pE[1] - 0.06, pE[2]], s > 0 ? [x0, H, s * (t / 2 + 0.08)] : [x1, H, s * (t / 2 + 0.08)], s > 0 ? [x1, H, s * (t / 2 + 0.08)] : [x0, H, s * (t / 2 + 0.08)], null, [0.5, 0, 0, 0]);
       // 筒瓦垄（近景）
-      if (det > 0.4) {
+      if (det > 0.4 && o.lod !== 'far') { // 第 5 轮：lod far 去掉筒瓦垄实体（瓦面着色器仍画瓦垄）
         const n = Math.floor((x1 - x0) / sp);
         const k0 = Math.ceil((x0 + 0.06) / sp);
         for (let k = 0; k <= n; k++) {
@@ -320,4 +320,85 @@ export function buildGardenWall(points, o = {}) {
   out.userData.kind = 'gardenwall';
   out.userData.footprint = { path: P.map((p) => [p[0], p[2]]), width: tB + 0.6 };
   return out;
+}
+
+// ==================================================================================== 水关（第 5 轮）
+/**
+ * 水关：园墙跨河处的石砌券洞，墙身照常从券上越过，券洞里立铁栅（防人出入、过水）。
+ * 几何直接写世界坐标。p0 / p1 = 两岸墙端 [x, y, z]（y = 岸顶地坪）。
+ * o：height（墙高，自两岸较高者起算，默认 3.6）；thickness 0.9；waterY 0；bed（河底，默认 waterY − 1.6）；
+ *   style 'tiger'|'grey'|'white'（上部墙身，与园墙一致）；capTiles（默认 'greyDark'）；span（单券最大净跨 5 m）；detail；lod。
+ * @returns {THREE.Group} userData：{ kind: 'watergate', arches, triangles, footprint }
+ */
+export function buildWaterGate(p0, p1, o = {}) {
+  const det = o.detail ?? 1, far = o.lod === 'far';
+  const H = o.height ?? 3.6, tB = o.thickness ?? 0.9;
+  const wy = o.waterY ?? 0, bed = o.bed ?? wy - 1.6;
+  const dx = p1[0] - p0[0], dz = p1[2] - p0[2];
+  const Lc = Math.hypot(dx, dz);
+  const kit = new Kit(o.name || 'watergate', {});
+  const ext = 1.2;                         // 两端压进岸里
+  const L = Lc + 2 * ext;
+  const yTop = Math.max(p0[1], p1[1]) + H; // 墙顶（帽下）
+  // 券洞：等跨，墩宽 1.4，净跨 ≤ span
+  const pier = 1.4, maxSpan = o.span ?? 5;
+  const n = Math.max(1, Math.ceil((Lc - pier) / (maxSpan + pier)));
+  const w = Math.min(maxSpan, (Lc - (n + 1) * pier) / n > 1.5 ? (Lc - (n + 1) * pier) / n : Math.max(1.5, Lc / n - pier));
+  const ySpring = wy + 0.9;                // 起券高度（常水位以上 0.9）
+  const r = w / 2;
+  const yCrown = ySpring + r;
+  const ySub = Math.max(yCrown + 0.55, Math.min(p0[1], p1[1]) + 0.4); // 券脸石以上改砌园墙
+  const arches = [];
+  const holes = [];
+  for (let i = 0; i < n; i++) {
+    const cx = ext + (Lc - (n * w + (n - 1) * pier)) / 2 + i * (w + pier) + w / 2;
+    arches.push(cx);
+    const h = [];
+    h.push([cx + r, bed + 0.25]);
+    const seg = det > 0.5 && !far ? 14 : 7;
+    for (let k = 0; k <= seg; k++) { const a = (k / seg) * PI; h.push([cx + Math.cos(a) * r, ySpring + Math.sin(a) * r]); }
+    h.push([cx - r, bed + 0.25]);
+    holes.push(h.reverse());
+  }
+  // 局部坐标：x 沿 p0→p1（自 p0 前 ext 起），y 世界高度，z 厚度
+  const ang = Math.atan2(-dz, dx);
+  const M = new THREE.Matrix4().makeTranslation(p0[0] - (dx / Lc) * ext, 0, p0[2] - (dz / Lc) * ext).multiply(new THREE.Matrix4().makeRotationY(ang));
+  const sub = new Kit('wg', {});
+  // 石砌券台（青白石）
+  const stone = sub.mb('bluestone');
+  extrudeXY(stone, [[0, bed], [L, bed], [L, ySub], [0, ySub]], holes, -tB / 2 - 0.1, tB / 2 + 0.1, { aux: [0.15, 0.6, 0.5, 0] });
+  // 券脸石（拱券外圈一道略凸的石边）与分水尖（迎水面的墩尖）
+  if (!far) for (const cx of arches) {
+    const ring = [];
+    for (let k = 0; k <= 16; k++) { const a = (k / 16) * PI; ring.push([cx + Math.cos(a) * (r + 0.18), ySpring + Math.sin(a) * (r + 0.18), 0]); }
+    for (const s of [-1, 1]) sweep(stone, ring.map(([x, y]) => [x, y, s * (tB / 2 + 0.13)]), [[-0.18, -0.04], [0.18, -0.04], [0.18, 0.04], [-0.18, 0.04]], { up: [0, 0, 1], caps: true, aux: [0.1, 0.7, 0.4, 0] });
+  }
+  if (!far) for (let i = 0; i <= n; i++) {
+    const x = i === 0 ? arches[0] - r - pier / 2 : i === n ? arches[n - 1] + r + pier / 2 : (arches[i - 1] + arches[i]) / 2;
+    if (i === 0 || i === n) continue;
+    for (const s of [-1, 1]) extrudeXY(stone, [[x - pier / 2, bed], [x + pier / 2, bed], [x + pier / 2, ySpring - 0.2], [x, ySpring + 0.3], [x - pier / 2, ySpring - 0.2]], [], s > 0 ? tB / 2 + 0.1 : -tB / 2 - 0.1 - pier * 0.6, s > 0 ? tB / 2 + 0.1 + pier * 0.6 : -tB / 2 - 0.1, { aux: [0.15, 0.6, 0.5, 0] });
+  }
+  // 铁栅（券洞正中一排立棂 + 两道横带）
+  if (!far && det > 0.3) {
+    const iron = sub.mb('black');
+    for (const cx of arches) {
+      const nb = Math.max(3, Math.round(w / 0.32));
+      for (let k = 1; k < nb; k++) {
+        const x = cx - r + (k / nb) * w;
+        const yT = ySpring + Math.sqrt(Math.max(0, r * r - (x - cx) ** 2)) - 0.03;
+        box(iron, [x - 0.025, bed + 0.25, -0.025], [x + 0.025, yT, 0.025], { aux: [0, 0.5, 0, 0] });
+      }
+      for (const y of [wy + 0.25, ySpring]) box(iron, [cx - r, y - 0.03, -0.035], [cx + r, y + 0.03, 0.035], { aux: [0, 0.5, 0, 0] });
+    }
+  }
+  kit.absorb(sub, M);
+  const g = new THREE.Group(); g.name = o.name || 'watergate';
+  g.add(kit.finalize());
+  // 券台以上：与园墙同式的墙身 + 墙帽（buildGardenWall 的一段直墙）
+  const a0 = [p0[0] - (dx / Lc) * ext, ySub, p0[2] - (dz / Lc) * ext], a1 = [p1[0] + (dx / Lc) * ext, ySub, p1[2] + (dz / Lc) * ext];
+  const upper = buildGardenWall([a0, a1], { style: o.style || 'tiger', height: yTop - ySub, thickness: tB, capTiles: o.capTiles || 'greyDark', step: 3, detail: det, lod: o.lod });
+  for (const c of [...upper.children]) g.add(c);
+  let tris = 0; g.traverse((m) => { if (m.isMesh) tris += m.geometry.index ? m.geometry.index.count / 3 : 0; });
+  g.userData = { kind: 'watergate', arches: n, span: w, triangles: tris, footprint: { path: [[a0[0], a0[2]], [a1[0], a1[2]]], width: tB + 1.6 } };
+  return g;
 }

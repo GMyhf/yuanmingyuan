@@ -605,7 +605,7 @@ void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, v
   c = mix(c, vec3(0.06, 0.06, 0.055), dots * lm * A.z * 0.65);
   c *= 1.0 - 0.12 * lm * A.z * (1.0 - spW);
   float pale = smoothstep(0.45, 0.75, cgSnoise(q * 2.7 + 11.0)) * lm * A.z;
-  c = mix(c, vec3(0.50, 0.50, 0.47), pale * 0.3);
+  c = mix(c, vec3(0.50, 0.50, 0.47), pale * 0.3 * (1.0 - 0.6 * isT));   // r5：太湖石少灰白结壳
 
   // ---- 青苔：朝上的面 + 凹处，近地面/近水更多
   float mossN = stFbm(q * 0.8 + 21.0, 3, fp * 0.8, 0.5);
@@ -614,6 +614,9 @@ void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, v
   vec3 mossC = mix(vec3(0.05, 0.075, 0.022), vec3(0.12, 0.13, 0.045), smoothstep(-0.3, 0.6, mossN));
   c = mix(c, mossC, moss * 0.8);
   h += moss * 0.006 / sc;
+  // r5：太湖石立面的苔痕——沿雨痕自孔洞向下的青绿暗条（ref1 青绿石笋），近地面更浓
+  float mStreak = smoothstep(0.2, 0.7, sk + 0.35 * mossN) * smoothstep(0.15, 0.7, vert) * isT * A.y;
+  c = mix(c, mossC * 0.85, mStreak * (0.35 + 0.35 * nearGround));
 
   // ---- 近水湿痕与藻带（水线 B.x 以下湿暗，水线附近一条绿褐藻带）
   float wl = B.x + 0.10 * cgSnoise(vec3(q.xz * 0.9, 1.0)) + 0.05 * cgSnoise(q * 4.0);
@@ -648,7 +651,8 @@ const CN_NORMAL_HOOK = /* glsl */ `cgBump = stBumpNormal(cgP, cgN, cnH) - cgN;`;
 const CN_KIND = {
   // 线性反照率：太湖石灰白偏冷（≈0.40），黄石棕黄，青石青灰
   // r2：太湖石改为青灰（参考图峰石的冷灰青）；青石驳岸顶面不再发亮；黄石略压暗、偏灰
-  taihu: { kind: 0, c0: [0.195, 0.222, 0.245], c1: [0.122, 0.145, 0.165], c2: [0.235, 0.255, 0.27], scale: 1, moss: 0.35, lichen: 0.4, streaks: 0.6, wetBelow: 0.18, bump: 1, variation: 0.22, roughness: 0.88 },
+  // r5：太湖石再压暗约 30%、偏青绿灰（镜头 1 殿后石峰在 4K 下读成灰白"雕塑"；湖岸点石像漂浮物），苔痕加重
+  taihu: { kind: 0, c0: [0.135, 0.158, 0.158], c1: [0.086, 0.104, 0.104], c2: [0.16, 0.176, 0.172], scale: 1, moss: 0.6, lichen: 0.3, streaks: 0.6, wetBelow: 0.18, bump: 1, variation: 0.22, roughness: 0.88 },
   huang: { kind: 1, c0: [0.225, 0.165, 0.102], c1: [0.165, 0.122, 0.078], c2: [0.225, 0.2, 0.165], scale: 1, moss: 0.45, lichen: 0.7, streaks: 0.65, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
   qing: { kind: 2, c0: [0.14, 0.15, 0.155], c1: [0.1, 0.11, 0.12], c2: [0.155, 0.16, 0.16], scale: 1, moss: 0.55, lichen: 0.5, streaks: 0.5, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
 };

@@ -22,7 +22,7 @@ let MATS = null;
 function floraMats() {
   if (MATS) return MATS;
   MATS = {
-    herb: leafMaterial({ name: 'flora-herb', kind: 'grass', midrib: 0.4, top: [1, 1, 1], under: [0.9, 0.92, 0.85], trans: [0.42, 0.4, 0.12], roughTop: 0.6, roughUnder: 0.75, specTop: 0.4, specUnder: 0.3 }),
+    herb: leafMaterial({ name: 'flora-herb', kind: 'grass', midrib: 0.4, top: [1, 1, 1], under: [0.9, 0.92, 0.85], trans: [0.42, 0.4, 0.12], roughTop: 0.72, roughUnder: 0.85, specTop: 0.14, specUnder: 0.08 }), // r5：细叶片侧视时掠射 Fresnel 反射蓝天，暗处读成蓝紫点 → 压低镜面
     moss: leafMaterial({ name: 'flora-moss', kind: 'moss', midrib: 0, top: [1, 1, 1], under: [1, 1, 1], trans: [0.1, 0.12, 0.02], roughTop: 0.95, roughUnder: 0.95, specTop: 0.2, specUnder: 0.2 }),
     depth: swayDepthMaterial(),
   };
@@ -84,6 +84,10 @@ function potGeo(kind, lod = 0) {
   return { parts: P.build().map((p) => { p.geo.translate(0, 0.05, 0); return p; }), top: 0.47 };
 }
 
+// 地被物种（铺地缝草、墙根杂草、草地野花、落叶）：投影像素下限
+const GROUND_KINDS = new Set(['grass', 'foxtail', 'rosette', 'flower', 'moss', 'litter']);
+const GROUND_CULL_PX = 12; // 约 0.3 m 的草丛在 4K 下 120 m 外只剩几像素的暗点（俯视镜头 1–5 全部在此之外）
+
 /** 一组 InstSet 的小工厂（按物种变体） */
 class Sets {
   constructor(lib, M) { this.lib = lib; this.M = M; this.sets = new Map(); }
@@ -95,7 +99,13 @@ class Sets {
       const mm = mat || (kind === 'moss' ? this.M.moss : this.M.herb);
       const lv = [{ parts: [{ geo: near, mat: mm, depth: this.M.depth }], px: mid ? pxNear : pxMid }];
       if (mid) lv.push({ parts: [{ geo: mid, mat: mm, depth: this.M.depth }], px: pxMid });
-      s = new InstSet('flora-' + key, lv, { cast: kind !== 'moss' && kind !== 'litter' });
+      // 第 5 轮：地被（草、苔、野花、落叶）投影小于 GROUND_CULL_PX 不画——亚像素的细叶在 4K 下只会是孤立的噪点
+      const ground = GROUND_KINDS.has(kind);
+      s = new InstSet('flora-' + key, lv, { cast: kind !== 'moss' && kind !== 'litter', cull: ground ? GROUND_CULL_PX : 0 });
+      // 真实尺寸（米）：近景几何包围盒的高、半宽取大者，用于按投影像素选 LOD
+      near.computeBoundingBox();
+      const bb = near.boundingBox;
+      s.unit = Math.max(bb.max.y - bb.min.y, 0.5 * Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), 0.02);
       this.sets.set(key, s);
     }
     return s;
@@ -132,8 +142,7 @@ export async function build(engine) {
   const addPlant = (kind, v, x, y, z, s, rot, pxN, pxM) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(s, s, s));
     const set = sets.get(kind, v, pxN, pxM);
-    const size = { grass: 0.4, foxtail: 0.5, rosette: 0.2, flower: 0.2, moss: 0.25, litter: 0.6, peony: 0.9, shaoyao: 0.8, cabbage: 0.3, scallion: 0.4, pomegranate: 1.4, citrus: 1.8 }[kind] || 0.5;
-    set.add(m, size * s);
+    set.add(m, set.unit * s);
     bump(kind);
   };
 
@@ -165,7 +174,9 @@ export async function build(engine) {
       const y = surf.h(x, z);
       if (Math.abs(y - heightAt(x, z)) > 3.5 && !IS_TEST) continue;
       const r = rng.random();
-      if (r < 0.3) addPlant('moss', rng.int(0, 2), x, y, z, rng.range(0.7, 1.3), rng.range(0, 6.28), 10, 2);
+      // 苔藓垫贴地发暗，远看是黑斑：只在机位 80 m 内放（远处改成杂草）
+      if (r < 0.3 && (IS_TEST || camD(x, z) < 80)) addPlant('moss', rng.int(0, 2), x, y, z, rng.range(0.7, 1.3), rng.range(0, 6.28), 10, 2);
+      else if (r < 0.3) addPlant('grass', rng.int(1, 3), x, y, z, rng.range(0.7, 1.1), rng.range(0, 6.28), 14, 2.5);
       else if (r < 0.42) addPlant('foxtail', rng.int(0, 1), x, y, z, rng.range(0.8, 1.15), rng.range(0, 6.28), 16, 2.5);
       else if (r < 0.5) addPlant('rosette', rng.int(0, 1), x, y, z, rng.range(0.8, 1.2), rng.range(0, 6.28), 6, 2);
       else addPlant('grass', rng.int(0, 3), x, y, z, rng.range(0.7, 1.2), rng.range(0, 6.28), 14, 2.5);
@@ -174,20 +185,23 @@ export async function build(engine) {
 
   // ------------------------------------------------------------------ 2. 铺地 / 甬路缝草 + 树下落叶
   const pav = F.items.filter((it) => (it.tag === 'paving' || it.tag === 'path') && it.type === 'r');
+  // 第 5 轮：砖缝草——只长在方砖接缝上（局部坐标吸附到 0.64 m 砖格线），且只在离机位 45 m 内；
+  // 远处的海墁不再撒（俯视镜头 1–5 都在 100 m 以外，原来的孤立草点在 4K 下读成脏点）。不放苔藓垫。
+  const JOINT = 0.64;
   for (const it of pav) {
     const area = 4 * it.hw * it.hd;
     if (area > 40000) continue;
+    if (!IS_TEST && camD(it.x, it.z) - Math.hypot(it.hw, it.hd) > 45) continue;
     const n = Math.round(area * 0.25 * dens);
     for (let i = 0; i < n; i++) {
-      const lx = rng.range(-it.hw, it.hw), lz = rng.range(-it.hd, it.hd);
+      let lx = rng.range(-it.hw, it.hw), lz = rng.range(-it.hd, it.hd);
+      if (rng.random() < 0.5) lx = Math.round(lx / JOINT) * JOINT; else lz = Math.round(lz / JOINT) * JOINT;
       const x = it.x + lx * it.cos + lz * it.sin, z = it.z - lx * it.sin + lz * it.cos;
-      // 维护中的宫苑铺地只有零星缝草：远处极稀，镜头近处（20 m 内）才看得出
-      const p = IS_TEST ? 0.5 : 0.04 + 0.6 * Math.exp(-camD(x, z) / 18);
+      const p = IS_TEST ? 0.5 : 0.5 * Math.exp(-camD(x, z) / 14);
       if (rng.random() > p) continue;
       if (onBuilding(x, z, 0.1)) continue;
       const y = surf.h(x, z);
-      if (rng.random() < 0.65) addPlant('grass', 0, x, y, z, rng.range(0.35, 0.6), rng.range(0, 6.28), 10, 2);
-      else addPlant('moss', 0, x, y, z, rng.range(0.25, 0.5), rng.range(0, 6.28), 8, 2);
+      addPlant('grass', 0, x, y, z, rng.range(0.3, 0.5), rng.range(0, 6.28), 10, 2);
     }
   }
   for (const s of S.specimen_tree || []) {
@@ -220,6 +234,9 @@ export async function build(engine) {
       if (rng.random() > near) continue;
       const y = surf.h(x, z);
       if (!IS_TEST && Math.abs(y - heightAt(x, z)) > 0.25) continue; // 落在别的东西上
+      // r5：没登记占地的铺地（殿前海墁、台基散水）只高出地形几厘米，上一条拦不住 → 按顶面网格判断：
+      // 只有顶面属于地形时才种野花（原来紫花地丁落在正大光明殿前铺地上，4K 下是一串蓝紫点）
+      if (!IS_TEST) { const o = surf.obj(x, z); if (o && !/^terrain/.test(o.name || '')) continue; }
       const nrm = surf.normal(x, z, 0.3);
       if (nrm[1] < 0.85) continue;
       // 成片：噪声控制花斑
@@ -312,23 +329,30 @@ export async function build(engine) {
   };
   const placedPots = [];
   const potFree = (x, z) => placedPots.every(([px, pz]) => Math.hypot(px - x, pz - z) > 0.9);
-  const addPot = (kind, plant, x, y, z, rot, s = 1) => {
+  const addPot = (kind, plant, x, y, z, rot, s = 1, ps = s) => {
     if (!potFree(x, z)) return false;
     placedPots.push([x, z]);
     if (!IS_TEST) F.addCircle(x, z, 0.45 * s, 'flora-pot');
     const set = potSet(kind);
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(s, s, s));
     set.add(m, 0.6 * s);
-    addPlant(plant, plant === 'citrus' ? 0 : rng.int(0, 1), x, y + pots[kind] * s - 0.02, z, s, rot + 0.7, 24, 3);
+    addPlant(plant, plant === 'citrus' ? 0 : rng.int(0, 1), x, y + pots[kind] * s - 0.02, z, ps, rot + 0.7, 24, 3);
     bump('pot');
     return true;
   };
-  // 5a. arch-cn 殿堂台角（urn 挂点 tag 'hall'）：约一半摆石榴
+  // 5a. arch-cn 殿堂台角 / 景区盆花位（urn 挂点 tag 'hall'）：第 5 轮覆盖率 ≈ 90%（原约一半）。
+  //     盆景以石榴为主，约四分之一换成金桔球（柑橘，缩小到盆景尺度）；同一处成对的两盆用同一种
+  const pairKey = (s) => `${s.site || ''}|${Math.round(s.pos[1] * 4)}|${Math.round(Math.abs(s.pos[0] - (engine.registry.fuhai?.sites?.find((t) => t.name === s.site)?.origin?.[0] ?? s.pos[0])) * 2)}|${Math.round(s.pos[2] * 2)}`;
+  const pairPlant = new Map();
   for (const s of S.urn || []) {
     if (s.tag !== 'hall' || s.kind) continue;
-    if (rng.random() > 0.55) continue;
+    if (rng.random() > 0.9) continue;
     const [x, y, z] = s.pos;
-    addPot(rng.chance(0.5) ? 'jar' : 'celadon', 'pomegranate', x, y, z, rng.range(0, 6.28), rng.range(1.1, 1.3));
+    const key = pairKey(s);
+    let plant = pairPlant.get(key);
+    if (!plant) { plant = rng.random() < 0.25 ? 'citrus' : 'pomegranate'; pairPlant.set(key, plant); }
+    if (plant === 'citrus') addPot('celadon', 'citrus', x, y, z, rng.range(0, 6.28), 1.0, 0.62);
+    else addPot(rng.chance(0.5) ? 'jar' : 'celadon', 'pomegranate', x, y, z, rng.range(0, 6.28), rng.range(1.1, 1.3));
   }
   // 5b. 九州各殿踏跺两侧（由匾额挂点找殿前沿）
   for (const s of S.plaque || []) {

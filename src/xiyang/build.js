@@ -1,7 +1,7 @@
 // 西洋楼建筑容器（改写自 athenaion src/arch/build.js，MIT）：按材质收集合并几何（MeshBuilder）、
 // 实例化构件（柱、宝瓶、造型树…）、AO 遮挡体，最后生成放置在世界中的 THREE.Group。
 // 材质键：
-//   marble 汉白玉立面 | carved 汉白玉雕饰（缝隙更脏）| stone 青白石（台基/铺地/勒脚）
+//   marble 汉白玉立面 | carved 汉白玉雕饰（缝隙更脏）| stone 青白石（台基/铺地/勒脚）| rock 池中叠石（灰湖石，r5）
 //   roofG 绿琉璃筒瓦 | roofY 黄琉璃（剪边/脊）| roofS 鱼鳞琉璃瓦（蓝绿）| roofB 孔雀蓝琉璃
 //   inlay 五彩琉璃砖 | window 玻璃窗 | door 门扇 | dark 洞口内部 | brick 青砖 | stucco 粉墙
 //   bronze 铜 | gilt 鎏金 | topiary 修剪绿篱 | lawn 草坪 | flower 花坛
@@ -22,6 +22,7 @@ function makeMaterial(k, ao, seed) {
     case 'marble': return marbleMaterial({ variant: 'hanbaiyu', ao, seed });
     case 'carved': return marbleMaterial({ variant: 'hanbaiyuCarved', ao, seed: seed + 1 });
     case 'stone': return marbleMaterial({ variant: 'qingbaishi', ao, seed: seed + 2 });
+    case 'rock': return marbleMaterial({ variant: 'taihu', ao, seed: seed + 3 }); // r5：池中叠石（灰湖石）
     case 'bronze': return bronzeMaterial({ ao });
     case 'gilt': return goldMaterial({ ao });
     default: break;
@@ -49,7 +50,7 @@ function makeMaterial(k, ao, seed) {
   return m;
 }
 
-export const MAT_KEYS = ['marble', 'carved', 'stone', 'roofG', 'roofY', 'roofS', 'roofB', 'inlay', 'window', 'door', 'dark', 'brick', 'stucco', 'bronze', 'gilt', 'topiary', 'topiary2', 'lawn', 'flower'];
+export const MAT_KEYS = ['marble', 'carved', 'stone', 'roofG', 'roofY', 'roofS', 'roofB', 'inlay', 'window', 'door', 'dark', 'rock', 'brick', 'stucco', 'bronze', 'gilt', 'topiary', 'topiary2', 'lawn', 'flower'];
 
 export class XB {
   /** @param {string} name  @param {object} [o] { detail 0..1, seed } */

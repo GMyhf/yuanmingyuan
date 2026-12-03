@@ -49,10 +49,17 @@ export const AB_TOGGLES = {
   swap: (on) => { SHADOW_CULL.swapGeometry = on; },
   far: (on) => { SHADOW_CULL.farProxy = on; },
   slice: (on) => { SHADOW_CULL.sliceCull = on; },
+  slicepad: (on) => { SHADOW_CULL.slicePadMode = on ? 'exact' : 'fixed'; }, // perf r5：精确切片余量 / 旧的固定余量
   veglod: (on) => { if (on) SHADOW_CULL.lodResolver = SHADOW_CULL.__lodResolver ?? SHADOW_CULL.lodResolver; else { SHADOW_CULL.__lodResolver = SHADOW_CULL.lodResolver; SHADOW_CULL.lodResolver = null; } },
 };
 
 export function installPerf(engine, shotById) {
+  // perf r5：植被主通道三角形预算的页内 A/B（关 = 用 ?abVegTris=（默认 1000 万）作 vegTris，下次 applyShot 生效）
+  const vt0 = engine.params?.get?.('vegTris');
+  AB_TOGGLES.vegbudget = (on) => {
+    if (on) { if (vt0) engine.params.set('vegTris', vt0); else engine.params.delete('vegTris'); }
+    else engine.params.set('vegTris', engine.params.get('abVegTris') || '10000000');
+  };
   window.__abSet = (names, on) => { for (const n of String(names).split(',')) { if (!AB_TOGGLES[n]) throw new Error('unknown A/B toggle ' + n); AB_TOGGLES[n](on); } };
   const r = engine.renderer;
   const one = async () => {
@@ -84,6 +91,15 @@ export function installPerf(engine, shotById) {
     }
     const shadowTop = [...shRows.values()].sort((a, b) => b.tot - a.tot).slice(0, top)
       .map((r) => ({ key: r.key, mTris: +(r.tot / 1e6).toFixed(3), byCascade: r.c.map((t) => +(t / 1e6).toFixed(2)), objs: r.calls }));
+    // perf r5：植被阴影按 LOD 级与级联分项（veg:<变体>:L<l>:<部件>）
+    const shadowVegLod = {};
+    for (const r of shRows.values()) {
+      const mm = /\|veg:[^:]+:L(\d+):(\w+)/.exec(r.key);
+      if (!mm) continue;
+      const k = 'L' + mm[1] + ':' + mm[2];
+      const e = (shadowVegLod[k] ||= [0, 0, 0, 0]);
+      for (let i = 0; i < 4; i++) e[i] = +(e[i] + r.c[i] / 1e6).toFixed(2);
+    }
     const shadowByModule = {};
     for (const r of shRows.values()) { const m = r.key.split('|')[0]; shadowByModule[m] = +(((shadowByModule[m] || 0) + r.tot / 1e6)).toFixed(3); }
     const cascadeWidths = SHADOW_CULL.widths.map((w) => Math.round(w));
@@ -95,7 +111,7 @@ export function installPerf(engine, shotById) {
       calls: all.calls, mTris: +(all.tris / 1e6).toFixed(2),
       mainCalls: main.calls, mainMTris: +(main.tris / 1e6).toFixed(2),
       shadowCalls: all.calls - main.calls, shadowMTris: +((all.tris - main.tris) / 1e6).toFixed(2),
-      cascadeMTris, cascadeWidths, shadowByModule, shadowTop, modules: [], top: [],
+      cascadeMTris, cascadeWidths, shadowByModule, shadowVegLod, shadowTop, modules: [], top: [],
     };
     const roots = engine.moduleRoots || {};
     if (perModule) {

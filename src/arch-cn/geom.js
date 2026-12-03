@@ -226,7 +226,12 @@ export function sweep(mb, path, profile, o = {}) {
       const tris = THREE.ShapeUtils.triangulateShape(profile.map(([a, b]) => new THREE.Vector2(a, b)), []);
       const b0 = mb.count;
       for (const p of pts) mb.v(p[0], p[1], p[2], F.T.x * s, F.T.y * s, F.T.z * s, 0, 0, o.aux);
-      for (const [a, b, c] of tris) { if (s > 0) mb.t(b0 + a, b0 + b, b0 + c); else mb.t(b0 + a, b0 + c, b0 + b); }
+      // 第 5 轮：earcut 输出方向不定，先统一为截面平面内逆时针（其正面朝 −T），端面才不会被背面剔除
+      for (const [a, b, c] of tris) {
+        const A = profile[a], B = profile[b], C = profile[c];
+        const ccwT = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0;
+        if ((s < 0) === ccwT) mb.t(b0 + a, b0 + b, b0 + c); else mb.t(b0 + a, b0 + c, b0 + b);
+      }
     }
   }
 }

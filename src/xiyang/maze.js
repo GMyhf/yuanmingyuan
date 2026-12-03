@@ -71,6 +71,31 @@ export function buildMaze(o = {}) {
   comb(outerZ0 - 0.4, -hz + 9.5, -2.3);
   // 环外两侧的竖向长墙
   for (const s of [-1, 1]) for (const xo of [3, 5.4]) segs.push([[s * (hx - xo), outerZ0 + 2 + xo], [s * (hx - xo), outerZ1 - 2 - xo]]);
+  // (r5) 四角紫藤架改为大圆形花亭（ref7 四角的藤萝穹盖），亭下留出一块圆形空场：落在圆内的墙段裁掉
+  const arbors = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [sx * (hx - 7.5), sz > 0 ? hz - 12.5 : -hz + 15]);
+  const arborR = 4.4, clipR = arborR + 0.9;
+  {
+    const out = [];
+    for (const [a, b] of segs) {
+      let pieces = [[0, 1]];
+      for (const [cx, cz] of arbors) {
+        const dx = b[0] - a[0], dz = b[1] - a[1], fx = a[0] - cx, fz = a[1] - cz;
+        const A = dx * dx + dz * dz, Bq = 2 * (fx * dx + fz * dz), Cq = fx * fx + fz * fz - clipR * clipR;
+        const disc = Bq * Bq - 4 * A * Cq;
+        if (A < 1e-6 || disc <= 0) continue;
+        const t0 = (-Bq - Math.sqrt(disc)) / (2 * A), t1 = (-Bq + Math.sqrt(disc)) / (2 * A);
+        const next = [];
+        for (const [u0, u1] of pieces) {
+          if (u1 <= t0 || u0 >= t1) { next.push([u0, u1]); continue; }
+          if (u0 < t0) next.push([u0, t0]);
+          if (u1 > t1) next.push([t1, u1]);
+        }
+        pieces = next;
+      }
+      for (const [u0, u1] of pieces) if (u1 - u0 > 1e-3) out.push([[lerp(a[0], b[0], u0), lerp(a[1], b[1], u0)], [lerp(a[0], b[0], u1), lerp(a[1], b[1], u1)]]);
+    }
+    segs.length = 0; segs.push(...out);
+  }
   // ------------------------------------------------------------------ 建墙（几何合并）+ 墙边修剪树
   const mbW = B.marble, mbC = B.carved;
   let treeI = 0;
@@ -103,7 +128,7 @@ export function buildMaze(o = {}) {
     }
   }
   // ------------------------------------------------------------------ 中央高台 + 西式穹顶八角亭
-  const pr = 7.2, ph = 2.5; // r3：高台加高加大（ref7 中央亭体量更大）
+  const pr = 7.4, ph = 3.0; // r3：高台加高加大（ref7 中央亭体量更大）；r5：再加高 0.5 m（ref7 高台约为亭身柱高的 2/3）
   {
     const ring = polyVerts(24, pr);
     sweep(B.marble, plinthProfile(ph, 0.18), ring, 0, { closed: true });
@@ -128,35 +153,41 @@ export function buildMaze(o = {}) {
     B.pop();
   }
   // 亭：8 根爱奥尼柱 + 檐部 + 鼓座 + 穹顶 + 灯亭
-  // r4：亭身收瘦（ref7 的八角亭比 r3 的瘦高）：半径 3.8 → 3.3，柱高 5.2 → 6.0，穹顶拉高
-  const r = 3.3, colH = 6.0;
-  const { geometry: cg } = columnGeometry({ order: 'ionic', height: colH, diameter: 0.38, detail: d * 0.8 });
+  // r4：亭身收瘦：半径 3.8 → 3.3，柱高 5.2 → 6.0，穹顶拉高。
+  // r5（按 ref7 重新量比例）：r4 的亭子总高约为宽的 2.4 倍、葱头穹顶细高，ref7 只有约 1.4 倍——亭身是宽敞的
+  // 八面拱券敞厅，上覆宽檐与近半球形的穹顶。现在：半径 3.6、柱高 4.6、八面开敞拱券（暗色内部），
+  // 穹顶半径 0.85r、高 1.1 倍半径（原 0.74r、1.8 倍），鼓座降低。
+  const r = 3.6, colH = 4.6;
+  const { geometry: cg } = columnGeometry({ order: 'ionic', height: colH, diameter: 0.42, detail: d * 0.8 });
   for (const [x, z] of polyVerts(8, r)) B.addInstance('mzcol', cg, new THREE.Matrix4().makeTranslation(x, ph + 0.35, z), 'marble');
   sweep(B.marble, plinthProfile(0.35, 0.1), polyVerts(8, r + 0.5), ph, { closed: true });
   // r3：柱间砌墙（ref7 亭身是围合的八角殿，每面开一拱窗，南北两面开门）；墙退在柱内侧
   eachFace(B, 8, r - 0.12, (k, L) => {
     const door = k === 3 || k === 7;
     B.push(); B.translate(0, ph + 0.35, 0);
-    wallWithHoles(B, -L / 2 + 0.2, L / 2 - 0.2, 0, colH, 0.25, [door ? { x0: -0.8, x1: 0.8, y0: 0.0, y1: 4.0, top: 'arch', kind: 'door' } : { x0: -0.62, x1: 0.62, y0: 1.2, y1: 4.3, top: 'arch', kind: 'window' }]);
-    const m = B.carved; m.push(); m.translate(0, (door ? 4.0 : 4.3) + 0.7, 0.03); shell(m, 0.38, { depth: 0.15, detail: d * 0.6 }); m.pop();
+    wallWithHoles(B, -L / 2 + 0.2, L / 2 - 0.2, 0, colH, 0.25, [door ? { x0: -0.85, x1: 0.85, y0: 0.0, y1: 2.85, top: 'arch', kind: 'open' } : { x0: -0.8, x1: 0.8, y0: 0.55, y1: 2.85, top: 'arch', kind: 'open' }]);
+    const m = B.carved; m.push(); m.translate(0, 2.85 + 0.85 + 0.25, 0.03); shell(m, 0.34, { depth: 0.15, detail: d * 0.6 }); m.pop();
     B.pop();
   });
   const ye = ph + 0.35 + colH;
   sweep(B.marble, entablatureProfile(0.85, 0.45, { back: -r }), polyVerts(8, r + 0.3), ye, { closed: true });
-  // r3（ref7）：檐上先出一圈八角琉璃短檐（翼角起翘），檐上八角鼓座，再上为带瓦垄的葱头式穹顶，
+  // r3（ref7）：檐上先出一圈八角琉璃短檐（翼角起翘），檐上八角鼓座，再上为带瓦垄的穹顶（r5 起改为近半球形），
   // 顶上八柱小灯亭 + 鎏金宝珠
   const yd = ye + 0.85;
   B.push(); B.translate(0, 0, 0);
-  pyramidRoof(B, r + 0.3, 1.5, { y0: yd - 0.05, over: 1.1, sides: 8, apex: r * 0.62, mat: 'roofB', trim: 'roofY', finial: false, lift: 0.45, flare: 0.35, cornerLen: 1.2, detail: d });
+  pyramidRoof(B, r + 0.3, 1.3, { y0: yd - 0.05, over: 1.2, sides: 8, apex: r * 0.8, // r5：檐更宽、收顶圈放大以承宽穹顶
+    mat: 'roofB', trim: 'roofY', finial: false, lift: 0.45, flare: 0.35, cornerLen: 1.2, detail: d });
   B.pop();
-  const yDr = yd + 1.0;
-  sweep(B.marble, plinthProfile(1.3, 0.08), polyVerts(8, r * 0.7), yDr, { closed: true });
-  sweep(B.carved, corniceProfile(0.32, 0.22), polyVerts(8, r * 0.7), yDr + 1.3, { closed: true });
-  for (const [x, z] of polyVerts(8, r * 0.7 + 0.02, 0)) { const m = B.carved; m.push(); m.translate(x, yDr + 0.65, z); m.rotateY(Math.atan2(x, z)); rosette(m, 0.22, { petals: 8, detail: 0.4 }); m.pop(); }
-  const domeR = r * 0.74, y0d = yDr + 1.6;
+  const yDr = yd + 0.8; // r5：鼓座压进短檐坡面，不留缝
+  const drH = 0.8;
+  sweep(B.marble, plinthProfile(drH, 0.08), polyVerts(8, r * 0.86), yDr, { closed: true });
+  sweep(B.carved, corniceProfile(0.3, 0.22), polyVerts(8, r * 0.86), yDr + drH, { closed: true });
+  for (const [x, z] of polyVerts(8, r * 0.86 + 0.02, 0)) { const m = B.carved; m.push(); m.translate(x, yDr + drH * 0.5, z); m.rotateY(Math.atan2(x, z)); rosette(m, 0.22, { petals: 8, detail: 0.4 }); m.pop(); }
+  const domeR = r * 0.85, y0d = yDr + drH + 0.28;
   // 葱头式穹顶：下段外鼓、上段收成尖，八条脊
-  const domeProf = (v) => (v < 0.55 ? Math.sin((Math.PI / 2) * (0.35 + v / 0.55 * 0.65)) * (1 + 0.08 * Math.sin(Math.PI * v / 0.55)) : Math.pow(Math.max(0, 1 - (v - 0.55) / 0.45), 1.3) * 1.0);
-  const domeH = domeR * 1.8;
+  // r5：近半球形（顶部略尖），不再是细高的葱头
+  const domeProf = (v) => Math.pow(Math.max(0, 1 - v * v), 0.55);
+  const domeH = domeR * 1.1;
   surface(B.m('roofB'), (u, v, out) => {
     const a = u * Math.PI * 2;
     const rr = domeR * domeProf(v) * (1 + 0.035 * Math.abs(Math.cos(a * 4)) ** 6) + 0.005;
@@ -205,22 +236,35 @@ export function buildMaze(o = {}) {
     for (let i = 0; i < 9; i++) { const x = s * (0.2 + i * 0.24); box(mb, [x - 0.02, 0, hz - 0.02], [x + 0.02, 2.8 - Math.abs(i - 4) * 0.08, hz + 0.02], 0, [0.2, 0.3, 0, 0]); }
     box(mb, [s > 0 ? 0.1 : -2.15, 1.2, hz - 0.03], [s > 0 ? 2.15 : -0.1, 1.28, hz + 0.03], 0, [0.2, 0.3, 0, 0]);
   }
-  // ------------------------------------------------------------------ 四角花架（紫藤）
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const cx = sx * (hx - 7.5), cz = sz > 0 ? hz - 12.5 : -hz + 15;
-    const mb = B.m('bronze');
-    for (const px of [-3, -1, 1, 3]) for (const pz of [-3, -1, 1, 3]) box(B.marble, [cx + px - 0.09, 0, cz + pz - 0.09], [cx + px + 0.09, 2.7, cz + pz + 0.09], 0.01, [0.1, 0.3, 0.3, 0]);
-    for (const p of [-3, -1, 1, 3]) {
-      box(mb, [cx - 3.4, 2.7, cz + p - 0.05], [cx + 3.4, 2.8, cz + p + 0.05], 0, [0.2, 0, 0, 0]);
-      box(mb, [cx + p - 0.05, 2.8, cz - 3.4], [cx + p + 0.05, 2.9, cz + 3.4], 0, [0.2, 0, 0, 0]);
+  // ------------------------------------------------------------------ 四角花亭（紫藤穹盖）
+  // r5：原来是 6.8 m 见方、2.7 m 高的平顶花架，镜头 7 里只是四块扁绿片；ref7 四角是体量很大的圆形藤萝亭——
+  // 一圈细柱托起穹窿形的藤冠，冠缘垂下成串的藤花。现在：直径约 8.8 m，12 根汉白玉细柱高 3.4 m，铁艺圈梁，
+  // 藤冠 = 三层 40 个大小错落的团块（压叠成穹窿，顶高约 6.5 m），冠缘一圈 30 条下垂的藤串；亭心一座圆石桌墩。
+  for (const [cx, cz] of arbors) {
+    const mb = B.m('bronze'), colH = 3.4, rc = arborR - 0.4;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2, x = cx + Math.sin(a) * rc, z = cz + Math.cos(a) * rc;
+      box(B.marble, [x - 0.2, 0, z - 0.2], [x + 0.2, 0.35, z + 0.2], 0.02, [0.2, 0.4, 0.3, 0]);
+      B.marble.push(); B.marble.translate(x, 0, z);
+      lathe(B.marble, [[0.11, 0.35, 0.1, 0, true], [0.09, colH - 0.2, 0, 0], [0.15, colH, 0.1, 0.5, true], [0.0001, colH, 0, 0]], 8, {});
+      B.marble.pop();
     }
-    // 藤冠：压扁的团块
-    for (let i = 0; i < 6; i++) {
-      const g = topiaryGeometry('sphere', d * 0.6, i % 3);
-      const m = new THREE.Matrix4().makeTranslation(cx + ((i % 3) - 1) * 2.4, 2.55, cz + (Math.floor(i / 3) - 0.5) * 3.2)
-        .multiply(new THREE.Matrix4().makeScale(3.6, 1.1, 3.4));
-      B.addInstance(`vine${i % 3}`, g, m, 'topiary2');
-    }
+    // 圈梁（铁艺）
+    tube(mb, (t, o2) => { const a = t * Math.PI * 2; o2[0] = cx + Math.sin(a) * rc; o2[1] = colH + 0.05; o2[2] = cz + Math.cos(a) * rc; }, 0.07, 36, 5, { aux: [0.2, 0.3, 0, 0] });
+    // r5b：穹肋去掉（在藤冠缝隙里像支出的铜丝）
+    B.marble.push(); B.marble.translate(cx, 0, cz);
+    lathe(B.marble, [[0.55, 0, 0.2, 0, true], [0.35, 0.3, 0, 0], [0.3, 0.65, 0, 0], [0.75, 0.75, 0.1, 0.4, true], [0.75, 0.85, 0.1, 0.5, true], [0.0001, 0.85, 0, 0]], 16, {});
+    B.marble.pop();
+    // 藤冠
+    const blob = (x, y, z, sx, sy, sz, v) => B.addInstance(`vine${v % 3}`, topiaryGeometry('sphere', d * 0.6, v % 3), new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(v * 1.7)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz)), 'topiary2');
+    // （topiary 'sphere' 归一：y 0.1–1.0、直径 0.9）。r5b：大团读成光滑"枕头"，改为三层共 40 个大小错落的小团，
+    // 互相压叠成起伏的藤冠；冠缘 30 条细长、长短不一的下垂藤串
+    const jit = (k, m) => 0.5 + 0.5 * Math.sin(k * 12.9898 + m * 78.233 + cx * 0.37 + cz * 0.11); // 确定性抖动 0..1
+    for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2 + 0.3 * jit(k, 1), rr = rc + 0.1 + 0.5 * jit(k, 2), sc = 1.7 + 0.8 * jit(k, 3); blob(cx + Math.sin(a) * rr, colH - 0.35 - 0.3 * jit(k, 4), cz + Math.cos(a) * rr, sc, sc * 0.62, sc, k); }
+    for (let k = 0; k < 15; k++) { const a = (k / 15) * Math.PI * 2 + 0.4 * jit(k, 5), rr = rc * (0.5 + 0.25 * jit(k, 6)), sc = 2.1 + 0.8 * jit(k, 7); blob(cx + Math.sin(a) * rr, colH + 0.35 + 0.35 * jit(k, 8), cz + Math.cos(a) * rr, sc, sc * 0.6, sc, k + 2); }
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2, rr = k ? 0.9 : 0, sc = 2.2 + 0.6 * jit(k, 9); blob(cx + Math.sin(a) * rr, colH + 1.0 + 0.3 * jit(k, 10), cz + Math.cos(a) * rr, sc, sc * 0.55, sc, k + 5); }
+    // 冠缘下垂的藤串（细长团，挂在圈梁外侧）
+    for (let k = 0; k < 30; k++) { const a = (k / 30) * Math.PI * 2 + 0.08 * jit(k, 11), r = rc + 0.7 + 0.5 * jit(k, 12), L = 1.4 + 1.0 * jit(k, 13); blob(cx + Math.sin(a) * r, colH - 0.3 - L * 0.9, cz + Math.cos(a) * r, 0.3 + 0.18 * jit(k, 14), L, 0.3 + 0.18 * jit(k, 15), k + 1); }
   }
   return { B, jets: [], pools: [], bbox: { min: [-hx - 3, -1, -hz - 3], max: [hx + 3, 16, hz + 3] }, center: C };
 }

@@ -257,7 +257,7 @@ void cgRelief(vec3 p, vec3 o, vec3 n, vec4 aux){
     scaleV = bh; scaleU = bh * 1.55;
     q = vec2(dot(p, t) / scaleU, (o.y - b0) / bh);
     if (q.y < 0.0 || q.y > 1.0) return;
-    depth = 0.018;
+    depth = 0.026; // r5：0.018 → 0.026，雕花更深
   } else {
     float R = max(aux.y, 0.05);
     t = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-5, 0.0, 0.0));
@@ -384,7 +384,7 @@ const MARBLE_COLOR = /* glsl */ `
   col = mix(col, col * vec3(0.42, 0.40, 0.37), cgJoint * 0.85);
   col = mix(col, col * vec3(0.66, 0.64, 0.60), cgJointChip * 0.6 * fHi);
   // 浮雕：地子（凹底）积灰偏暗，凸面略亮
-  if (cgRelOn > 0.5) col *= mix(vec3(0.66, 0.64, 0.61), vec3(1.03), cgRelH);
+  if (cgRelOn > 0.5) col *= mix(vec3(0.58, 0.56, 0.53), vec3(1.04), cgRelH); // r5：底面压暗（0.66→0.58），镜头 7 迷宫矮墙的卷草/回纹带在 4K 下更清楚
   // ---- worn edges: lighter, with darker chips
   float chip = smoothstep(0.6, 0.76, H.y) * edge * uMQ.w;
   col = mix(col, col * 1.07, edge * 0.6);
@@ -465,6 +465,8 @@ const PRESETS = {
   // 圆明园（乾隆鼎盛期，维护良好）：轻度做旧，几乎无地衣，无黄斑；颜色由默认 tint 校到美术圣经的目标反照率
   hanbaiyu: { weather: 0.22, lichen: 0.08, moss: 0.0, streaks: 0.28, rough: 0.5, polish: 0.3, veins: 0.45, chips: 0.15, warmth: 0.0, tint: [0.945, 0.985, 1.05] },
   hanbaiyuCarved: { weather: 0.3, lichen: 0.1, moss: 0.0, streaks: 0.35, rough: 0.56, polish: 0.15, veins: 0.3, chips: 0.2, warmth: 0.0, tint: [0.93, 0.975, 1.045] },
+  // xiyanglou r5：喷泉池中叠石（逐鹿、生肖池贝壳下）用的灰色湖石——反照率约 0.25，粗糙、带水渍与苔痕
+  taihu: { weather: 0.85, lichen: 0.35, moss: 0.08, streaks: 0.8, rough: 0.84, polish: 0.0, veins: 0.15, chips: 0.6, warmth: 0.05, dark: 0.12, crust: 0.2, tint: [0.40, 0.425, 0.42] },
   qingbaishi: { weather: 0.35, lichen: 0.12, moss: 0.0, streaks: 0.3, rough: 0.66, polish: 0.1, veins: 0.25, chips: 0.25, warmth: 0.0, tint: [0.56, 0.63, 0.70] },
 };
 
@@ -493,7 +495,7 @@ export function aoUniforms(ao) {
 
 /**
  * @param {object} o
- * @param {'weathered'|'polished'|'ruined'|'mossy'|'interior'|'hanbaiyu'|'hanbaiyuCarved'|'qingbaishi'} [o.variant='weathered']
+ * @param {'weathered'|'polished'|'ruined'|'mossy'|'interior'|'hanbaiyu'|'hanbaiyuCarved'|'qingbaishi'|'taihu'} [o.variant='weathered']
  * @param {number|string|THREE.Color} [o.tint]  multiplies albedo (default white)
  * @param {object} [o.ao] AO volume (src/arch/ao.js)
  * @param {boolean} [o.vertexColors] multiply by the geometry's `color` attribute

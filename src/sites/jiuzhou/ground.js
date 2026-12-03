@@ -419,6 +419,26 @@ export class Ground {
     mm.pop();
   }
 
+  /**
+   * r5 木栏杆桥头收头：栏杆末端一根加粗的朱红望柱（方柱 + 须弥小座 + 金莲头），其外顺桥向一块青石抱鼓石。
+   * 局部 (x, z) = 栏杆端点，y = 桥面；rot 同 gd.at（局部 -z = 朝岸方向）。抱鼓石占栏杆端点外 0–1.1 m。
+   */
+  railEnd(x, y, z, rot, { H = 1.22, det = this.det } = {}) {
+    this.at(x, y, z, rot, (mb) => {
+      const rd = mb('red'), au = mb('gold');
+      const w = 0.17;
+      box(rd, [-w / 2 - 0.03, 0, -w / 2 - 0.03], [w / 2 + 0.03, 0.12, w / 2 + 0.03], { aux: [0.2, 0.6, 0, 0], faces: { bottom: false } });
+      box(rd, [-w / 2, 0.12, -w / 2], [w / 2, H, w / 2], { aux: [0.05, 0.7, 0, 0], faces: { bottom: false } });
+      if (det > 0.3) {
+        au.push(); au.translate(0, H, 0);
+        lathe(au, [[w * 0.62, 0], [w * 0.66, 0.03], [w * 0.42, 0.06], [w * 0.6, 0.12], [w * 0.52, 0.18], [w * 0.28, 0.24], [0.002, 0.27]], det > 0.7 ? 8 : 4, { aux: [0.1, 0.7, 0, 0], phase: PI / 4 });
+        au.pop();
+      }
+      // 抱鼓石：drumStone 的长度沿局部 z，dir = -1 → 鼓面朝岸，尾部抵住望柱
+      this.drumStone(mb('bluestone'), 0, 0, -0.6, -1);
+    });
+  }
+
   /** 石栏杆（望柱栏板，arch-cn balustrade），局部折线 [[x,y,z]...] */
   stoneRail(pts, { height = 0.95, mat = 'marble', drum = false } = {}) {
     ARCH.balustrade(this.kit, pts, { matKey: mat, detail: this.det, height, postSp: 1.5, drum, endPosts: true });

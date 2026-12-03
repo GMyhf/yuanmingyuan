@@ -15,6 +15,8 @@ export const SHUTTER = 0.5;    // 180° shutter: motion blur over half the frame
 // 镜头 4 东岛贴右缘，横移只向左。段间交叉溶解 XFADE 秒（tools/render-video.mjs --transition fadeblack 可改为
 // 经黑场），片头淡入、片尾淡出。
 // 4K high spp16 实测约 4.4 s/帧（M4 Max，不含帧间休息），整片 1980 帧 ≈ 2.4 h（默认帧间休息 1.5 s 时 ≈ 3.3 h）。
+// perf r5 复测（第 4 段镜头 3、2 s 片段、其他代理同时占 GPU）：5.2 s/帧渲染 + 1.5 s 休息 = 6.7–6.9 s/帧
+// → 整片约 3.7 h（--rest 0 约 2.9 h）；PNG 帧 19.6 MB/帧 ≈ 39 GB；h265 CRF 18 母版约 15.8 MB/s ≈ 0.9 GB，1080p 版约 0.15 GB。
 export const SEQUENCE = [
   { shot: 11, dur: 8.0, time: 0, move: { dolly: 80, crane: -20, pan: -2 }, ease: 'inout' }, // 开场：东北高空缓推下降，三园同框
   { shot: 1, dur: 6.0, time: 0, move: { dolly: 16, crane: -5 }, ease: 'linear' },            // 沿视线推向出入贤良门与正殿
@@ -25,7 +27,9 @@ export const SEQUENCE = [
   { shot: 6, dur: 5.5, time: 0, move: { dolly: 5, crane: -1 }, ease: 'linear' },             // 隔南湖缓推谐奇趣
   { shot: 7, dur: 5.0, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },              // 万花阵俯瞰缓升
   { shot: 8, dur: 5.5, time: 0, move: { truck: -4, crane: 0.5 }, ease: 'linear' },           // 沿生肖池横移
-  { shot: 10, dur: 5.0, time: 0, move: { dolly: 3 }, ease: 'linear' },                       // 远瀛观缓推
+  // perf r5：xiyanglou r5 把镜头 10 机位抬高并贴到大水法石龛前（"不能再退"）。段首相对定稿机位后退 dolly/2，
+  // 所以推进幅度 3 → 1.6 m（段首约回到 r3 机位处），另加 crane −1.5 让平台在推进中略微展开
+  { shot: 10, dur: 5.0, time: 0, move: { dolly: 1.6, crane: -1.5 }, ease: 'linear' },        // 远瀛观缓推微降
   { shot: 9, dur: 7.0, time: 0, move: { dolly: -6, tilt: 1 }, ease: 'out' },                 // 大水法后拉收尾
 ];
 

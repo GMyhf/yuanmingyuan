@@ -16,7 +16,8 @@ import { meshSDF } from './mesher.js';
 import { loadOrBuild } from '../core/cache.js';
 import { sd, smin, smax, clamp, sstep, lerp, vnoise3, fbm3, hash1, Group, bezier, mmul, ellipse2, rotX, rotY, rotZ, mv, mT, norm, sub, add, scale, cross, len, dot } from './sdf.js';
 
-export const ZODIAC_VERSION = 8;   // v8：毛流沿网格平滑成组；袍身镶边/袖口圆润、衣褶分区平滑窗口、扇贝形袍摆；搭膝臂重摆；手指分节（细网格）；鸡颈羽、猴眉嵴、龙须重做
+export const ZODIAC_VERSION = 9;   // v9：膝上袍裾改为悬链布面 + 张力褶 + 前缘管状垂褶、支膝帐篷褶；垂袖 U 形悬垂褶、腰腹压褶、束带上鼓；手下布面让开；鸡冠降低、羽披收窄；毛流跨类型弱平滑
+// v8：毛流沿网格平滑成组；袍身镶边/袖口圆润、衣褶分区平滑窗口、扇贝形袍摆；搭膝臂重摆；手指分节（细网格）；鸡颈羽、猴眉嵴、龙须重做
 // v7：毛流改为逐顶点方向（flw），袍褶圆脊加深（石雕袍身）、兔耳缩短；新增 lod 2
 export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
 export const ZODIAC_CN = ['子鼠', '丑牛', '寅虎', '卯兔', '辰龙', '巳蛇', '午马', '未羊', '申猴', '酉鸡', '戌狗', '亥猪'];
@@ -490,22 +491,28 @@ function headRooster() {
   pair(g, (s) => E([0.0055 * s, 0.02, 0.076], [0.0023, 0.0019, 0.0038], 0.001, { sub: true }));
   g.add(P((x, y, z) => {                                                                // 鸡冠
     const u = clamp((0.085 - z) / 0.16, 0, 1);
-    const top = 0.098 + 0.038 * Math.sin(u * Math.PI) ** 0.6 + 0.022 * Math.pow(Math.abs(Math.sin(u * Math.PI * 5)), 0.6);
-    const prof = Math.max(y - top, 0.05 - y, z - 0.088, -0.075 - z);
-    return smax(prof, Math.abs(x) - 0.0065 + 0.0035 * (y - 0.06) / 0.08, 0.003);
-  }, [0, 0.11, 0.005], 0.11, 0.006));
-  pair(g, (s) => C([0.01 * s, -0.005, 0.07], [0.012 * s, -0.045, 0.068], 0.01, 0.014, 0.012)); // 肉垂（连在喙下）
+    // v9：冠低一些、齿圆润（单冠五齿，前低后高再回落），冠基厚、齿尖薄
+    // 冠身两端收低（前端贴着额、后端搭在颅后），齿尖明显、齿间圆凹；冠侧略鼓，不是平板
+    const env = Math.pow(Math.sin(clamp(u * 1.08 - 0.02, 0, 1) * Math.PI), 0.55);
+    const top = 0.068 + 0.04 * env + 0.02 * env * Math.pow(Math.abs(Math.sin(u * Math.PI * 5 + 0.3)), 0.7);
+    const prof = smax(smax(y - top, 0.05 - 0.014 * sstep(0.02, 0.07, z) - y, 0.004), smax(z - 0.074, -0.074 - z, 0.016), 0.006);   // 前端压到额上、圆收
+    const th = 0.0078 - 0.0046 * clamp((y - 0.06) / 0.075, 0, 1);
+    return smax(prof, Math.abs(x) - th * (1 + 0.15 * Math.sin(u * 9 + 1.3)), 0.003);
+  }, [0, 0.1, 0.005], 0.1, 0.006));
+  // v9：肉垂是两片扁的肉叶（侧扁、下缘圆），不是两根圆柱
+  pair(g, (s) => ER([0.0085 * s, -0.026, 0.07], mmul(rotZ(0.12 * s), rotX(0.15)), [0.0062, 0.024, 0.015], 0.01));
   pair(g, (s) => E([0.04 * s, 0.002, 0.02], [0.009, 0.016, 0.012], 0.006));         // 耳叶
   eyeParts(g, [0.034, 0.038, 0.04], 0.0105, [0.92, 0.1, 0.38], { w: 0.95, h: 0.8, lid: 0.14, depth: 0.35 });
   // 蓑羽（颈羽）：自脑后、两颊向下披到领口的一片羽披——几何是平滑的钟形披肩（喉前留空，露出肉垂），
   // 柳叶形的长羽片由 tex 浮雕出来：一列列尖梢长羽错列相压，梢端压在下一排上，每片中间一道羽轴。
-  const capeC = (y) => { const t = clamp((0.02 - y) / 0.16, 0, 1); return [-0.006 - 0.024 * t, 0.049 + 0.016 * t + 0.005 * Math.sin(t * 3.1)]; };
+  // v9：羽披贴着颅后与颈收窄（上端比颅小，不再把头包成"兜帽"），向下渐宽到领口、下缘羽梢略外翻
+  const capeC = (y) => { const t = clamp((0.005 - y) / 0.155, 0, 1); return [-0.012 - 0.018 * t, 0.036 + 0.02 * Math.pow(t, 0.8) + 0.006 * sstep(0.75, 1.0, t)]; };
   g.add(P((x, y, z) => {
     const [cz, rr] = capeC(y);
     const rh = Math.hypot(x, (z - cz) * 1.05);
     let d = rh - rr;
     const back = clamp(-(z - cz) / Math.max(rh, 1e-4), 0, 1);
-    d = smax(d, y - (-0.012 + 0.045 * back), 0.022);                   // 上缘：脑后高、两侧低（颈羽从颅后与颊下披出，不包住头）
+    d = smax(d, y - (-0.03 + 0.042 * back), 0.02);                     // 上缘：脑后高、两侧低（颈羽从颅后与颊下披出，不包住头）
     d = smax(d, -0.15 - y, 0.01);
     d = smax(d, (z - cz) - 0.25 * rh - 0.004, 0.008);                  // 喉前开口（露出肉垂与喉）
     return d;
@@ -523,9 +530,9 @@ function headRooster() {
     const inside = (1 - sstep(wd - 0.1, wd, Math.abs(fa))) * (fc < len ? 1 : 0);
     const rach = (1 - sstep(0.0, 0.07, Math.abs(fa))) * inside;
     const fade = sstep(-0.02, 0.01, 0.03 - y);
-    return 0.0024 * fade * (inside * (0.25 + 0.75 * f2) + rach * 0.3 - 0.45);
+    return 0.0017 * fade * (inside * (0.25 + 0.75 * f2) + rach * 0.3 - 0.45);   // v9：浮雕减浅，与长鬃錾刻叠加时不再显乱
   };
-  const comb = (x, y) => Math.abs(x) < 0.012 && y > 0.085;
+  const comb = (x, y) => Math.abs(x) < 0.0105 && y > 0.05;   // 冠身一律光面（冠根不带羽纹）
   const bare = (x, y, z) => (z > 0.04 && y < 0.03 && y > -0.02) || (y < -0.012 && z > 0.035 && Math.abs(x) < 0.025);
   const neckF = (x, y, z) => y < 0.02 && !bare(x, y, z) && !(z > 0.03 && Math.abs(x) < 0.03);
   // 头顶、脑后的小覆羽仍用覆瓦羽纹（浅）；颈羽为柳叶形长羽浮雕
@@ -646,6 +653,59 @@ function frameOf(a, upHint = [0, 1, 0]) {
 /** 衣褶脊：圆润的脊、宽而缓的谷（v 为相位）。v5 的锐脊细于网格分辨率，近看像一道道焊缝 */
 const crisp = (v) => Math.pow(0.5 + 0.5 * Math.cos(v), 1.6);
 
+/**
+ * v9：膝上袍裾的 SDF（名义坐标）。knees：cross = [左膝, 右膝]；knee = [支起的膝, 平放的膝]。
+ * 返回 (x,y,z) → 距离（顶面高度场 + 前缘布帘 + 俯视椭圆侧缘，三者圆角相交）。
+ */
+function lapCloth(pose, knees, seed) {
+  const cross = pose.legs === 'cross';
+  const KR = cross ? null : knees[0];                         // 支起的膝
+  const flat = cross ? knees : [knees[1], [-knees[1][0], knees[1][1], knees[1][2]]];
+  const xk0 = Math.abs(flat[0][0]);
+  // 张力褶的放射中心：两膝（支膝像只取平放的膝，外加一个虚拟的对称点让布面对称下垂）
+  const fanK = cross ? knees : [knees[1]];
+  const top = (x, z) => {
+    const ax = Math.abs(x);
+    const t = clamp((z + 0.06) / 0.34, 0, 1);
+    const xk = lerp(0.17, xk0, t);
+    const edge = lerp(0.196, 0.135, t);                          // 大腿 / 膝顶一线（略低于腿形：腿在布下顶出圆棱）
+    const ctr = lerp(0.186, 0.085, Math.pow(t, 1.1));              // 两膝之间的布：自腹前下垂到交叠的足踝上
+    const q = ax / xk;
+    let h = q < 1 ? ctr + (edge - ctr) * q * q : edge - 1.4 * (ax - xk) * (ax - xk) / 0.06;
+    // 张力褶：自膝头向两膝间最低处放射的扇形褶（圆脊），离膝 4~30 cm 之间最明显
+    for (const K of fanK) {
+      const sx = Math.sign(K[0]) || 1;
+      const dx = (K[0] - x) * sx, dz = z - K[2];
+      const dist = Math.hypot(dx, dz);
+      if (dx < -0.02 || dist > 0.34) continue;
+      const phi = Math.atan2(dz, Math.max(dx, 1e-4));
+      const w = sstep(0.03, 0.09, dist) * (1 - sstep(0.22, 0.34, dist)) * sstep(-0.02, 0.04, dx);
+      h += 0.011 * w * (crisp(phi * 6.5 + seed + 0.8 * vnoise3(x * 6, seed, z * 6)) - 0.35);
+    }
+    // 支膝：膝头撑起的"帐篷"——自膝顶向四周下垂的圆锥面，绕膝放射一组垂褶
+    if (KR) {
+      const dx = x - KR[0], dz = z - KR[2];
+      const dist = Math.hypot(dx, dz);
+      const a = Math.atan2(dx, dz);
+      const ridge = crisp(a * 7 + seed * 1.3 + 0.9 * vnoise3(dx * 8, seed, dz * 8)) * sstep(0.04, 0.12, dist);
+      const tent = KR[1] + 0.05 - 1.45 * dist + 0.016 * ridge;
+      h = smax(h, tent, 0.04);
+    }
+    return h;
+  };
+  return (x, y, z) => {
+    const h = top(x, z);
+    // 前缘布帘：自膝上垂到座面，竖向管状褶越往下越深（布在下摆处张开）
+    const hang = clamp(1 - y / Math.max(h, 0.05), 0, 1);
+    const pipe = crisp(x * 44 + seed * 2.3 + 1.6 * vnoise3(x * 5, y * 3, seed)) - 0.4;
+    const zf = 0.29 - 0.34 * x * x + 0.014 * pipe * (0.25 + 0.75 * hang) + 0.012 * hang * hang;
+    const side = (Math.hypot(x / 0.39, (z - 0.07) / 0.27) - 1) * 0.3;
+    let d = smax((y - h) * 0.85, (z - zf) * 0.9, 0.035);
+    d = smax(d, side, 0.05);
+    return smax(d, -0.2 - z, 0.02);
+  };
+}
+
 function robeBody(index) {
   const pose = POSES[index % 12];
   const seed = index * 3.7 + 1.3;
@@ -679,7 +739,6 @@ function robeBody(index) {
       const ank = s < 0 ? [0.1, 0.065, 0.29] : [-0.1, 0.06, 0.2];
       g.add(C(K, ank, 0.066, 0.046, 0.05));
     }
-    g.add(E([0, 0.075, 0.12], [0.36, 0.07, 0.22], 0.08));                                    // 两膝间垂下的袍裾
   } else {
     const s = pose.side;
     const K = [0.17 * s, 0.42, 0.2], K2 = [-0.33 * s, 0.1, 0.15];
@@ -689,8 +748,12 @@ function robeBody(index) {
     g.add(ER([0.165 * s, 0.2, 0.262], mmul(rotY(0.12 * s), rotX(-0.08)), [0.118, 0.19, 0.042], 0.045));   // 膝前垂下的袍幅：薄而宽，贴着小腿
     g.add(C([-0.09 * s, 0.12, -0.04], K2, 0.1, 0.076, 0.06));
     g.add(C(K2, [0.05 * s, 0.06, 0.25], 0.066, 0.046, 0.05));
-    g.add(E([-0.06 * s, 0.07, 0.13], [0.3, 0.07, 0.18], 0.08));
   }
+  // v9：膝上铺开的袍裾——不再用两膝间的大椭球（读成一团"坐垫"），改成一块真正的布：
+  //   顶面是从腰腹搭到两膝、在两膝之间下垂的悬链面（中间低、膝头高），膝头向下垂处放射出一组张力褶；
+  //   前缘是从膝上垂到座面的一道布帘（竖向的管状悬垂褶，越往下越深，上缘圆）；侧缘按俯视椭圆收圆。
+  //   支膝像：支起的膝头把布撑成"帐篷"（圆锥面 + 绕膝放射的垂褶），与平放一侧的布面平滑相接。
+  g.add(P(lapCloth(pose, knees, seed), [0, 0.12, 0.08], 0.48, 0.022));
   // 袍摆铺在座面：外缘是起伏的扇贝形（布在座面上堆出的波折），上缘圆、贴座面处略外翻
   g.add(P((x, y, z) => {
     const zx = (z - 0.03) / 0.31, xx = x / 0.42;
@@ -864,12 +927,12 @@ function robeBody(index) {
       const w = 1 - sstep(0.18, 0.3, y);
       const a = Math.atan2(x, z + 0.12);
       const wob = 1.2 * vnoise3(x * 4 + seed, y * 2, z * 4);
-      f += 0.013 * w * crisp(a * 9 + wob) + 0.004 * w * Math.sin(a * 23 + 2.0 * wob + seed);
-      // 两膝之间下垂的弧形褶（悬链）
-      for (const K of knees) {
-        const dk = Math.hypot(x - K[0], z - K[2]);
-        if (dk < 0.22) f += 0.01 * (1 - dk / 0.22) * crisp(dk * 45 + seed);
-      }
+      // v9：膝上布面的张力褶、前缘管状褶已做进 lapCloth 的形体，这里只留腰下浅的放射褶
+      f += 0.006 * w * crisp(a * 9 + wob) * sstep(0.12, 0.2, y) + 0.003 * w * Math.sin(a * 23 + 2.0 * wob + seed);
+      // 腰腹与膝上布面相接处的压褶：布被大腿顶起、在腹前挤出几道横向弧形褶
+      let cw = sstep(0.13, 0.17, y) * (1 - sstep(0.24, 0.29, y)) * sstep(-0.02, 0.05, z) * (1 - sstep(0.12, 0.2, Math.abs(x)));
+      if (cw > 0) cw *= 1 - sstep(0.015, 0.05, torsoD(x, y, z));   // 只在贴近腰腹处（不落到支起的膝前垂幅上）
+      if (cw > 0) f += 0.007 * cw * crisp((y + 0.9 * x * x - 0.04 * z) * 105 + 1.2 * vnoise3(x * 9, y * 9, seed));
     }
     // 袖：袖袋上沿前臂方向排开的竖褶、肘弯的横褶
     // （所有分区都用平滑的窗口：硬截断会在表面留下一道道撕裂状的台阶）
@@ -879,10 +942,12 @@ function robeBody(index) {
       const wu = sstep(-0.09, -0.03, u) * (1 - sstep(a.flen - 0.03, a.flen + 0.03, u));
       if (wu <= 0) continue;
       const r = len(sub(v, scale(a.dir, u)));
-      const wr = 1 - sstep(0.13, 0.2, r);
+      const wr = a.drape ? 1 - sstep(0.075, 0.1, r) : 1 - sstep(0.13, 0.2, r);   // 搭膝的臂下方就是膝头：袖褶不落到膝上
       if (wr <= 0) continue;
       const below = sstep(0.0, -0.06, v[1] - u * a.dir[1]);
-      f += wu * wr * 0.012 * crisp(u * 30 + vnoise3(x * 6, y * 6, z * 6) * 2.2 + a.s * 1.7) * below;
+      // v9：垂袖的悬垂褶——自前臂下沿垂向袖袋底的一组 U 形弧（两端挂在肘与袖口，中段最低）
+      const vd = -(v[1] - u * a.dir[1]), uc = u - a.flen * 0.5;
+      f += wu * wr * 0.013 * crisp((vd + 2.2 * uc * uc) * 62 + vnoise3(x * 6, y * 6, z * 6) * 1.4 + a.s * 1.7) * below;
       f += wu * wr * 0.008 * crisp(Math.atan2(v[1], dot(v, cross(a.dir, [0, 1, 0]))) * 5 + u * 20) * (1 - below) * (1 - sstep(0.0, 0.08, u));
     }
     // 上身：自右腋斜向左腰的浅褶
@@ -892,6 +957,11 @@ function robeBody(index) {
         const w = vnoise3(x * 5 + seed, y * 5, z * 5);
         f += 0.006 * Math.sin((x * 0.55 - y * 0.85) * 26 + w * 2.5 + seed) * win * (0.6 + 0.4 * w);
       }
+    }
+    // 束带上：上身的布被带子收紧后略向外鼓出一圈，带竖向的碎褶
+    {
+      const bw = Math.exp(-(((y - yb - 0.042) / 0.022) ** 2)) * sstep(-0.06, 0.0, z);
+      if (bw > 0.02) f += bw * (0.004 + 0.004 * crisp(Math.atan2(x, 0.12) * 14 + seed * 0.7));
     }
     // 束带下：腹前向下放射的碎褶（布料被带子收紧）
     f += 0.008 * crisp(Math.atan2(x, 0.1) * 9 + seed) * sstep(yb - 0.15, yb - 0.06, y) * (1 - sstep(yb - 0.035, yb - 0.015, y)) * sstep(-0.03, 0.02, z);
@@ -907,7 +977,7 @@ function robeBody(index) {
       if (u < -0.08 || u > 0.05) continue;
       const r = len(sub(v, scale(a.dir, u)));
       if (r < 0.15) d = smax(d, u - 0.004 * (r / 0.1) ** 2, 0.008);                          // 袖端齐口
-      d = smax(d, -smax(r - (a.cr - 0.028), -u - 0.05, 0.006), 0.006);                       // 袖筒口（挖空，口沿圆）
+      d = smax(d, -smax(r - (a.cr - 0.028), -u - (a.drape ? 0.03 : 0.05), 0.006), 0.006);   // 袖筒口（挖空，口沿圆；搭膝的袖口挖浅，侧前方不露黑洞）
       d = smin(d, smax(smax(Math.abs(u + 0.013) - 0.013, Math.abs(r - a.cr) - 0.011, 0.006), a.cr - 0.024 - r, 0.004), 0.004); // 袖缘镶边（圆）
     }
     if (pose.prop === 'sleeves') {
@@ -925,6 +995,8 @@ function robeBody(index) {
     let d = g.eval(x, y, z);
     d -= fold(x, y, z, d);
     d = cuffs(x, y, z, d);
+    // v9：手按在膝 / 腿上——布面在手下让开（略大于手的压痕），手指不再插进袍里只露几截
+    if (d < 0.03) { const dh = hands.eval(x, y, z); if (dh < 0.02) d = smax(d, -(dh - 0.0025), 0.006); }
     d = smin(d, trims(x, y, z), 0.006);
     d = Math.min(d, knot.eval(x, y, z));
     d = Math.min(d, props.eval(x, y, z));
@@ -932,7 +1004,7 @@ function robeBody(index) {
     // 衣领绕颈
     d = Math.min(d, sd.torus(x - nb[0], (y - nb[1] - 0.005) * 1.1, z - nb[2] - 0.01, 0.07, 0.022));
     d = Math.min(d, Math.max(sd.cylinder(x - nb[0], y - nb[1] - 0.035, z - nb[2] - 0.01, 0.075, 0.03), -(Math.hypot(x - nb[0], z - nb[2] - 0.01) - 0.06))); // 立领
-    return Math.max(d, -y);                                                                    // 坐底切平
+    return smax(d, -y, 0.005);                                                                 // 坐底切平（略倒圆：下摆与座面相接处不出锯齿）
   };
   const handsSdf = (x, y, z) => Math.max(hands.eval(x, y, z), -y);
   const sdf = (x, y, z) => Math.min(sdfNoHands(x, y, z), handsSdf(x, y, z));
@@ -1069,8 +1141,10 @@ function bakeEng(geo, flowAt, smoothIter = 0) {
         let sx = cur[i * 3], sy = cur[i * 3 + 1], sz = cur[i * 3 + 2];
         for (let k = start[i]; k < start[i + 1]; k++) {
           const j = nb[k];
-          if (TY[j] !== TY[i]) continue;
-          sx += cur[j * 3] * 0.5; sy += cur[j * 3 + 1] * 0.5; sz += cur[j * 3 + 2] * 0.5;
+          // v9：不同类型之间也弱平滑（光面除外）——类型交界处（如虎颊）的方向渐变过渡，不再有一小块方向突变的补丁
+          const w = TY[j] === TY[i] ? 0.5 : TY[j] && TY[i] ? 0.15 : 0;
+          if (!w) continue;
+          sx += cur[j * 3] * w; sy += cur[j * 3 + 1] * w; sz += cur[j * 3 + 2] * w;
         }
         const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
         const dn = sx * nx + sy * ny + sz * nz;

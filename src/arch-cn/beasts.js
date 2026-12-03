@@ -3,6 +3,7 @@
 // 用 SDF 拼出可辨认的动物造型（src/sculpt/mesher.js 的 surface nets 网格化），每种造型只网格化一次并缓存成 MeshBuilder，
 // 之后按变换并入屋面瓦 builder——几百只走兽也只是复制顶点。
 // 名义尺寸：走兽高 1（坐姿，底面 y=0），面朝 +Z（朝戗脊外端）；正吻高 1，局部 +X 向外（脊端），-X 朝脊内（龙口）。
+import * as THREE from 'three';
 import { MeshBuilder, extrudeXY, lathe } from './geom.js';
 import { meshSDF, sd } from '../sculpt/mesher.js';
 
@@ -212,18 +213,27 @@ function bake(key, sdf, min, max, cell) {
 }
 /** 走兽/仙人/垂兽的缓存几何（高 1）。kind ∈ BEAST_ORDER ∪ {'xianren','chuishou'}；q：0 粗 / 1 细 */
 export function beastMesh(kind, q = 1) {
-  const key = `b:${kind}:${q}`;
+  const key = `b5:${kind}:${q}`;
   if (_cache.has(key)) return _cache.get(key);
   if (kind === 'chuishou') { const mb = chuishouSlab(q); flatUV(mb); _cache.set(key, mb); return mb; }
   const def = (DEF[kind] || DEF.long)();
-  return bake(key, unionSDF(def.prims, 0.045, def.subs || []), [-0.32, -0.02, -0.5], [0.32, 1.12, 0.45], q ? 1 / 22 : 1 / 15);
+  const mb = bake(key + ':sdf', unionSDF(def.prims, 0.035, def.subs || []), [-0.32, -0.02, -0.5], [0.32, 1.12, 0.45], q ? 1 / 22 : 1 / 14);
+  // 第 5 轮：与正吻、垂兽、套兽统一的"琉璃件"语言——每只走兽坐在一块圆边方座上（实物为连烧的筒瓦座）
+  const out = new MeshBuilder();
+  out.push(); out.rotateY(-Math.PI / 2);
+  pillow(out, [[-0.3, -0.06], [0.3, -0.06], [0.3, 0.13], [-0.3, 0.13]], 0.17, 0.04, q ? 2 : 1);
+  out.pop();
+  out.push(); out.translate(0, 0.1, 0); out.scale(0.92); out.merge(mb); out.pop();
+  flatUV(out);
+  _cache.set(key, out);
+  return out;
 }
 /** 正吻（龙吻）缓存几何：高 1，厚 w（相对高），+X 向外。
  *  第 4 轮：改为"雕刻板"造型——清式大吻本是近乎扁平的琉璃构件，轮廓清晰、两面浮雕。各部件（吻座、吻身、龙头、
  *  吻尾涡卷、背鳍、剑把、背兽）分别挤出，吻身与龙头带两级倒角；两面浮雕：怒目（眼眶 + 眼珠）、粗眉、双角、
  *  鳞片、龙爪、尾涡分节。轮廓锐利，4K 近景下读得出五官；三角形约 q1 3.5k / q0 1.2k（第 3 轮 SDF 9.8k / 3.3k）。 */
 export function wenMesh(w = 0.3, q = 1) {
-  const key = `w4:${w.toFixed(2)}:${q}`;
+  const key = `w5:${w.toFixed(2)}:${q}`;
   if (_cache.has(key)) return _cache.get(key);
   const mb = wenSlab(w, q);
   flatUV(mb);
@@ -300,30 +310,109 @@ const HEAD = [[-0.04, 0.76], [-0.2, 0.745], [-0.33, 0.715], [-0.45, 0.64], [-0.5
 const BROW = [[-0.47, 0.655], [-0.36, 0.715], [-0.2, 0.72], [-0.12, 0.69], [-0.2, 0.68], [-0.33, 0.67], [-0.43, 0.63]];
 const NOSTRIL = [[-0.62, 0.6], [-0.57, 0.63], [-0.54, 0.6], [-0.57, 0.575]];
 const WHISKER = [[-0.2, 0.35], [-0.08, 0.3], [0.05, 0.22], [0.02, 0.2], [-0.1, 0.27], [-0.2, 0.32]];
+// ------------------------------------------------------------------ 圆边挤出（第 5 轮）
+/**
+ * "枕形"挤出：二维轮廓在 z ∈ [zc − t, zc + t]，侧壁直段 + 四分之一圆倒角过渡到正反两面，倒角与侧壁法线平滑，
+ * 读成烧制琉璃件那种圆润的曲面（第 4 轮的两级台阶倒角在 4K 下像积木）。
+ * r：倒角半径，标量或与 pts 等长的数组（带状轮廓按半宽给，截面近乎圆管）；segs：倒角段数；
+ * o.front / o.back = false 时省去该面（浮雕贴在主体表面时不做背面）；o.sharp：法线折角阈值（cos），
+ * 夹角更尖的轮廓顶点分开法线（锯齿、剑尖不被抹圆）；o.uv = [u, v] 常量 uv（彩画色块），o.aux。
+ */
+export function pillow(mb, pts, t, r, segs = 3, o = {}) {
+  let P = pts, Rv = Array.isArray(r) ? r : null;
+  { // 去掉重合点
+    const keep = []; for (let i = 0; i < P.length; i++) { const q = P[(i + 1) % P.length]; if (Math.hypot(P[i][0] - q[0], P[i][1] - q[1]) > 1e-5) keep.push(i); }
+    P = keep.map((i) => P[i]); if (Rv) Rv = keep.map((i) => Rv[i]);
+  }
+  let a2 = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+  if (a2 < 0) { P = P.slice().reverse(); if (Rv) Rv = Rv.slice().reverse(); }
+  const n = P.length, zc = o.zc || 0, sharp = o.sharp ?? 0.35;
+  const EN = []; // 边外法线
+  for (let i = 0; i < n; i++) { const p = P[i], q = P[(i + 1) % n]; const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; EN.push([(q[1] - p[1]) / l, -(q[0] - p[0]) / l]); }
+  const VN = [], VC = [], VR = [];
+  for (let i = 0; i < n; i++) {
+    const n1 = EN[(i - 1 + n) % n], n2 = EN[i];
+    let mx = n1[0] + n2[0], my = n1[1] + n2[1]; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+    VN.push([mx, my]); VC.push(Math.max(0.3, mx * n1[0] + my * n1[1]));
+    VR.push(Math.max(0.0005, Math.min(Rv ? Rv[i] : r, t * 0.98)));
+  }
+  // 截面剖面：自背面边缘经侧壁到正面边缘，[内缩比例 k（×r）, z, 法线水平分量, 法线 z 分量]
+  const prof = [];
+  const s = Math.max(1, segs);
+  if (o.back !== false) for (let k = s; k >= 1; k--) { const th = (k / s) * Math.PI / 2; prof.push([1 - Math.cos(th), -1, Math.sin(th), Math.cos(th), -Math.sin(th)]); }
+  // 省去的一面：侧壁直通到 ±t（埋进主体）
+  prof.push([0, -1, o.back === false ? 1 : 0, 1, 0]); prof.push([0, 1, o.front === false ? 1 : 0, 1, 0]);
+  if (o.front !== false) for (let k = 1; k <= s; k++) { const th = (k / s) * Math.PI / 2; prof.push([1 - Math.cos(th), 1, Math.sin(th), Math.cos(th), Math.sin(th)]); }
+  // 某顶点在剖面 j 处的位置：内缩 k·r（沿角平分线、按夹角补偿），z = zc ± (t − r + r·sin)
+  const pos = (i, pr) => { const rr = VR[i], d = pr[0] * rr / VC[i]; return [P[i][0] - VN[i][0] * d, P[i][1] - VN[i][1] * d, zc + pr[1] * (t - rr + rr * pr[2])]; };
+  const aux = o.aux || AUXW, U0 = o.uv ? o.uv[0] : 0.5, V0 = o.uv ? o.uv[1] : 0.25;
+  for (let i = 0; i < n; i++) {
+    const j2 = (i + 1) % n;
+    const e = EN[i];
+    const nA = (EN[(i - 1 + n) % n][0] * e[0] + EN[(i - 1 + n) % n][1] * e[1]) < sharp ? e : VN[i];
+    const nB = (EN[j2][0] * e[0] + EN[j2][1] * e[1]) < sharp ? e : VN[j2];
+    const b0 = mb.count;
+    for (const pr of prof) {
+      const A = pos(i, pr), B = pos(j2, pr);
+      mb.v(A[0], A[1], A[2], nA[0] * pr[3], nA[1] * pr[3], pr[4], U0, V0, aux);
+      mb.v(B[0], B[1], B[2], nB[0] * pr[3], nB[1] * pr[3], pr[4], U0, V0, aux);
+    }
+    for (let j = 0; j < prof.length - 1; j++) { const a = b0 + j * 2, b = a + 1, c = a + 3, d = a + 2; mb.q(a, b, c, d); }
+  }
+  // 正反两面（内缩 r 的轮廓，三角剖分）
+  const V2 = (p) => new THREE.Vector2(p[0], p[1]);
+  const top = []; for (let i = 0; i < n; i++) top.push(pos(i, [1, 1, 1]));
+  let tris = THREE.ShapeUtils.triangulateShape(top.map(V2), []);
+  for (const tr of tris) { const A = top[tr[0]], B = top[tr[1]], C2 = top[tr[2]]; if ((B[0] - A[0]) * (C2[1] - A[1]) - (B[1] - A[1]) * (C2[0] - A[0]) < 0) { const x = tr[1]; tr[1] = tr[2]; tr[2] = x; } }
+  if (o.front !== false) { const b = mb.count; for (const p of top) mb.v(p[0], p[1], p[2], 0, 0, 1, U0, V0, aux); for (const [a, c, d] of tris) mb.t(b + a, b + c, b + d); }
+  if (o.back !== false) { const b = mb.count; for (let i = 0; i < n; i++) { const p = pos(i, [1, -1, 1]); mb.v(p[0], p[1], p[2], 0, 0, -1, U0, V0, aux); } for (const [a, c, d] of tris) mb.t(b + a, b + d, b + c); }
+}
+/** 两面浮雕（圆边）：轮廓贴在 z = ±z0，凸起 h，埋入主体 h·0.3 */
+function reliefR(mb, pts, z0, h, r = h * 0.8, segs = 2, sides = [1, -1]) {
+  const t = h * 0.65;
+  for (const s of sides) pillow(mb, pts, t, r, segs, { zc: s * (z0 + h - t), front: s > 0, back: s < 0 });
+}
+/** 闭合 Catmull-Rom（轮廓圆顺化；keep 中的顶点索引保持尖角不圆滑） */
+function crClosed(pts, sub = 2) {
+  const n = pts.length, out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+    }
+  }
+  return out;
+}
+/** 带状轮廓的逐顶点倒角半径（与 band() 的顶点顺序一致：左侧正序 + 右侧逆序） */
+const bandR = (path, k) => { const r = path.map((p) => p[2] * k); return [...r, ...r.slice().reverse()]; };
+
+/** 正吻（第 5 轮）：各部件用圆边挤出（pillow），吻尾涡卷截面近乎圆管、法线平滑；龙头、吻身倒圆；浮雕全部圆边。
+ *  三角形 q1 约 7k / q0 约 2k。 */
 function wenSlab(w, q) {
   const mb = new MeshBuilder();
-  const hi = q >= 1;
+  const hi = q >= 1, sg = hi ? 2 : 1, sub = hi ? 2 : 1;
   const t = w / 2, hw = w * 0.62;
-  // 吻座
-  slab(mb, [[-0.42, 0], [0.36, 0], [0.36, 0.06], [0.33, 0.09], [-0.4, 0.09], [-0.42, 0.06]], t + 0.03, hi ? 0.012 : 0);
-  // 吻身
+  // 吻座（方正，小圆边）
+  pillow(mb, [[-0.42, 0], [0.36, 0], [0.36, 0.06], [0.33, 0.09], [-0.4, 0.09], [-0.42, 0.06]], t + 0.03, 0.018, hi ? 2 : 1);
+  // 吻身：轮廓圆顺 + 大圆边
   const body = [[-0.08, 0.08], [0.3, 0.08], [0.315, 0.3], [0.3, 0.55], [0.27, 0.74], [0.18, 0.82], [0.08, 0.87], [-0.06, 0.87], [-0.1, 0.72]];
-  slab(mb, body, t, hi ? 0.02 : 0);
-  // 龙头（比吻身厚）
-  slab(mb, HEAD, hw, hi ? 0.025 : 0);
-  // 吻尾：自吻身顶部向上、再向外翻卷成涡
+  pillow(mb, hi ? crClosed(body, 2) : body, t, t * 0.6, sg);
+  // 龙头（比吻身厚）：轮廓轻度圆顺（牙齿仍在），圆边
+  pillow(mb, hi ? crClosed(HEAD, sub) : HEAD, hw, hw * 0.45, sg, { sharp: 0.1 });
+  // 吻尾：自吻身顶部向上、再向外翻卷成涡；截面近乎圆管（倒角半径 = 0.92 × 半宽）
   const tp = [[0.04, 0.8, 0.14], [0.02, 0.95, 0.12], [0.14, 1.07, 0.1], [0.32, 1.04, 0.088], [0.415, 0.89, 0.078], [0.35, 0.745, 0.068], [0.21, 0.72, 0.056], [0.14, 0.81, 0.046], [0.19, 0.9, 0.036], [0.27, 0.88, 0.026]];
   const tail = crSpline(tp, hi ? 5 : 3);
-  slab(mb, band(tail), w * 0.42, hi ? 0.016 : 0);
-  // 背鳍（外侧一排锯齿）
+  pillow(mb, band(tail), w * 0.42, bandR(tail, 0.92), hi ? 3 : 2);
+  // 背鳍（外侧一排锯齿，尖角保留）
   const fin = [[0.24, 0.2]];
   for (let i = 0; i < 6; i++) { const y = 0.22 + i * 0.09; fin.push([0.29, y], [0.405 - i * 0.01, y + 0.075], [0.3, y + 0.06]); }
   fin.push([0.24, 0.78]);
-  slab(mb, fin, 0.032, 0);
+  pillow(mb, fin, 0.034, 0.02, hi ? 2 : 1, { sharp: 0.6 });
   // 剑把（斜插在背上）：柄、护手、剑首
-  slab(mb, [[-0.11, 0.84], [-0.06, 0.84], [-0.12, 1.12], [-0.17, 1.12]], 0.032, 0);
-  slab(mb, [[-0.19, 0.9], [-0.02, 0.92], [-0.02, 0.96], [-0.19, 0.94]], 0.065, hi ? 0.01 : 0);
-  slab(mb, [[-0.185, 1.1], [-0.11, 1.1], [-0.12, 1.16], [-0.175, 1.16]], 0.05, 0);
+  pillow(mb, [[-0.11, 0.84], [-0.06, 0.84], [-0.12, 1.12], [-0.17, 1.12]], 0.032, 0.018, hi ? 2 : 1);
+  pillow(mb, [[-0.19, 0.9], [-0.02, 0.92], [-0.02, 0.96], [-0.19, 0.94]], 0.065, 0.02, hi ? 2 : 1);
+  pillow(mb, hi ? crClosed([[-0.185, 1.1], [-0.11, 1.1], [-0.12, 1.16], [-0.175, 1.16]], 3) : [[-0.185, 1.1], [-0.11, 1.1], [-0.12, 1.16], [-0.175, 1.16]], 0.05, 0.03, hi ? 2 : 1);
   // 背兽：小兽头朝外（复用套兽造型）
   {
     const ts = taoshouMesh(0);
@@ -332,74 +421,116 @@ function wenSlab(w, q) {
     mb.pop();
   }
   // 两面：眼、眉、角、鼻、须
-  domeZ(mb, -0.31, 0.6, hw, 0.062, 0.03, hi ? 12 : 6);
-  domeZ(mb, -0.315, 0.6, hw + 0.026, 0.03, 0.026, hi ? 10 : 5);
-  relief(mb, BROW, hw, 0.035);
-  for (const s of [1, -1]) {
-    // 双角：贴在龙头两侧外沿向后上方伸出
-    const horn = ccw([[-0.14, 0.7], [-0.05, 0.735], [0.1, 0.86], [0.17, 0.94], [0.11, 0.92], [0.0, 0.84], [-0.13, 0.765]]);
-    extrudeXY(mb, horn, [], s > 0 ? hw * 0.55 : -hw * 0.55 - 0.05, s > 0 ? hw * 0.55 + 0.05 : -hw * 0.55, { aux: AUXW });
-  }
+  domeZ(mb, -0.31, 0.6, hw - 0.01, 0.066, 0.038, hi ? 14 : 6);
+  domeZ(mb, -0.315, 0.6, hw + 0.024, 0.03, 0.026, hi ? 10 : 5);
+  reliefR(mb, hi ? crClosed(BROW, 2) : BROW, hw - 0.01, 0.045, 0.03, hi ? 2 : 1);
+  const horn = [[-0.14, 0.7], [-0.05, 0.735], [0.1, 0.86], [0.17, 0.94], [0.11, 0.92], [0.0, 0.84], [-0.13, 0.765]];
+  for (const s of [1, -1]) pillow(mb, horn, 0.03, 0.026, hi ? 2 : 1, { zc: s * (hw * 0.55 + 0.02), sharp: 0.2 });
   if (hi) {
-    relief(mb, NOSTRIL, hw, 0.022);
-    relief(mb, WHISKER, hw, 0.02);
+    reliefR(mb, crClosed(NOSTRIL, 2), hw - 0.01, 0.03, 0.022);
+    reliefR(mb, crClosed(WHISKER, 2), hw - 0.01, 0.026, 0.018);
     // 上唇线、下颚线（细棱）
-    relief(mb, band(crSpline([[-0.6, 0.56, 0.008], [-0.48, 0.5, 0.008], [-0.3, 0.47, 0.007], [-0.16, 0.45, 0.005]], 3)), hw, 0.012);
-    relief(mb, band(crSpline([[-0.54, 0.24, 0.008], [-0.4, 0.2, 0.008], [-0.22, 0.18, 0.006]], 3)), hw, 0.012);
+    const lip = crSpline([[-0.6, 0.56, 0.009], [-0.48, 0.5, 0.009], [-0.3, 0.47, 0.008], [-0.16, 0.45, 0.005]], 3);
+    reliefR(mb, band(lip), hw - 0.008, 0.016, bandR(lip, 0.9));
+    const jaw = crSpline([[-0.54, 0.24, 0.009], [-0.4, 0.2, 0.009], [-0.22, 0.18, 0.006]], 3);
+    reliefR(mb, band(jaw), hw - 0.008, 0.016, bandR(jaw, 0.9));
     // 鳞片：吻身两面，错行排列的半圆鳞
     for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
       const cx = 0.07 + c * 0.075 + (r % 2) * 0.037, cy = 0.8 - r * 0.065;
       if (cx > 0.27 || cy < 0.6) continue;
       const sc = []; for (let k = 0; k <= 6; k++) { const a = Math.PI * (k / 6); sc.push([cx + Math.cos(a) * 0.032, cy - Math.sin(a) * 0.03]); }
-      relief(mb, sc, t, 0.012);
+      reliefR(mb, sc, t - 0.006, 0.016, 0.012);
     }
-    // 龙爪：前臂 + 三趾
-    relief(mb, band(crSpline([[0.26, 0.62, 0.032], [0.17, 0.56, 0.03], [0.1, 0.5, 0.026]], 3)), t, 0.03);
-    for (let k = -1; k <= 1; k++) relief(mb, band([[0.11, 0.5, 0.018], [0.05 + k * 0.01, 0.47 + k * 0.035, 0.012], [0.02 + k * 0.02, 0.45 + k * 0.05, 0.004]]), t, 0.03);
-    // 尾涡分节棱
-    for (let i = 3; i < tail.length - 3; i += 3) {
+    // 龙爪：前臂 + 三趾（截面圆）
+    const arm = crSpline([[0.26, 0.62, 0.032], [0.17, 0.56, 0.03], [0.1, 0.5, 0.026]], 3);
+    reliefR(mb, band(arm), t - 0.01, 0.036, bandR(arm, 0.9));
+    for (let k = -1; k <= 1; k++) { const toe = [[0.11, 0.5, 0.018], [0.05 + k * 0.01, 0.47 + k * 0.035, 0.012], [0.02 + k * 0.02, 0.45 + k * 0.05, 0.004]]; reliefR(mb, band(toe), t - 0.01, 0.032, bandR(toe, 0.9)); }
+    // 尾涡分节棱：横跨卷尾的圆棱
+    for (let i = 4; i < tail.length - 4; i += 4) {
       const a = tail[i - 1], b = tail[i + 1], p = tail[i];
       let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
-      const r = p[2] * 0.95;
-      relief(mb, [[p[0] - ty * r - tx * 0.008, p[1] + tx * r - ty * 0.008], [p[0] - ty * r + tx * 0.008, p[1] + tx * r + ty * 0.008], [p[0] + ty * r + tx * 0.008, p[1] - tx * r + ty * 0.008], [p[0] + ty * r - tx * 0.008, p[1] - tx * r - ty * 0.008]], w * 0.42, 0.014);
+      const r = p[2] * 0.8;
+      const rib = [[p[0] - ty * r, p[1] + tx * r, 0.009], [p[0] + ty * r, p[1] - tx * r, 0.009]];
+      reliefR(mb, band(rib), w * 0.42 - 0.012, 0.018, 0.008, 1);
     }
   }
   return mb;
 }
 /** 套兽缓存几何（头长约 1，+Z 朝外，原点 = 套筒中心偏前） */
 export function taoshouMesh(q = 1) {
+  const key = `t5:${q}`;
+  if (_cache.has(key)) return _cache.get(key);
+  const mb = taoshouSlab(q);
+  flatUV(mb);
+  _cache.set(key, mb);
+  return mb;
+}
+/** 第 3 轮 SDF 套兽（保留备查，?legacy 不再使用） */
+export function taoshouMeshSDF(q = 1) {
   const key = `t:${q}`;
   if (_cache.has(key)) return _cache.get(key);
   return bake(key, taoshouSDF(), [-0.42, -0.36, -0.56], [0.42, 0.48, 0.58], q ? 1 / 22 : 1 / 11);
+}
+/** 套兽（第 5 轮）：与正吻同一套"圆边雕刻"语言——方筒套口 + 张口龙头侧影（正吻龙头轮廓反向）厚挤出、大圆边，
+ *  两侧眼珠、眉棱、后掠双角、鬃卷。局部 +Z 朝外，y 向上，头长约 1（z ∈ [-0.55, 0.52]）。三角形 q1 约 2.6k / q0 约 0.9k。 */
+function taoshouSlab(q) {
+  const mb = new MeshBuilder();
+  const hi = q >= 1, sg = hi ? 3 : 1;
+  mb.push(); mb.rotateY(-Math.PI / 2); // 局部 x（轮廓前方）→ +Z
+  // 套筒：方口，套在仔角梁头上
+  pillow(mb, [[-0.55, -0.2], [-0.06, -0.2], [-0.06, 0.2], [-0.55, 0.2]], 0.2, 0.035, hi ? 2 : 1);
+  // 龙头：正吻龙头侧影左右翻转（口朝前），厚、圆
+  const k = 1.02, H3 = HEAD.map(([x, y]) => [-x * k - 0.16, (y - 0.44) * k]);
+  pillow(mb, hi ? crClosed(H3, 2) : H3, 0.21, 0.1, sg, { sharp: 0.1 });
+  const ex = (x) => -x * k - 0.16, ey = (y) => (y - 0.44) * k;
+  // 眼（两侧）、眉
+  domeZ(mb, ex(-0.31), ey(0.6), 0.2, 0.07, 0.045, hi ? 12 : 6);
+  domeZ(mb, ex(-0.315), ey(0.6), 0.235, 0.032, 0.026, hi ? 8 : 5);
+  const B3 = BROW.map(([x, y]) => [ex(x), ey(y)]);
+  reliefR(mb, hi ? crClosed(B3, 2) : B3, 0.2, 0.05, 0.035, hi ? 2 : 1);
+  if (hi) {
+    reliefR(mb, crClosed(NOSTRIL.map(([x, y]) => [ex(x), ey(y)]), 2), 0.2, 0.035, 0.025);
+    reliefR(mb, crClosed(WHISKER.map(([x, y]) => [ex(x), ey(y)]), 2), 0.2, 0.03, 0.02);
+  }
+  // 双角：自额顶向后上方
+  const horn = [[0.08, 0.2], [0.0, 0.25], [-0.2, 0.36], [-0.34, 0.42], [-0.28, 0.35], [-0.12, 0.25], [0.02, 0.15]];
+  for (const s of [1, -1]) pillow(mb, horn, 0.035, 0.03, hi ? 2 : 1, { zc: s * 0.12, sharp: 0.2 });
+  // 鬃卷：两侧各一串向后的卷
+  for (const s of [1, -1]) {
+    const m = crSpline([[0.02, 0.12, 0.06], [-0.14, 0.16, 0.055], [-0.3, 0.1, 0.045], [-0.36, -0.02, 0.035], [-0.3, -0.08, 0.02]], hi ? 4 : 2);
+    pillow(mb, band(m), 0.04, bandR(m, 0.9), hi ? 2 : 1, { zc: s * 0.2 });
+  }
+  mb.pop();
+  return mb;
 }
 
 /** 垂兽 / 戗兽（第 4 轮）：雕刻板造型——兽座 + 张口龙头侧影（与正吻同一龙头轮廓）+ 后掠双角 + 鬃卷，两面眼、眉浮雕。
  *  高 1、面朝 +Z（龙口朝戗脊外端），x 为厚度方向。 */
 function chuishouSlab(q) {
   const mb = new MeshBuilder();
-  const hi = q >= 1;
+  const hi = q >= 1, sg = hi ? 2 : 1;
   const hw = 0.17;
   mb.push(); mb.rotateY(Math.PI / 2);
   // 兽座（脊筒子上的方座）
-  slab(mb, [[-0.36, 0], [0.3, 0], [0.3, 0.2], [0.26, 0.24], [-0.32, 0.24], [-0.36, 0.2]], 0.2, hi ? 0.015 : 0);
+  pillow(mb, [[-0.36, 0], [0.3, 0], [0.3, 0.2], [0.26, 0.24], [-0.32, 0.24], [-0.36, 0.2]], 0.2, 0.025, hi ? 2 : 1);
   // 龙头：正吻龙头轮廓整体上移、外移
   const H2 = HEAD.map(([x, y]) => [x * 0.95 + 0.22, y * 0.95 + 0.14]);
-  slab(mb, H2, hw, hi ? 0.02 : 0);
+  pillow(mb, H2, hw, hw * 0.5, sg, { sharp: 0.1 });
   // 后颈与鬃卷（向后上方的一排卷）
-  slab(mb, [[0.18, 0.2], [0.3, 0.24], [0.33, 0.5], [0.3, 0.74], [0.2, 0.86], [0.12, 0.8], [0.2, 0.5]], hw * 0.8, hi ? 0.015 : 0);
-  const mane = crSpline([[0.24, 0.84, 0.05], [0.34, 0.95, 0.04], [0.42, 0.9, 0.032], [0.4, 0.82, 0.024], [0.35, 0.84, 0.014]], hi ? 4 : 2);
-  slab(mb, band(mane), hw * 0.55, 0);
-  for (const s2 of [1, -1]) {
-    const horn = ccw([[0.02, 0.83], [0.1, 0.86], [0.26, 1.0], [0.32, 1.06], [0.25, 1.04], [0.1, 0.95], [-0.02, 0.88]]);
-    extrudeXY(mb, horn, [], s2 > 0 ? hw * 0.5 : -hw * 0.5 - 0.05, s2 > 0 ? hw * 0.5 + 0.05 : -hw * 0.5, { aux: AUXW });
-  }
+  const neck = [[0.18, 0.2], [0.3, 0.24], [0.33, 0.5], [0.3, 0.74], [0.2, 0.86], [0.12, 0.8], [0.2, 0.5]];
+  pillow(mb, hi ? crClosed(neck, 2) : neck, hw * 0.8, hw * 0.45, 1);
+  const mane = crSpline([[0.24, 0.84, 0.05], [0.34, 0.95, 0.04], [0.42, 0.9, 0.032], [0.4, 0.82, 0.024], [0.35, 0.84, 0.014]], hi ? 5 : 2);
+  pillow(mb, band(mane), hw * 0.55, bandR(mane, 0.92), hi ? 2 : 1);
+  const horn = [[0.02, 0.83], [0.1, 0.86], [0.26, 1.0], [0.32, 1.06], [0.25, 1.04], [0.1, 0.95], [-0.02, 0.88]];
+  for (const s2 of [1, -1]) pillow(mb, horn, 0.03, 0.026, hi ? 2 : 1, { zc: s2 * (hw * 0.5 + 0.02), sharp: 0.2 });
   const ex = (x) => x * 0.95 + 0.22, ey = (y) => y * 0.95 + 0.14;
-  domeZ(mb, ex(-0.31), ey(0.6), hw, 0.06, 0.03, hi ? 10 : 6);
-  domeZ(mb, ex(-0.315), ey(0.6), hw + 0.026, 0.03, 0.026, hi ? 8 : 5);
-  relief(mb, BROW.map(([x, y]) => [ex(x), ey(y)]), hw, 0.035);
+  domeZ(mb, ex(-0.31), ey(0.6), hw - 0.01, 0.064, 0.036, hi ? 10 : 6);
+  domeZ(mb, ex(-0.315), ey(0.6), hw + 0.022, 0.03, 0.026, hi ? 8 : 5);
+  const B2 = BROW.map(([x, y]) => [ex(x), ey(y)]);
+  reliefR(mb, hi ? crClosed(B2, 2) : B2, hw - 0.01, 0.045, 0.03, hi ? 2 : 1);
   if (hi) {
-    relief(mb, NOSTRIL.map(([x, y]) => [ex(x), ey(y)]), hw, 0.022);
-    relief(mb, WHISKER.map(([x, y]) => [ex(x), ey(y)]), hw, 0.02);
+    reliefR(mb, crClosed(NOSTRIL.map(([x, y]) => [ex(x), ey(y)]), 2), hw - 0.01, 0.03, 0.022);
+    reliefR(mb, crClosed(WHISKER.map(([x, y]) => [ex(x), ey(y)]), 2), hw - 0.01, 0.026, 0.018);
   }
   mb.pop();
   return mb;

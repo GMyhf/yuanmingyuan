@@ -40,7 +40,7 @@ export function profAt(d, Rr, k0, k1, p) { const t = clamp(d / Rr, 0, 1.2); retu
  *   dougong: 'none'|'sandou'|'wucai'|'qicai'；painting: 'hexi'|'xuanzi'|'suzhi'|'plain'
  *   platform: { height, material:'marble'|'bluestone'|'brick', balustrade, steps:[{side,at,width}] | 'front'|'both'|'all'|'none' }
  *   doors: { front:'doors'|'windows'|'mixed'|'open'|'wall', back:..., sides:... }；lattice: 'red'|'green'
- *   columnColor: 'red'|'green'；plaque: bool；beasts: 走兽数
+ *   columnColor: 'red'|'green'；plaque: bool | 'outer'（第 5 轮：挂到檐柱额枋下、柱列外）；beasts: 走兽数
  *   rng: RNG 或种子；detail: 0..1（默认 1）；lod: 'near'|'far'
  * @returns {THREE.Group} 局部原点 = 台基中心地面，正面朝 +Z。
  *   userData: { footprint:{hw,hd}, height, triangles, slots:{plaque,lion,urn,lantern}, eaveY, ridgeY }
@@ -246,8 +246,10 @@ export function buildHall(o = {}) {
   // ---------------- 匾额
   if (o.plaque !== false && b0 >= 2.8) {
     const pw = Math.min(b0 * 0.5, 3.2), ph = pw * 0.36;
-    const zq = (porch > 0 || tiers === 2 ? zFac : zF) + 0.12;
-    const yq = (porch > 0 || tiers === 2 ? facadeTop : yTop) - ph / 2 - 0.12;
+    // 第 5 轮：plaque: 'outer' —— 有前廊时也挂到檐柱额枋下正中（柱列外），俯视镜头不被廊下额枋遮住
+    const outer = o.plaque === 'outer' && tiers !== 2;
+    const zq = outer ? zF + 0.3 : (porch > 0 || tiers === 2 ? zFac : zF) + 0.12;
+    const yq = outer ? yTop - ph / 2 - 0.02 : (porch > 0 || tiers === 2 ? facadeTop : yTop) - ph / 2 - 0.12;
     const pr = atlasRect('plaque');
     const mb = kit.mb('painted');
     box(mb, [-pw / 2, yq - ph / 2, zq], [pw / 2, yq + ph / 2, zq + 0.08], { uv: (fi) => (fi === 0 ? pr : atlasRect('swatch', 'gold', 4)) });

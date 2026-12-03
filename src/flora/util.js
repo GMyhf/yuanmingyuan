@@ -75,6 +75,19 @@ export class GeoBuilder {
     if (normals) {
       g.computeVertexNormals();
       const nf = g.attributes.normal.array, nb = new Int8Array(n * 4);
+      // 第 5 轮：渐尖叶尖两点重合 → 只属于退化三角形的顶点法线为 0，着色器 normalize(0) = NaN，
+      // 4K 下成了铺地上的黑点 / 蓝白闪点。零法线改用相邻顶点（同一条带的前一点）的法线，没有则朝上。
+      for (let i = 0; i < n; i++) {
+        const x = nf[i * 3], y = nf[i * 3 + 1], z = nf[i * 3 + 2];
+        if (x * x + y * y + z * z > 1e-6) continue;
+        let fx = 0, fy = 1, fz = 0;
+        for (const j of [i - 1, i - 2, i + 1]) {
+          if (j < 0 || j >= n) continue;
+          const a = nf[j * 3], b = nf[j * 3 + 1], c = nf[j * 3 + 2];
+          if (a * a + b * b + c * c > 1e-6) { fx = a; fy = b; fz = c; break; }
+        }
+        nf[i * 3] = fx; nf[i * 3 + 1] = fy; nf[i * 3 + 2] = fz;
+      }
       for (let i = 0; i < n; i++) { nb[i * 4] = Math.round(nf[i * 3] * 127); nb[i * 4 + 1] = Math.round(nf[i * 3 + 1] * 127); nb[i * 4 + 2] = Math.round(nf[i * 3 + 2] * 127); }
       g.setAttribute('normal', new THREE.BufferAttribute(nb, 4, true));
     }

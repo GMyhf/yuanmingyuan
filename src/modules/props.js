@@ -17,8 +17,9 @@ import { xumizuo } from '../props/parts.js';
 import { Parts } from '../props/geo.js';
 import { buildPlaques } from '../props/plaque.js';
 import { BOATS } from '../props/boat.js';
+import * as L from '../world/layout.js';
 import { headingToRotY } from '../world/layout.js';
-import { heightAt } from '../world/heightfield.js';
+import { heightAt, waterSDF } from '../world/heightfield.js';
 
 const D2R = Math.PI / 180;
 
@@ -133,6 +134,7 @@ export async function build(engine) {
     if (k === 'censer' || k === 'incense') return 'censer';
     if (k === 'crane') return 'crane';
     if (k === 'deer') return 'deer';
+    if (k === 'vat') return 'vat'; // 太平缸（fuhai 等推 kind 'vat'，放在挂点 y 上）
     return null;
   };
   const vessels = [];
@@ -141,19 +143,20 @@ export async function build(engine) {
     if (!k) continue; // tag 'hall'：留给 flora
     vessels.push([k, s]);
   }
-  const H = { tripod: 2.0, censer: 1.9, crane: 2.3, deer: 2.3 };
+  const H = { tripod: 2.0, censer: 1.9, crane: 2.3, deer: 2.3, vat: 1.05 };
   const hasDeer = vessels.some(([k]) => k === 'deer');
   const vSets = {
     tripod: mk('tripod', levels(tripod, [80, 16, 3])),
     censer: mk('censer', levels(censer, [80, 16, 3])),
     crane: mk('crane', levels(crane, [80, 16, 3])),
+    vat: mk('vat', levels(vat, [60, 12, 2.5])),
   };
   if (hasDeer) vSets.deer = mk('deer', await levelsAsync(deer, [80, 16, 3]));
   for (const [k, s] of vessels) {
     const [x, , z] = s.pos;
     // size：jiuzhou 用倍数（1.0–1.4），fuhai 用米（1.4–2.0）
     const sz = s.size ?? 1;
-    const h = sz <= 1.45 && s.site && !s.kind ? H[k] * sz : Math.max(1.2, sz * (k === 'deer' ? 1.5 : 1.15));
+    const h = k === 'vat' ? H.vat * Math.max(0.8, Math.min(1.4, sz)) : sz <= 1.45 && s.site && !s.kind ? H[k] * sz : Math.max(1.2, sz * (k === 'deer' ? 1.5 : 1.15));
     // 鼎 / 香炉的石座较宽：若挂点贴近台边，向台内退一点，免得石座悬出台沿
     let px = x, pz = z;
     if ((k === 'tripod' || k === 'censer') && s.pos[1] > heightAt(x, z) + 0.4) {
@@ -167,7 +170,7 @@ export async function build(engine) {
   }
 
   // ------------------------------------------------------------------ 日晷、嘉量、太平缸（正大光明 / 九州清晏）
-  const extra = { sundial: mk('sundial', levels(sundial, [80, 16, 3])), jialiang: mk('jialiang', levels(jialiang, [80, 16, 3])), vat: mk('vat', levels(vat, [60, 12, 2.5])) };
+  const extra = { sundial: mk('sundial', levels(sundial, [80, 16, 3])), jialiang: mk('jialiang', levels(jialiang, [80, 16, 3])), vat: vSets.vat };
   for (const site of ['正大光明', '九州清晏']) {
     const tri = (S.urn || []).filter((s) => s.site === site && s.tag === 'tripod');
     if (tri.length < 2) continue;
@@ -197,6 +200,56 @@ export async function build(engine) {
       claim(x, z, 0.8);
       const gy = Math.max(heightAt(x, z), lvl != null ? lvl + 0.05 : -1e9);
       extra.vat.add(place(x, gy, z, a.facing, 1.0), 1.0);
+    }
+  }
+
+  // ------------------------------------------------------------------ 第 5 轮：广场 / 台面点景（无挂点，按布局锚点推算）
+  // 顶面高度：优先用 flora 的俯视顶面图（铺地、台面的真实高度），其次 fuhai.surfaceAt，最后地形 + 景区地坪
+  const surfH = (x, z, lvl) => {
+    const fs = engine.registry.flora?.surface;
+    if (fs) return fs.h(x, z);
+    const fh = engine.registry.fuhai?.surfaceAt?.(x, z);
+    if (fh != null) return fh;
+    return Math.max(heightAt(x, z), lvl != null ? lvl + 0.05 : -1e9);
+  };
+  // 只落在铺地 / 甬路 / 台面上（不压建筑、墙、树池、栏杆）
+  const softOk = (x, z, r) => engine.footprints.query(x, z, r).every((it) => /^(paving|path|fuhai-terrace)$/.test(it.tag));
+  const dress = (set, x, z, facing, h, r, lvl) => {
+    if (!softOk(x, z, r) || !free(x, z, r)) { if (DBG) console.log(`[props] dress skip ${set.name} ${x.toFixed(1)},${z.toFixed(1)} ${engine.footprints.query(x, z, r).map((it) => it.tag).join('/')}`); return false; }
+    claim(x, z, r);
+    set.add(place(x, surfH(x, z, lvl), z, facing, h), h);
+    return true;
+  };
+  if (!TEST) {
+    // 大宫门内广场（镜头 1 画面下缘，金水河南岸到大宫门）：清宫门内院以太平缸成对陈设——
+    // 御路过金水桥南端两侧一对，东西配房（朝房）檐前各一对。旗杆、影壁在大宫门外（jiuzhou 已建）。
+    const zd = engine.registry.jiuzhou?.sites?.['正大光明'];
+    const lvl = zd?.level;
+    const [gx, gz] = L.DAGONGMEN.center;
+    // 金水河南岸：沿御路东侧从大宫门向北找第一处水面
+    let zBank = null;
+    for (let z = gz - 8; z > gz - 70; z -= 0.5) if (waterSDF(gx + 8.5, z) < 0) { zBank = z; break; }
+    if (zBank != null) {
+      let zs = zBank; while (waterSDF(gx + 8.5, zs) < 0.4 && zs < gz) zs += 0.25;
+      for (const sx of [-1, 1]) dress(vSets.vat, gx + sx * 8.5, zs + 3.6, 180, 1.2, 0.85, lvl);
+    }
+    for (const sx of [-1, 1]) for (const dz of [-8, -1.5]) {
+      // 配房（jiuzhou：x = ±34、中心在大宫门北 31 m、面向院心、进深 6）→ 前檐台明外约 2.4 m
+      const zc = gz - 31;
+      // 从 28.4 m 向院心找第一处不压配房台明的位置（台明 + 散水的占地宽度随 arch 而变）
+      let ax = 28.4;
+      while (ax > 24 && !softOk(gx + sx * ax, zc + dz, 1.4)) ax -= 0.3;
+      dress(vSets.vat, gx + sx * ax, zc + dz, sx < 0 ? 90 : 270, 1.1, 0.8, lvl);
+    }
+    // 方壶胜境前台（镜头 5，伸入水中的十字台心，前殿哕鸾殿正前、殿桥口两侧）：
+    // 一对铜鼎对着殿前踏跺、一对太平缸靠两翼（fuhai 的石灯在 x ±6 / ±14 靠水一侧）
+    const fh = (engine.registry.fuhai?.sites || []).find((t) => t.name === '方壶胜境');
+    if (fh) {
+      const [ox, oz] = fh.origin;
+      for (const sx of [-1, 1]) {
+        dress(vSets.tripod, ox + sx * 9.5, oz + 54.6, 180, 2.0, 0.75);
+        dress(vSets.vat, ox + sx * 15.2, oz + 52.2, 180, 1.15, 0.8);
+      }
     }
   }
 

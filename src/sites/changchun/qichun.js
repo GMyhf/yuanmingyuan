@@ -120,6 +120,40 @@ function hanhuilou(S) {
   S.tree(-22, 26, 'willow', 11); S.tree(22, 28, 'willow', 10);
 }
 
+// ---- 第 5 轮：镜头 11 新机位下绮春园岸上空地补的小院落（远景体量，全部 lod far、灰瓦卷棚为主）
+// 锚点由脚本在 layout.QICHUN_SITES 之外的陆地上选取：离水 22–40 m（临水）、彼此相距 ≥ 120 m、离已有景区 ≥ 95 m。
+const EXTRA = {
+  chengxintang: { name: '澄心堂', center: [1270, 600], heading: 180, extent: [26, 24] },
+  zhanqingxuan: { name: '湛清轩', center: [1400, 390], heading: 180, extent: [24, 20] },
+  changhetang: { name: '畅和堂', center: [1560, 410], heading: 180, extent: [26, 24] },
+  lvmanxuan: { name: '绿满轩', center: [1740, 640], heading: 180, extent: [26, 24] },
+  zhaoliangxie: { name: '招凉榭', center: [1950, 730], heading: 270, extent: [22, 20] },
+  jinglvting: { name: '镜绿亭', center: [2010, 540], heading: 180, extent: [20, 18] },
+  zhanshi: { name: '展诗应律', center: [1480, 950], heading: 180, extent: [26, 24] },
+  yanshousi: { name: '延寿寺', center: [1850, 940], heading: 180, extent: [24, 30] },
+};
+const smallCourt = (S, o = {}) => {
+  S.courtyard({ x: 0, z: 0, w: o.w ?? 44, d: o.d ?? 38, main: { n: 5, bw: 3.4, depth: 7.5, roof: 'juanpeng_xieshan', tiles: 'grey', ...(o.main || {}) }, wings: { n: 3, bw: 3.0, depth: 5.5 }, gate: 'chuihua', wall: o.wall ?? 'white', trees: o.trees || ['pine', 'pine'], mainName: S.name, slots: false });
+};
+const EXTRA_BUILDERS = {
+  chengxintang: (S) => { smallCourt(S, { trees: ['wutong', 'wutong'] }); S.pav(-26, 18, 'S', { shape: 'square', size: 4.2, tiles: 'grey' }); },
+  zhanqingxuan: (S) => { S.court(-16, -10, 16, 8, 'bluestone'); S.hall(0, -2, 'S', { n: 5, bw: 3.4, depth: 7, roof: 'juanpeng_xieshan', tiles: 'grey' }, { name: S.name }); S.hall(-20, 8, 'E', { n: 3, bw: 3.0, depth: 5.5 }); S.pav(18, 12, 'S', { shape: 'hex', size: 4.4, tiles: 'grey' }); S.tree(-14, 14, 'willow', 10); },
+  changhetang: (S) => smallCourt(S, { main: { roof: 'xieshan', tiles: { field: 'grey', edge: 'green' } }, trees: ['huai', 'huai'] }),
+  lvmanxuan: (S) => { smallCourt(S, { w: 40, d: 36, trees: ['bamboo', 'bamboo'] }); S.tower(28, -14, 'S', { storeys: 2, n: 3, bw: 3.2, depth: 6.5, roof: 'xieshan', tiles: 'grey' }); },
+  zhaoliangxie: (S) => { S.court(-14, -8, 14, 8, 'bluestone'); S.hall(0, 0, 'S', { n: 3, bw: 3.6, depth: 6.5, roof: 'juanpeng_xieshan', tiles: 'grey', lower: 'open' }, { name: S.name }); S.corridor([[-14, 6], [-24, 6], [-24, -12]], {}); S.tree(14, 12, 'willow', 10); },
+  jinglvting: (S) => { S.court(-8, -8, 8, 8, 'bluestone'); S.pav(0, 0, 'S', { shape: 'square', size: 5.6, tiers: 2, tiles: { field: 'green', edge: 'yellow' }, painting: 'xuanzi' }, { name: S.name }); S.hall(0, -16, 'S', { n: 3, bw: 3.2, depth: 5.5 }); S.tree(-12, 6, 'willow', 9); },
+  zhanshi: (S) => smallCourt(S, { trees: ['peach', 'peach'], wall: 'grey' }),
+  yanshousi: (S) => {
+    S.court(-22, -28, 22, 28, 'paving');
+    S.wall([[-5, 30], [-24, 30], [-24, -30], [24, -30], [24, 30], [5, 30]], 'red');
+    S.hall(0, 30, 'S', { n: 3, bw: 3.8, depth: 6.5, roof: 'xieshan', tiles: YG, doors: { front: 'gatemid', back: 'open', sides: 'wall' }, platform: { height: 0.6, material: 'bluestone', steps: 'both' } }, { name: '延寿寺山门' });
+    S.hall(0, -8, 'S', { n: 5, bw: 4.0, depth: 10, roof: 'xieshan', tiles: YG, dougong: 'sandou', painting: 'xuanzi', platform: { height: 0.9, material: 'bluestone', steps: 'front' } }, { name: S.name });
+    S.hall(-16, 12, 'E', { n: 3, bw: 3.2, depth: 6, tiles: { field: 'grey', edge: 'yellow' } });
+    S.hall(16, 12, 'W', { n: 3, bw: 3.2, depth: 6, tiles: { field: 'grey', edge: 'yellow' } });
+    S.tree(-10, 20, 'bai', 9); S.tree(10, 20, 'bai', 9);
+  },
+};
+
 const BUILDERS = { gongmen, fuchuntang, zhengjuesi, fenglinzhou, hanqiuguan, jianbiting, siyishuwu, chunzezhai, qingxiazhai, shengdongshi, weizaotang, hanhuilou };
 
 export function buildQichun(engine, out) {
@@ -127,6 +161,12 @@ export function buildQichun(engine, out) {
   for (const [key, def] of Object.entries(L.QICHUN_SITES)) {
     const S = new CSite(engine, def, out);
     try { BUILDERS[key]?.(S); } catch (e) { console.error(`[changchun] ${def.name} 构建出错:`, e.stack || e); }
+    sites.push(S);
+  }
+  if (engine.params.get('qcExtra') !== '0') for (const [key, def] of Object.entries(EXTRA)) {
+    const S = new CSite(engine, def, out);
+    if (S.hidden) continue;
+    try { EXTRA_BUILDERS[key](S); } catch (e) { console.error(`[changchun] ${def.name} 构建出错:`, e.stack || e); }
     sites.push(S);
   }
   return sites;

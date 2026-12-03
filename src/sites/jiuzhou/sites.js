@@ -131,15 +131,8 @@ class Site {
       r = { plat: [fp.hw, fp.hd], platH: spec.lower?.platH ?? 0.6, eaveY: grp.userData.eaveY, hd: (spec.lower?.d || 6) / 2 };
       if (spec.apron !== false) this.apronFor(grp, x, z, face);
     } else {
+      // r4/r5：前廊殿的匾由 hallCN 挂到外檐（檐柱额枋正中），plaqueFront 为尺寸倍数
       const grp = hallCN(spec, opt);
-      // r4 plaqueFront：前廊殿的匾挂到外檐（檐柱额枋正中，前移 porch），否则俯视镜头里被廊下额枋遮住
-      if (spec.plaqueFront && spec.porch > 0) {
-        const colTop = (spec.platH ?? 0.6) + (spec.colH ?? 4);
-        for (const q of grp.userData.slots?.plaque || []) {
-          q.pos = [q.pos[0], colTop - 0.05, q.pos[2] + spec.porch + 0.22];
-          if (Array.isArray(q.size)) q.size = [q.size[0] * spec.plaqueFront, q.size[1] * spec.plaqueFront];
-        }
-      }
       this.place(grp, x, 0, z, face, { slots });
       const fp = grp.userData.footprint || { hw: 5, hd: 5 };
       r = { plat: [fp.hw, fp.hd], platH: spec.platH ?? 0.6, eaveY: grp.userData.eaveY, hd: (spec.d || 6) / 2 };
@@ -366,9 +359,9 @@ function zhengda(engine, M) {
   for (const sx of [-1, 1]) {
     // 东西配殿（五开间卷棚歇山，面向中院）
     S.bld(sx * 31.5, 38, sx < 0 ? 'E' : 'W', { name: sx < 0 ? '西配殿' : '东配殿', n: 5, mb: 3.6, dec: 0.94, d: 7.6, colH: 3.6, platH: 0.7, porch: 1.4, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true });
-    // 中院古松（树池）：r4 退到院子南半、靠两侧（镜头 1 自东南俯视，殿前 ~40 m 内的高树会挡住正殿前檐与匾额）；
-    // 尺度收小（vegetation 对正大光明台地内的松再 ×1.3）。配殿前一对铜鼎式香炉
-    for (const z of [47, 63]) S.tree(sx * 18.5, z, 'pine', { size: 1.08, pit: true });
+    // 古松：r5 按 ref1 殿前院中心空出（海墁内不再种树），四株松移出海墁、并入配殿南侧两团树丛
+    // （西团在西配殿以南贴院墙；东团压在东南角，避开镜头 1 看东配殿的视线）。配殿前一对铜鼎式香炉
+    for (const [x, z] of sx < 0 ? [[38, 52], [28, 64]] : [[37.5, 68.5], [43.5, 53.5]]) S.tree(sx * x, z, 'pine', { size: 1.08 });
     S.slot('urn', sx * 22.5, 0.05, 38, { size: 0.9, tag: 'censer', face: sx < 0 ? 90 : -90 });
     // 配殿外侧草地：白皮松、侧柏成排（不铺地）。东侧南段（镜头 1 机位正南方，视线直落东配殿）不种，
     // 并登记 'clearing' 占地，让 vegetation 的院内随机填充也让开
@@ -556,8 +549,9 @@ function shangxia(engine, M) {
   const tz = zc + 1.0;                 // 楼心：约一半压在水上
   const T = S.bld(0, tz, 'S', {
     name: '上下天光', apron: false,
-    lower: { n: 5, mb: 3.4, dec: 0.92, d: 11, colH: 4.0, platH: 0.16, porch: 1.9, front: 'doors', back: 'windows', sideWalls: 'windows', colColor: C.green, steps: 'none', panelColor: C.green },
-    upper: { n: 5, mb: 3.4, dec: 0.92, d: 11, colH: 3.3, front: 'windows', back: 'windows', roof: 'xieshan', colColor: C.green, panelColor: C.green, sideWindows: true },
+    // r5：楼阁放大约 18%（ref3 楼阁画宽 19%，机位不动），两翼曲桥相应收窄
+    lower: { n: 5, mb: 4.0, dec: 0.92, d: 12.5, colH: 4.6, platH: 0.16, porch: 1.9, front: 'doors', back: 'windows', sideWalls: 'windows', colColor: C.green, steps: 'none', panelColor: C.green },
+    upper: { n: 5, mb: 4.0, dec: 0.92, d: 12.5, colH: 3.8, front: 'windows', back: 'windows', roof: 'xieshan', colColor: C.green, panelColor: C.green, sideWindows: true },
     waist: false, setback: 0, upperGallery: 1.2,
     balcony: 0.9, railStyle: 'xunzhang', railPattern: 'gui', railColors: { frame: 'marble', lattice: 'green', accent: 'marble' },
   }, 'tower');
@@ -589,7 +583,8 @@ function shangxia(engine, M) {
     }
     return P;
   };
-  const pavs = [{ sx: -1, x: -40, n: 4 }, { sx: 1, x: 33, n: 2 }];
+  // r5：两翼收窄约 12%（桥亭 −40/+33 → −35/+29.5），ref3 桥亭在画面约 0.2 / 0.73；尾段仍回到原岸点
+  const pavs = [{ sx: -1, x: -35, n: 3 }, { sx: 1, x: 29.5, n: 2 }];
   for (const { sx, x: px, n } of pavs) {
     const pz = Math.max(zB, zOff(px) + 5);
     const ph = 3.8;
@@ -650,7 +645,7 @@ function bridgeHead(S, a, e, deckY, bw) {
   const dx = e[0] - a[0], dz = e[1] - a[1], l = Math.hypot(dx, dz) || 1;
   const ux = dx / l, uz = dz / l;
   const rot = Math.atan2(-ux, -uz); // gd.at 的局部 -z = 桥的前进方向（朝岸）
-  const LH = 0.9;                   // 月台半长（顺桥向）
+  const LH = 1.4;                   // 月台半长（顺桥向）；r5 加长 0.5 m 容纳抱鼓石
   const cx = e[0] - ux * 0.3, cz = e[1] - uz * 0.3;
   const gAt = (t) => S.ground(e[0] + ux * t, e[1] + uz * t);
   const gMin = Math.min(gAt(-1), gAt(0), gAt(1.5));
@@ -658,7 +653,12 @@ function bridgeHead(S, a, e, deckY, bw) {
   const sx = cx + ux * LH, sz = cz + uz * LH;
   const gFoot = S.ground(sx + ux * 1.2, sz + uz * 1.2);
   if (deckY + 0.03 - gFoot > 0.1) S.gd.steps(sx, sz, rot, { w: bw, top: deckY + 0.03, bottom: gFoot });
-  S.fpRect(cx + ux * 0.8, cz + uz * 0.8, 2.4, 2.4, 'stair');
+  // r5 望柱收头 + 抱鼓石（两侧栏杆端点：桥面中线两侧 bw/2 − 0.1）
+  for (const sd of [-1, 1]) {
+    const ox = -uz * sd * (bw / 2 - 0.1), oz = ux * sd * (bw / 2 - 0.1);
+    S.gd.railEnd(e[0] + ox, deckY + 0.03, e[1] + oz, rot);
+  }
+  S.fpRect(cx + ux * 1.0, cz + uz * 1.0, 2.4, 2.6, 'stair');
 }
 
 // ------------------------------------------------------------------ 后湖诸岛
@@ -780,10 +780,23 @@ function ciyun(engine, M) {
     S.place(grp, -18, 0, 4, 'S', { slots: [] });
     S.count++;
   }
-  S.pave(0, 6, 14, 5, { mode: 0 });
-  S.wall([[-3, 23], [-28, 23], [-28, -20], [28, -20], [28, 23], [3, 23]], { style: 'white', h: 3.0, t: 0.5 });
+  S.pave(0, 7, 14, 6, { mode: 0 });
+  // r5 院落铺装与小品：钟楼院方砖海墁（西接中院）、甬路、石灯、香炉、峰石；后院银杏对植
+  S.pave(-19.4, 4, 5.2, 7.5, { mode: 0, dirt: 0.3 });
+  S.path(-18, 11.6, -18, 17.5, 2.2);                       // 钟楼前踏跺 → 南侧草地小径
+  S.path(14.2, 2, 15.6, 2, 2.4);                          // 中院 → 龙王殿踏跺
+  for (const sx of [-1, 1]) {
+    S.slot('lantern', -18 + sx * 3.6, 0.06, 10.2, { size: 0.85, tag: 'stone_lantern' });
+    S.slot('lantern', sx * 6.5, 0.06, 4.5, { size: 0.9, tag: 'stone_lantern' });
+    S.tree(sx * 14, -15, 'ginkgo', { size: 1.0 });
+  }
   S.slot('urn', 0, 0.9, 1.2, { size: 1.0, tag: 'censer' });
-  for (const sx of [-1, 1]) S.slot('specimen_tree', sx * 10, 0.05, 10, { size: 1, species: 'pine' });
+  S.slot('urn', 12.2, 0.05, 2, { size: 0.8, tag: 'tripod', face: -90 });
+  S.slot('rock', -24.6, 0.05, -1.5, { size: 1.6, tag: 'taihu' });
+  S.slot('rock', 23.5, 0.05, 15, { size: 1.3, tag: 'taihu' });
+  S.wall([[-3, 23], [-28, 23], [-28, -20], [28, -20], [28, 23], [3, 23]], { style: 'white', h: 3.0, t: 0.5 });
+  for (const sx of [-1, 1]) S.tree(sx * 10, 9.5, 'pine', { size: 1, pit: true });
+  S.slot('specimen_tree', -24, 0.05, 16.5, { size: 0.9, species: 'bai' });
   return S;
 }
 

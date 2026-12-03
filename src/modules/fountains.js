@@ -88,8 +88,11 @@ function shotDist(p) {
 // LOD 切换距离（m，按 1.6 m 坐像；更大的像按比例放远）。LOD0 只在镜头 NEAR0 以内加载。
 const LOD_DIST = [0, 9, 32];
 const LOD_FAR = 420;
+// r5：切换距离按输出分辨率放大（LOD_DIST 按 941 px 高定的；4K 下同样距离的像占 2.3 倍像素，
+// 按 (高/941)^0.75 放远，最多 ×2）——镜头 8 的 4K 里生肖走 LOD1（衣褶、手指可见），而不是 LOD2 的粗模
+let LOD_K = 1;
 function lodLevels(pos, sc, hi) {
-  const d = shotDist(pos) / sc;
+  const d = shotDist(pos) / sc / LOD_K;
   if (d < (hi ? 12 : 9)) return [0, 1, 2];
   if (d < 60) return [1, 2];
   return [2];
@@ -144,6 +147,7 @@ export async function buildFountains(engine, S, opts = {}) {
   const M = mats(engine);
   const rng = engine.rng('fountains');
   const stats = { zodiac: 0, animals: 0, jets: 0, particles: 0, tris: 0 };
+  LOD_K = Math.min(2, Math.max(1, Math.pow((engine.height || 941) / 941, 0.75)));
   const group = new THREE.Group();
   group.name = 'fountains';
   const pools = S.pool || [];
@@ -167,7 +171,7 @@ export async function buildFountains(engine, S, opts = {}) {
       G0 ||= G;
       const g = new THREE.Group();
       g.add(new THREE.Mesh(G.head, M.head), new THREE.Mesh(stoneBody(G.body), M.body));
-      o.addLevel(g, LOD_DIST[l] * sc * (opts.lod != null ? 0 : 1));
+      o.addLevel(g, LOD_DIST[l] * sc * LOD_K * (opts.lod != null ? 0 : 1));
     }
     if (opts.lod == null) o.addLevel(new THREE.Object3D(), LOD_FAR * sc);
     place(o, z.pos, z.facing, (z.size ?? 1.6) / ZODIAC_H);
@@ -210,7 +214,7 @@ export async function buildFountains(engine, S, opts = {}) {
     for (const l of lvls) {
       const Al = await animalGeometry(kind, variant, l);
       A ||= Al;
-      m.addLevel(new THREE.Mesh(Al.geo, M.animal), LOD_DIST[l] * sc * (opts.lod != null ? 0 : 1));
+      m.addLevel(new THREE.Mesh(Al.geo, M.animal), LOD_DIST[l] * sc * LOD_K * (opts.lod != null ? 0 : 1));
     }
     if (opts.lod == null) m.addLevel(new THREE.Object3D(), LOD_FAR * sc);
     place(m, s.pos, s.facing, (s.size ?? H0) / H0);
@@ -347,6 +351,9 @@ export async function test(engine) {
       { pos: [19.5, 1.4, 7.5], target: [18.8, 1.0, 4.6], fov: 40, sun: { azimuth: 210, elevation: 35 } },    // 叠落水帘近景
       { pos: [-3.7, 1.86, 0.95], target: [-4.03, 1.76, 0.0], fov: 30, sun: { azimuth: 150, elevation: 35 } },   // 7 特写：虎首（錾刻毛纹）
       { pos: [2.2, 1.5, 3.2], target: [1.2, 1.15, 0.0], fov: 34, sun: { azimuth: 250, elevation: 30 } },       // 8 中景：马、羊坐像（侧光）
+      { pos: [4.62, 1.98, 1.05], target: [4.03, 1.84, 0.08], fov: 30, sun: { azimuth: 210, elevation: 32 } },   // 9 特写：鸡首（颈羽轮廓）
+      { pos: [-3.7, 1.45, 1.95], target: [-4.6, 0.88, 0.25], fov: 40, sun: { azimuth: 220, elevation: 30 } },   // 10 近景：牛（支膝像的腿与袖口，侧前方）
+      { pos: [3.45, 1.5, 2.15], target: [3.45, 0.86, 0.25], fov: 44, sun: { azimuth: 230, elevation: 32 } },   // 11 近景：猴、鸡盘腿的膝间与袍摆
     ],
   };
 }

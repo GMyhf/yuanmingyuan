@@ -9,7 +9,7 @@
 // 部件材质键：tile（瓦/脊）、red（望板）、painted（椽头、博风、山花）。
 import * as THREE from 'three';
 import { atlasRect } from '../materials/painted.js';
-import { beastMesh, wenMesh, taoshouMesh, BEAST_ORDER } from './beasts.js';
+import { beastMesh, wenMesh, taoshouMesh, BEAST_ORDER, pillow } from './beasts.js';
 import { sweep, extrudeXY, lathe, clamp, lerp, norm, cross, sub, add, mul, hexa, polygon, quadAway } from './geom.js';
 
 const PI = Math.PI;
@@ -203,7 +203,8 @@ export function buildRoof(kit, R) {
   // ---------------------------------------------------------------- 筒瓦、勾头、滴水
   // 第 4 轮：筒瓦截面段数 det≥0.95 为 6，其余 5×det；沿坡分段改为非均匀（檐口端密、脊端疏），步长放宽，
   // 三角形约降 40%，轮廓与起翘处不变
-  const tubeSeg = det >= 0.95 ? 6 : Math.max(3, Math.round(5 * det));
+  // 第 5 轮：近景 6 → 5 段（法线平滑，4K 下看不出棱），沿坡步长 0.72 → 0.8 m；省下的三角形抵消正吻/垂兽圆边造型的增量
+  const tubeSeg = det >= 0.95 ? 5 : Math.max(3, Math.round(5 * det));
   if (!far) {
     for (const S of slopes) {
       const dEnd = S.dEnd();
@@ -228,7 +229,7 @@ export function buildRoof(kit, R) {
         for (const [d0, d1] of runs) {
           if (d1 - d0 < 0.15) continue;
           const len = d1 - d0;
-          const nT = Math.max(3, Math.ceil(len / (far ? 2 : lerp(2.2, 0.72, det))));
+          const nT = Math.max(3, Math.ceil(len / (far ? 2 : lerp(2.2, 0.8, det))));
           const base = tile.count;
           const fr = [];
           // 卷棚（跨脊）或无檐口端的垄保持均匀；否则 t^1.45 分布让檐口端（d0）更密
@@ -686,9 +687,22 @@ function cornerAssembly(kit, under, ext, w, aux, q, bell) {
     const n = path.length;
     const a = add(path[2], [0, -h * 1.02, 0]), b = add(path[n - 1], [0, -h * 1.02 - 0.12, 0]);
     const t = norm(sub(a, b));
-    const A = sect(a, t, w * 1.05, h), B = sect(b, t, w * 1.05, h);
-    A[0] = add(A[0], mul(t, -h * 0.45)); A[1] = add(A[1], mul(t, -h * 0.45)); // 下抹斜
-    hexa(painted, A, B, uvc(bl));
+    if (q >= 1) {
+      // 近景（第 5 轮）：梁头做"霸王拳"——端面自下而上三道凸弧、两道凹口，圆边挤出
+      const L = Math.hypot(...sub(a, b));
+      const s2 = norm(cross(t, [0, 1, 0])), u2 = norm(cross(s2, t));
+      const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...t), new THREE.Vector3(...u2), new THREE.Vector3(...s2)).setPosition(...a);
+      const H = h;
+      const prof = [[-L, -H / 2], [-0.46 * H, -H / 2], [-0.3 * H, -0.47 * H], [-0.2 * H, -0.38 * H], [-0.17 * H, -0.26 * H], [-0.08 * H, -0.22 * H], [-0.03 * H, -0.12 * H],
+        [-0.04 * H, -0.02 * H], [-0.09 * H, 0.04 * H], [-0.03 * H, 0.1 * H], [0, 0.22 * H], [0, 0.5 * H], [-L, H / 2]];
+      painted.push(); painted.apply(m);
+      pillow(painted, prof, w * 0.525, w * 0.12, 2, { uv: [(bl[0] + bl[2]) / 2, (bl[1] + bl[3]) / 2], aux: [0.2, 0.5, 0, 0] });
+      painted.pop();
+    } else {
+      const A = sect(a, t, w * 1.05, h), B = sect(b, t, w * 1.05, h);
+      A[0] = add(A[0], mul(t, -h * 0.45)); A[1] = add(A[1], mul(t, -h * 0.45)); // 下抹斜
+      hexa(painted, A, B, uvc(bl));
+    }
   }
   // 套兽：套在仔角梁头上，兽面朝外略向下
   const s = w * 1.9;

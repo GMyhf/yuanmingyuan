@@ -134,7 +134,11 @@ export function ground() {
         vec3 soil = mix(vec3(0.105, 0.085, 0.058), vec3(0.15, 0.125, 0.085), n2);
         vec3 mud = vec3(0.05, 0.048, 0.034);
         float tuft = smoothstep(0.35, 0.75, cgVfbm2(cgP.xz * 1.7 + 7.0, 3));
-        float gH = smoothstep(0.35, 0.95, cgP.y + 0.35 * tuft);
+        // 第 5 轮：草皮一直铺到水边（ref4 草坡入水），露土只在水线上方成片斑驳出现，不再是一圈整齐的土带
+        float bare = smoothstep(0.55, 0.8, cgVfbm2(cgP.xz * 0.45 + 11.0, 3));
+        float gH = smoothstep(0.04, 0.3 + 0.5 * bare, cgP.y + 0.25 * tuft - 0.1 * bare);
+        grass = mix(grass, vec3(0.055, 0.07, 0.03), smoothstep(0.4, 0.0, cgP.y) * 0.6);   // 近水草色发暗、偏黄
+        grass *= 0.8 + 0.4 * cgVnoise2(cgP.xz * 0.9 + 5.0);                               // 草丛高低的明暗斑块
         col = mix(soil, grass, gH);
         col = mix(col, mud, 1.0 - smoothstep(0.02, 0.32, cgP.y));
         col = mix(col, vec3(0.045, 0.07, 0.035), smoothstep(0.25, 0.0, abs(cgP.y - 0.06)) * 0.45 * (0.5 + 0.5 * n2));

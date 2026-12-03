@@ -24,11 +24,23 @@ export const LOTUS_PATCHES = [
   [-148, 140, 14, 0.8],
 ];
 
+// r5：荷叶团块边缘自然化——每片按自身角度拉长（1.0–1.6 倍）、更大的域扭曲（外缘分出小团）、
+// 团内有几处露水的空隙、边缘一圈逐渐稀疏，不再是一块圆形贴片
+const LOTUS_FORM = LOTUS_PATCHES.map((_, i) => { const a = i * 2.399 + 0.7; return [Math.cos(a), Math.sin(a), 1.0 + 0.35 * (0.5 + 0.5 * Math.sin(i * 1.73 + 0.4))]; });
 function lotusWeight(x, z) {
   let w = 0;
-  for (const [cx, cz, r, s] of LOTUS_PATCHES) {
-    const d = Math.hypot(x - cx, z - cz) / r;
-    if (d < 1.6) w = Math.max(w, s * (1 - smoothstep(0.45, 1.15, d + 0.45 * (noiseA.fbm2(x / 18, z / 18, 3)))));
+  for (let i = 0; i < LOTUS_PATCHES.length; i++) {
+    const [cx, cz, r, s] = LOTUS_PATCHES[i];
+    const dx = x - cx, dz = z - cz;
+    if (Math.abs(dx) > r * 2.1 || Math.abs(dz) > r * 2.1) continue;
+    const [ca, sa, st] = LOTUS_FORM[i];
+    const d = Math.hypot((dx * ca + dz * sa) / st, (-dx * sa + dz * ca) * Math.sqrt(st)) / r;
+    if (d > 2.0) continue;
+    const warp = 0.42 * noiseA.fbm2(x / 21 + i * 3.1, z / 21, 3) + 0.16 * noiseC.noise2(x / 7.5 - i, z / 7.5 + 2.3);
+    let v = s * (1 - smoothstep(0.4, 1.05, d + warp));
+    // 团内露水的空隙（5–10 m）
+    v *= 1 - 0.75 * smoothstep(0.35, 0.65, noiseC.noise2(x / 11 + 5.7 + i, z / 11 - 1.3)) * smoothstep(0.25, 0.6, 1.1 - d);
+    w = Math.max(w, v);
   }
   return w;
 }
@@ -40,13 +52,13 @@ const SHOT_CAMS = SHOTS.filter((s) => s.id <= 5).map((s) => [s.pos[0], s.pos[2]]
 /** 荷花遮罩：lotusWeight × 水深条件，2 m 栅格；返回 { tex, bounds, sample } */
 export function buildLotusMask(depthAt, cell = 2) {
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
-  for (const [cx, cz, r] of LOTUS_PATCHES) { x0 = Math.min(x0, cx - r * 1.7); z0 = Math.min(z0, cz - r * 1.7); x1 = Math.max(x1, cx + r * 1.7); z1 = Math.max(z1, cz + r * 1.7); }
+  for (const [cx, cz, r] of LOTUS_PATCHES) { x0 = Math.min(x0, cx - r * 2.2); z0 = Math.min(z0, cz - r * 2.2); x1 = Math.max(x1, cx + r * 2.2); z1 = Math.max(z1, cz + r * 2.2); }
   const W = Math.ceil((x1 - x0) / cell), H = Math.ceil((z1 - z0) / cell);
   x1 = x0 + W * cell; z1 = z0 + H * cell;
   const f = new Float32Array(W * H), u8 = new Uint8Array(W * H);
   for (const [cx, cz, r] of LOTUS_PATCHES) {
-    const i0 = Math.max(0, Math.floor((cx - r * 1.6 - x0) / cell)), i1 = Math.min(W - 1, Math.ceil((cx + r * 1.6 - x0) / cell));
-    const j0 = Math.max(0, Math.floor((cz - r * 1.6 - z0) / cell)), j1 = Math.min(H - 1, Math.ceil((cz + r * 1.6 - z0) / cell));
+    const i0 = Math.max(0, Math.floor((cx - r * 2.1 - x0) / cell)), i1 = Math.min(W - 1, Math.ceil((cx + r * 2.1 - x0) / cell));
+    const j0 = Math.max(0, Math.floor((cz - r * 2.1 - z0) / cell)), j1 = Math.min(H - 1, Math.ceil((cz + r * 2.1 - z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const k = j * W + i;
       if (f[k] > 0) continue;

@@ -45,7 +45,9 @@ vec3 wBedTransmittance(float depth, float cv, float ls){
   float cs = sqrt(max(0.0, 1.0 - (1.0 - ls * ls) / 1.777));
   vec3 T = exp(-uAbsorb * depth * (1.0 / max(ct, 0.05) + 1.0 / max(cs, 0.2)));
   // 湖底的湿泥与藻膜：更暗、偏橄榄绿（前 30 cm 内逐渐出现）
-  vec3 wet = mix(vec3(1.0), vec3(0.40, 0.45, 0.36), smoothstep(0.0, 0.3, depth));
+  // r5：浅水台（蓬岛岸外、金水河）在 4K 下透出成片亮绿水底——湿泥再压暗，并把透射的绿色去饱和一部分
+  vec3 wet = mix(vec3(1.0), vec3(0.27, 0.30, 0.245), smoothstep(0.0, 0.35, depth));
+  T = mix(T, vec3(dot(T, vec3(0.3, 0.45, 0.25))), 0.4 * smoothstep(0.1, 0.6, depth));
   return T * wet;
 }
 `;
@@ -108,7 +110,8 @@ void wLotus(vec2 xz, float pxw){
   }
   // 远处：叶片小于像素时改用期望覆盖率（遮罩 × 0.88），避免稀疏闪烁的斑点
   float far = smoothstep(0.06, 0.3, pxw);
-  float covFar = smoothstep(0.03, 0.45, m) * 0.88;
+  // r5：远处覆盖率的边缘按 1–3 m 的噪声打碎（远看是一丛丛荷叶，不是边缘光滑的贴片）
+  float covFar = smoothstep(0.05, 0.5, m + 0.26 * (cgVnoise2(xz * 0.3 + 4.1) - 0.5) * (1.0 - smoothstep(0.6, 2.0, pxw)) + 0.18 * (cgVnoise2(xz * 0.08 + 1.3) - 0.5)) * (0.7 + 0.2 * cgVnoise2(xz * 0.21 + 3.7));
   if (best < 0.0) { bestR = 0.5; bestS = cgHash12(floor(xz * 0.7)); bestEdge = 0.0; }
   wLeaf = mix(bestEdge, covFar, far);
   if (wLeaf <= 0.0) return;
@@ -125,6 +128,8 @@ void wLotus(vec2 xz, float pxw){
   // 叶缘微微上卷，呈一圈稍暗的湿边
   base *= 1.0 - 0.25 * smoothstep(0.88, 1.0, bestR);
   wLeafCol = base * 0.8;
+  // r5：远处（叶片小于像素）的浮叶层压暗并按 2–6 m 斑驳，与立叶的深绿一致，不再像一层浅绿薄膜
+  wLeafCol *= mix(1.0, 0.72 + 0.35 * cgVnoise2(xz * 0.45 + 6.1), far);
   float curl = 0.35 * smoothstep(0.82, 1.0, bestR) * (1.0 - far);
   vec2 dir = bestD / max(length(bestD), 1e-4);
   wLeafN = normalize(vec3(-dir.x * curl, 1.0, -dir.y * curl));
@@ -191,10 +196,11 @@ const SURF_COLOR = /* glsl */`
   float tint = cgVnoise2(P.xz * 0.006 + 9.1);
   vec3 body = mix(uScatter, uScatter2, smoothstep(0.3, 0.75, tint)) * (1.0 - Tv);
   // 浅水湖底的焦散（只作为额外漫反射：阳光照到的地方）
-  vec2 cp = P.xz * 0.55 + slope * 3.0;
+  // r5：焦散网纹在 4K 俯视里读成亮绿 Voronoi 石纹——胞元缩小一半、网线变软、强度降到 1/3，只在近处可见
+  vec2 cp = P.xz * 1.1 + slope * 3.0;
   vec3 cvn = cgVoronoi2(cp + vec2(uTime * 0.08, uTime * 0.05));
-  float caus = pow(1.0 - smoothstep(0.0, 0.35, cvn.y - cvn.x), 3.0);
-  body += vec3(0.30, 0.34, 0.26) * caus * 0.18 * wTbed * smoothstep(0.05, 0.3, depth) * (1.0 - smoothstep(0.4, 1.0, depth)) * (1.0 - smoothstep(0.05, 0.2, pxw));
+  float caus = pow(1.0 - smoothstep(0.0, 0.5, cvn.y - cvn.x), 2.0) * (0.6 + 0.4 * cgVnoise2(P.xz * 0.35 + 2.0));
+  body += vec3(0.30, 0.33, 0.28) * caus * 0.06 * wTbed * smoothstep(0.05, 0.3, depth) * (1.0 - smoothstep(0.4, 1.0, depth)) * (1.0 - smoothstep(0.02, 0.08, pxw));
   float F = 0.02 + 0.98 * pow(1.0 - cv, 5.0);
   diffuseColor.rgb = body;
   diffuseColor.a = F;
@@ -251,7 +257,8 @@ const SURF_NORMAL = /* glsl */`cgBump = wN - cgN;`;
 const INJECT_REFL = /* glsl */`
 #if defined( RE_IndirectSpecular )
   // IBL 是可见天空的 SKY.uEnvScale 倍：镜面需要可见亮度的天空
-  radiance = mix(radiance * mix(uEnvBoost * wSkyT, vec3(1.0), wLeaf), wRefl, wReflW);
+  // r5：浮叶的天空镜面减半（远看浮叶层不再是一张发白的浅绿薄膜）
+  radiance = mix(radiance * mix(uEnvBoost * wSkyT, vec3(0.5), wLeaf), wRefl, wReflW);
   radiance *= mix(uReflGain, 1.0, wLeaf);
 #endif
 `;

@@ -16,7 +16,7 @@ attribute vec4 flw;
 varying vec3 vFlw;
 varying vec3 vEngP;
 varying float vEngS;
-varying float vEngT;
+flat varying float vEngT;   // v9：类型不插值（相邻类型之间插值会冒出第三种类型的一小块"补丁"）
 `;
 // 毛流（转到世界朝向）+ 类型；以模型原点为中心的世界坐标（数值小、精度够），模型缩放
 const ENG_VERTEX_PRE = /* glsl */`
@@ -37,7 +37,7 @@ uniform float uEngDbg;  // 调试：1 显示錾刻高度，2 显示可见度
 varying vec3 vFlw;
 varying vec3 vEngP;
 varying float vEngS;
-varying float vEngT;
+flat varying float vEngT;
 float cgEngH;           // 錾刻高度（0 槽底 … 1 绺面）
 float cgEngK;           // 錾刻可见度（距离淡出后）
 vec3 cgEngHash(vec3 p) {
@@ -111,7 +111,15 @@ float cgEngrave(vec3 N, out float k) {
   float kL = 1.0 - smoothstep(0.12, 0.35, pix / W);
   float kS = 1.0 - smoothstep(0.3, 0.6, pix * nS / W);
   k = kL;
-  if (type > 3.5) return 1.0 - max(top, 0.0) * 0.9;           // 皱纹：一道道短刻线
+  if (type > 3.5) {
+    // v9 皱纹（类型 4）：沿毛流方向的连续浅刻线（口鼻、面部横纹），用低频噪声把线断成长短不一的几段
+    float Fw = 1.0 / 0.0055;
+    float kW = 1.0 - smoothstep(0.25, 0.5, pix * Fw);
+    if (kW < 0.001) return 1.0;
+    float sw = cgStrands(p * vec3(1.0), f, a, Fw);
+    float seg = smoothstep(0.35, 0.7, cgN4(p * 55.0 + 3.1).x);
+    return 1.0 - (1.0 - sw) * seg * kW * 0.5;
+  }
   if (type < 2.5) {
     // 短毛 / 长鬃：成组的绺（起伏）+ 连续的发丝刻线
     float F = type < 1.5 ? 1.0 / 0.0032 : 1.0 / 0.0038;
@@ -120,12 +128,19 @@ float cgEngrave(vec3 N, out float k) {
     float lock = top < 0.0 ? 0.12 : 0.3 + 0.7 * top;
     return lock * mix(1.0, 0.35 + 0.65 * sh, kF);
   }
-  if (top < 0.0) return 0.0;                                  // 绺间的槽
-  float st;
-  if (type > 2.5) st = 0.5 + 0.5 * cos(6.2832 * (abs(tx) * 0.6 + tt * 0.9) * nS * 0.5);   // 羽枝：人字形斜纹
-  else st = 0.5 + 0.5 * cos(6.2832 * (tx * 0.5 + 0.5) * nS);
-  if (type > 2.5) st = min(st, smoothstep(0.04, 0.12, abs(tx)) * 0.6 + 0.4);  // 羽轴
-  return top * mix(1.0, 0.5 + 0.5 * st, kS);
+  if (top < 0.0) return 0.0;                                  // 羽片之间的槽
+  // v9 羽枝（类型 3）：连续的斜向羽枝刻线——羽轴两侧各一组与毛流成 ±40° 的相量噪声条纹，跨格连续、
+  // 不再是每片羽一组孤立的人字纹；羽轴处两组条纹平滑交接，羽轴本身是一道细脊
+  float Fb = 1.0 / 0.0024;
+  float kB = 1.0 - smoothstep(0.25, 0.5, pix * Fb);
+  float st = 0.5;
+  if (kB > 0.001) {
+    vec3 f1 = normalize(f * 0.766 + a * 0.643), f2 = normalize(f * 0.766 - a * 0.643);
+    float s1 = cgStrands(p, f1, cross(N, f1), Fb), s2 = cgStrands(p, f2, cross(N, f2), Fb);
+    st = mix(s2, s1, smoothstep(-0.12, 0.12, tx));
+  }
+  st = min(st, smoothstep(0.04, 0.12, abs(tx)) * 0.6 + 0.4);  // 羽轴
+  return top * mix(1.0, 0.62 + 0.38 * st, kB * kL);
 }
 `;
 

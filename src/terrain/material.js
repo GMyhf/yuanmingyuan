@@ -66,7 +66,10 @@ vec3 fresh = vec3(0.062, 0.098, 0.030);
 vec3 dry = vec3(0.092, 0.094, 0.042);
 vec3 dark = vec3(0.030, 0.052, 0.020);
 vec3 grass = mix(lush, fresh, smoothstep(0.3, 0.7, cgVfbm2(xz * 0.015 + 2.0, 3)));
-grass = mix(grass, dry, smoothstep(0.45, 0.78, nL) * 0.55);
+// r5：园内土山（林下）少干黄草片、偏深的橄榄绿（镜头 5 背山林间地面在 high 下发沙黄）
+float hillFloor = smoothstep(2.5, 7.0, cgP.y) * (1.0 - smoothstep(40.0, 120.0, cgP.y));
+grass = mix(grass, dry, smoothstep(0.45, 0.78, nL) * 0.55 * (1.0 - 0.75 * hillFloor));
+grass = mix(grass, grass * vec3(0.82, 0.9, 0.78), hillFloor * 0.7);
 grass = mix(grass, dark, smoothstep(0.55, 0.78, nM) * 0.5);
 grass *= mix(1.0, 0.8 + 0.4 * nS, mix(0.4, 1.0, fMid));
 // 草丛团簇（0.3–1 m）：扭曲的胞元，明暗幅度小、随机，避免规则斑点
@@ -90,6 +93,7 @@ float edgeN = cgVfbm2(xz * 0.9, 3);
 float bare = smoothstep(0.80, 0.90, cgVfbm2(xz * 0.035 + 3.1, 4) + 0.18 * (edgeN - 0.5)) * 0.6;
 bare = max(bare, smoothstep(0.18, 0.36, slope) * smoothstep(0.5, 0.72, nM + 0.3 * (edgeN - 0.5)) * 0.8);
 bare *= mix(0.6, 1.0, smoothstep(0.35, 0.65, edgeN));
+bare *= 1.0 - 0.55 * hillFloor;   // r5：林下土山少裸黄土
 // 野花：近处成簇的小点（白、黄、紫）
 vec3 fl = cgVoronoi2(xz * 9.0);
 float flowerZone = smoothstep(0.55, 0.7, cgVfbm2(xz * 0.08 + 11.0, 3)) * (1.0 - pad);
@@ -166,14 +170,15 @@ if (outside > 0.0) {
   vec2 fid = floor(q / fsz);
   vec2 ff = fract(q / fsz);
   float h1 = cgHash12(fid + reg * 17.0);
-  vec3 wheatRipe = vec3(0.19, 0.155, 0.07);
-  vec3 wheatGreen = vec3(0.075, 0.098, 0.034);
-  vec3 veg = vec3(0.052, 0.082, 0.03);
-  vec3 fallow = vec3(0.135, 0.11, 0.078);
+  // r5：田块远看灰黄（镜头 11）——初夏麦田以青绿为主：黄熟麦收成暖金色、压暗，休耕地压暗偏褐，黄熟块减少
+  vec3 wheatRipe = vec3(0.15, 0.128, 0.045);
+  vec3 wheatGreen = vec3(0.066, 0.094, 0.030);
+  vec3 veg = vec3(0.048, 0.080, 0.028);
+  vec3 fallow = vec3(0.10, 0.084, 0.055);
   float h2 = cgHash11(h1 * 91.0);
-  vec3 crop = h1 < 0.3 ? mix(wheatRipe, wheatGreen, h2 * 0.7) : (h1 < 0.7 ? mix(wheatGreen, wheatRipe, h2 * 0.35) : (h1 < 0.88 ? veg : fallow));
+  vec3 crop = h1 < 0.2 ? mix(wheatRipe, wheatGreen, h2 * 0.6) : (h1 < 0.72 ? mix(wheatGreen, wheatRipe, h2 * 0.3) : (h1 < 0.92 ? veg : fallow));
   // 大片区的整体色调（同一村的地块相近），压低棋盘感
-  vec3 regTone = mix(wheatGreen, wheatRipe, 0.25 + 0.4 * cgVfbm2(xz * 0.0012, 3));
+  vec3 regTone = mix(wheatGreen, wheatRipe, 0.12 + 0.3 * cgVfbm2(xz * 0.0012, 3));
   crop = mix(crop, regTone, 0.35);
   crop *= 0.88 + 0.24 * cgVfbm2(xz * 0.05 + h1 * 10.0, 3);
   // 垄沟条纹（近处）

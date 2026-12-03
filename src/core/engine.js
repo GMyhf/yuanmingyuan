@@ -85,6 +85,7 @@ export class Engine {
     SHADOW_CULL.swapGeometry = params?.get?.('shadowSwap') !== '0';
     SHADOW_CULL.farProxy = params?.get?.('shadowFar') !== '0'; // 大网格远级联低模
     SHADOW_CULL.sliceCull = params?.get?.('shadowSlice') !== '0'; // 级联切片剔除
+    SHADOW_CULL.slicePadMode = params?.get?.('shadowSlicePad') === 'fixed' ? 'fixed' : 'exact'; // perf r5：切片余量按 CSM 淡入淡出区精确计算
     // perf r3：级联正交盒子贴合接收面高度带（见 shadowcull.js fitCascades）；?cascadeFit=0 关闭
     CASCADE_FIT.enabled = params?.get?.('cascadeFit') !== '0';
     {

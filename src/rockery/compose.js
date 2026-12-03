@@ -157,14 +157,22 @@ export function shoreCluster(batch, rng, x, z, o) {
     const set = kind === 'taihu' ? (lod ? 'taihuLumpLo' : 'taihuLump') : kind === 'qing' ? (lod ? 'qingLo' : 'qing') : (lod ? 'huangLo' : 'huang');
     const v = rng.int(0, 99);
     const sz = (i === 0 ? rng.range(0.9, 1.7) : rng.range(0.4, 1.0)) * (o.scale ?? 1);
-    const along = rng.range(-1.6, 1.6), off = rng.range(-1.2, 1.0);  // off > 0 向水里
-    const px = x + nz * along + nx * off, pz = z - nx * along + nz * off;
-    const g = o.ground(px, pz);
+    // r5：点石多偏岸上（off > 0 向水里），只有少数探进浅水；水中的石块坐在湖底、露出水面足够高，
+    // 不再是"漂在水面上的一小团"
+    const along = rng.range(-1.6, 1.6), off = rng.range(-1.6, 0.5);
+    let px = x + nz * along + nx * off, pz = z - nx * along + nz * off;
+    let g = o.ground(px, pz);
     const b = batch.box(set, v);
     const k = sz / Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
     const h = b.max.y * k;
-    // 岸上半埋 25%；水中的石头至少露出水面一点
-    const y = Math.max(g - 0.25 * h, Math.min(g, 0) - (h - rng.range(0.15, 0.4)) * (g < 0 ? 1 : 0));
+    if (g < 0 && h * 0.7 + g < 0.3) {
+      // 水太深、露不出来：沿法线往岸上挪到水深 ≤ 0.25 m 处
+      for (let t = 0; t < 6 && g < -0.25; t++) { px -= nx * 0.5; pz -= nz * 0.5; g = o.ground(px, pz); }
+      if (g < -0.25) continue;
+    }
+    // 岸上埋 35–45%（水线附近埋得更深，像从坡里长出来）；水中坐底再埋 20%
+    const bury = g >= 0 ? (g < 0.6 ? rng.range(0.4, 0.5) : rng.range(0.3, 0.4)) : 0.2;
+    const y = g - bury * h;
     batch.add(set, v, [px, y, pz], rng.range(0, Math.PI * 2), [k, k * rng.range(0.75, 1.15), k], [rng.range(-0.12, 0.12), rng.range(-0.12, 0.12)]);
     fp.push({ x: px, z: pz, r: sz * 0.6 });
   }

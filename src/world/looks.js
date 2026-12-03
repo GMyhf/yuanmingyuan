@@ -81,17 +81,24 @@ const cloudsAt = (x, z, extra = {}) => ({ ...XY_SKY, uCloudOffset: [x, z], ...ex
 export const LOOKS = {
   // 1 正大光明：北偏西俯瞰。上午光从右侧（东）来，宫门院落的南立面受光、屋面东坡亮西坡暗
   //   r4：云影落在左上林带（殿院受光），林带空气透视从 450 m 起
-  1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.00045, 450, 700, 450], uCloudShadow: 0.7 },
+  //   r5：树海空气透视加强——平原霾从 260 m 起（正殿约 190 m 不受影响），再叠一层很薄的中性水汽（350 m 起），
+  //   殿后 0.3–0.9 km 的树海逐层退淡，不至于整片染成冰蓝
+  1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.0008, 260, 500, 450], uMistFar: [0.001, 350, 600, 150], uCloudShadow: 0.7 },
     sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } },
   // 2 九州清晏：北偏西俯瞰后湖南岸
   //   r4：云影落在后湖北岸以北的林带（岛上受光），近—中—远三层
+  //   r5：复核 e58f662 的默认远景树冠补偿 uFolFar (0.3, 700, 2500)：与关闭相比，各亮度带均值差 ≤ 1/255，不单独设
   2: { sun: sunRel(2, 105, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [5, -2] }, grade: { ...CN_GRADE } },
   // 3 上下天光：向北隔湖
   //   r4：云影落在楼后左侧土山（楼阁与曲桥受光）
   3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } },
   // 4 蓬岛瑶台：福海向北
   //   r4：ref4 远处是一片水雾——260 m 以外（福海北岸、方壶）加湖面薄霾，岛（约 150 m）不受影响；云影不落岛上
-  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.003, 260, 250, 250] }, grade: { ...CN_GRADE } },
+  //   r5：r4 的平原霾把北岸染成冰蓝（像雪景）。改为很淡的平原霾 + 中性珠灰的水雾（uMistFar：330 m 起、300 m 渐入、
+  //   标高 60 m）：北岸（约 400 m）保留颜色只略退，方壶（约 550 m）罩一层雾、只剩轮廓与金顶，再往北渐隐成一片水雾；
+  //   岛与北岛（< 250 m）不受影响。雾色压成中性灰（uMistColor 1.4 → 0.95，不偏蓝）：纯白或偏蓝的雾在 4K 下
+  //   会把远岸树冠和草地读成"雪景/挂霜"（4K high 扫描：out/jpg/lookdev/r5m、r5n）
+  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.0008, 300, 300, 250], uMistFar: [0.012, 330, 300, 60], uMistColor: [0.95, 0.95, 0.94] }, grade: { ...CN_GRADE } },
   // 5 方壶胜境：向北偏东
   //   r4：中调提到 p50 ≈ 101（原 91）。云影扫描过：任何能压暗背山的偏移都会连带大半画面，画面发闷，故不用云影
   5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uCloudShadow: 0 }, grade: { ...CN_GRADE, ...LV(9, 33, 106, 201, 236), uLevelSlope: 4.2 } }, // 斜率上限 2.8 → 4.2：暗部（水 + 松林）挤在一起，原曲线拉不开
@@ -100,11 +107,14 @@ export const LOOKS = {
   // 7 万花阵：南侧高处俯瞰，下午光从左侧，迷宫矮墙投下短影
   7: { envIntensity: 1.2, sun: sunRel(7, -125, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
   // 8 海晏堂西立面（朝东看）：下午 3 点半的西南偏西光从右后方照到立面（方位约 235°）
+  //   r5：机位后退 8 m、fov 42 后重扫云偏移（(4, −1) 时云挡住太阳、立面失去直射），(6, −3) 仍最好
   8: { sky: cloudsAt(6, -3), envIntensity: 1.3, sun: sunRel(8, 145, 38, { color: SUN_PM }), grade: { ...XY_GRADE } },
   // 9 大水法：从观水法向北，下午光从左后方
   9: { sky: cloudsAt(-4, 2), envIntensity: 1.3, sun: sunRel(9, -145, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
   // 10 远瀛观：同轴；太阳偏西（≥ 230°）时左侧树与檐口的影子盖住大半立面，改为午后 2 点的高光（方位约 205°、高度 50°）
-  10: { sky: cloudsAt(-4, 2), envIntensity: 1.3, sun: sunRel(10, -155, 50, { color: SUN_PM }), grade: { ...XY_GRADE, ...LV(9, 30, 122, 212, 240), uLtmBase: 0.05 } },
+  //    r5：xiyanglou 抬高机位后复核——云偏移 (−4, 2) 仍合适；画面多了受光铺地，原曲线（斜率上限 2.8）只到 p90 195 / p98 223，
+  //    立面发灰；斜率上限放到 4.0 后 p90 206 / p98 232
+  10: { sky: cloudsAt(-4, 2), envIntensity: 1.3, sun: sunRel(10, -155, 50, { color: SUN_PM }), grade: { ...XY_GRADE, ...LV(9, 30, 122, 212, 240), uLtmBase: 0.05, uLevelSlope: 4.0 } },
   // 11 全园鸟瞰（自东北向西南）：下午侧光，太阳方位 195°、高度 25°（画面左前方，导演建议 200°/30°）——
   //    西山南坡受光、沟谷背光；方位再往右（≥ 205°）太阳在长春园湖面上的镜面高光会进画面左下角并过曝
   //    r4：机位南移后复核——195° 时长春园湖面高光仍在画外；平原霾从 1.2 km 起、标高 600 m（高空俯瞰：园内远处的福海、九州也略退），云影落在园外平原
@@ -112,6 +122,7 @@ export const LOOKS = {
   //    和拉长到 2 倍树高的投影，远处林木读成黑色团块、整幅发灰。改为初夏午后 1 点的高日（高度 60°，北京 5 月下旬
   //    方位约 195° 时的真实高度）：冠顶受光、影子短；云影 0.8 → 0.35（高日下云影整片落在福海一带）；
   //    远景树冠补偿 uFolFar 加强；中调目标略提（p10 40、p50 112），整体明快通透
+  //    r5：复核——高度 50° 时西山沟谷略多一点明暗，但近景树冠又开始发暗；降低 uHazeFar 反而因自动曲线让山更淡。保持 60°
   11: { sun: { azimuth: 195, elevation: 60, color: SUN_PM },
     atmo: { ...AERIAL_ATMO, uHazeFar: [0.12, 15000], uHazePlain: [0.0002, 1200, 1500, 600], uCloudShadow: 0.35, uFolFar: [0.7, 350, 1800, 0.7] },
     sky: { uCloudCover: 0.4, uCloudFar: [4000, 22000, 0.3], uCloudOffset: [6, -3] }, grade: { ...CN_GRADE, ...LV(12, 40, 112, 205, 236) } },

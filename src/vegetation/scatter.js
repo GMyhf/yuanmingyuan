@@ -85,7 +85,9 @@ export function scatterWorld(engine, sys, lib) {
   const D = clamp(Number(P?.get?.('vegDensity')) || (q.density ?? 1), 0.1, 2);
   const fp = engine.footprints;
   const occ = new Occ(8);
-  const R = new RNG('ymy-veg-scatter-v1');
+  let R = new RNG('ymy-veg-scatter-v1');
+  /** r5：新增的定点种植用独立随机流，不打乱全园散布的随机序列 */
+  const withRng = (rng, fn) => { const keep = R; R = rng; try { return fn(); } finally { R = keep; } };
   const st = Object.fromEntries(Object.keys(lib).map((k) => [k, 0]));
   const tag = { slot: 0, shore: 0, hill: 0, rim: 0, court: 0, grove: 0, under: 0, belt: 0, village: 0 };
   const rej = { water: 0, fp: 0, occ: 0, shot: 0, pad: 0 };
@@ -250,6 +252,66 @@ export function scatterWorld(engine, sys, lib) {
       }
     }
   }
+  // ------------------------------------------------------------ 1b. r5：镜头框景树与峰石林配植（定点，独立随机流）
+  // 只查树干处的占地（不压建筑、路面），不查镜头走廊——这些树就是为压画框而种的
+  const trunkFree = (x, z, r = 1.2) => {
+    for (const it of fp.query(x, z, r)) if (fp._hit(it, x, z, r)) return false;
+    return true;
+  };
+  withRng(new RNG('ymy-veg-frame-r5'), () => {
+    // [树种, x, z, 尺度, 朝向（罗盘度，柳倾向水面）]
+    const FRAME = [
+      // 镜头 2：前湖北岸（九州清晏岛南岸）几株大柳，画面下缘左右的前景框（避开中轴三殿）
+      ['willow', -97, 218, 1.85, 180], ['willow', -82, 227, 1.6, 170], ['willow', -60, 228, 1.4, 190],
+      ['willow', 50, 228, 1.4, 175], ['willow', 72, 221, 1.65, 185], ['willow', 91, 218, 1.85, 180],
+      // 镜头 6：谐奇趣两侧八角楼厅外、楼后的高大古榆古槐（25–30 m，冠顶高出背后林线，ref6 左右大树框景）。
+      // 机位 30 m 高，树要高过背后林海的天际线才读得出剪影；画框在楼厅处的半宽约 55 m（x 1275–1385）
+      ['elm', 1279, -515, 2.3], ['huai', 1271, -493, 2.0], ['elm', 1285, -541, 1.9],
+      ['elm', 1381, -515, 2.3], ['huai', 1389, -493, 2.0], ['elm', 1375, -541, 1.9],
+      // 镜头 8：海晏堂西面两侧成排高树（楼两翼外侧，画面左右边缘，ref8）
+      ['huai', 1578, -623, 1.55], ['elm', 1591, -625, 1.6], ['huai', 1604, -622, 1.5], ['elm', 1617, -626, 1.55],
+      ['elm', 1578, -527, 1.6], ['huai', 1591, -525, 1.55], ['elm', 1604, -528, 1.5], ['huai', 1617, -524, 1.6],
+    ];
+    let nF = 0;
+    const fRej = [];
+    for (const [sp, x, z, sc, face] of FRAME) {
+      if (!lib[sp]?.length || waterSDF(x, z) < 1.0 || !trunkFree(x, z)) { fRej.push(`${x},${z}:${fp.query(x, z, 1.2).map((it) => it.tag).join('/') || 'water'}`); continue; }
+      const yaw = face != null ? L.headingToRotY(face) - Math.PI / 2 + R.range(-0.3, 0.3) : undefined;
+      if (plant(sp, x, z, sc * R.range(0.95, 1.05), { force: true, yaw })) nF++;
+    }
+    tag.frame = nF;
+    if (fRej.length) console.log(`[vegetation] frame trees skipped: ${fRej.join('; ')}`);
+    // 峰石林（镜头 1 殿后石峰）：峰间、峰后补油松（ref1 青绿石笋夹松），峰脚种灌丛压土
+    const peaks = engine.registry.rockery?.peakList || [];
+    let nP = 0, nS = 0;
+    for (const site of [0, 1, 3]) {
+      const pk = peaks.filter((p) => p.site === site);
+      if (!pk.length) continue;
+      const clearOf = (x, z, m) => pk.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + m);
+      // 峰脚灌丛：每峰 2–3 丛矮灌木贴峰脚（只盖住石底与草地的交线，不埋峰身）
+      for (const p of pk) {
+        const n = R.int(2, 3);
+        for (let k = 0; k < n; k++) {
+          const a = R.random() * Math.PI * 2, d = p.r * R.range(0.9, 1.3) + 0.4;
+          const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+          if (waterSDF(x, z) < 2 || !clearOf(x, z, 0.3)) continue;
+          if (plant(R.chance(0.3) ? 'thicket' : 'shrub', x, z, R.range(0.55, 0.85), { force: true })) nS++;
+        }
+      }
+      // 峰后与两端的油松：峰群包围盒向后 4–16 m、两端外 2–10 m，离各峰 ≥ 冠幅的一半（镜头 1 从南看，峰前不种）
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const p of pk) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+      const want = site === 0 ? 7 : 2;
+      for (let t = 0, got = 0; t < want * 14 && got < want; t++) {
+        const x = R.range(x0 - 10, x1 + 10), z = R.range(z0 - 16, z1 - 2);
+        const behind = pk.every((p) => Math.abs(x - p.x) > p.r + 4 || z < p.z - p.r - 3);
+        if (!behind) continue;
+        if (waterSDF(x, z) < 3 || !clearOf(x, z, 3.2) || !occ.free(x, z, 3.0)) continue;
+        if (plant(R.chance(0.8) ? 'pine' : 'baipi', x, z, R.range(0.9, 1.15), { force: true })) { got++; nP++; }
+      }
+    }
+    tag.peakPine = nP; tag.peakShrub = nS;
+  });
   const tSlots = performance.now();
 
   // ------------------------------------------------------------ 2. 岸线垂柳
@@ -374,7 +436,11 @@ export function scatterWorld(engine, sys, lib) {
         const pc = noiseB.fbm2(x / 26 + 1.7, z / 26 - 3.1, 2) + 0.3 * clump;
         dens = hill * (0.14 + 0.9 * smoothstep(-0.18, 0.22, pc)); zone = 'hill';
         if (grove < -0.5) dens *= 0.7; // 疏林草坡
-        if (pineHill(x, z)) dens = 0.35 + 0.45 * hill + 0.3 * clump;   // 满栽油松（仍留少量林隙，山形读得出）
+        // r5：镜头 1 西侧土山——松林成丛、丛间露出草坡，山脊线（相对高 > 0.6）上树稀，山形从树冠间读出来
+        if (pineHill(x, z)) {
+          const ridge = smoothstep(0.55, 0.85, hh / 19);
+          dens = (0.16 + 0.62 * smoothstep(-0.12, 0.25, pc)) * (1 - 0.7 * ridge) * (0.55 + 0.45 * hill);
+        }
         else if (fullHill(x, z)) dens = Math.max(dens, 0.42 + 0.38 * hill + 0.25 * clump);
       } else if (pd < 45) {
         dens = 0.98 - 0.006 * pd + 0.25 * clump; zone = 'rim';  // 建筑群被浓密树丛环抱，屋顶从树冠间露出
@@ -390,7 +456,12 @@ export function scatterWorld(engine, sys, lib) {
       // 竹丛只在院墙/建筑旁
       if (sp === 'bamboo' && !(pd < 25)) sp = 'huai';
       // r3：山上油松大而舒展（伞形树冠在坡上成剪影）
-      const s = sizeOf(sp) * (zone === 'hill' ? (sp === 'pine' ? R.range(1.0, 1.3) : R.range(0.85, 1.05)) : 1);
+      let s = sizeOf(sp) * (zone === 'hill' ? (sp === 'pine' ? R.range(1.0, 1.3) : R.range(0.85, 1.05)) : 1);
+      // r5：林冠高低起伏——树团核心（~60 m 噪声高处）的乔木放大到 1.2–1.45 倍，树海不再是一张平板
+      if (zone === 'grove' || zone === 'hill' || zone === 'wet') {
+        const em = noiseC.fbm2(x / 62 - 2.3, z / 62 + 8.1, 2);
+        if (sp !== 'peach' && sp !== 'bamboo') s *= 1 + 0.42 * smoothstep(0.05, 0.45, em) - 0.12 * smoothstep(-0.1, -0.45, em);
+      }
       const isle = zone === 'court' && ISLE.has(padName(x, z));
       const sc = zone === 'court' ? (isle ? R.range(0.9, 1.2) : R.range(0.75, 1.0)) : 1;
       const ck = zone === 'court' ? (inXiyang(x, z) ? 1.0 : isle ? 0.4 : 0.62) : 0.6;

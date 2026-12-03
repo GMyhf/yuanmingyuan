@@ -201,6 +201,7 @@ async function main() {
         for (const m of prof.modules) console.log(`[perf]   ${m.module.padEnd(11)} ${String(m.mTris).padStart(7)} M (main ${String(m.mainMTris).padStart(6)} M)  calls ${m.calls} (main ${m.mainCalls})`);
         for (const t of prof.top.slice(0, 15)) console.log(`[perf]   top ${t.module.padEnd(11)} ${String(t.mTris).padStart(7)} M  ×${t.calls}  ${t.key}`);
         if (prof.shadowByModule) console.log('[perf]   shadow by module ' + Object.entries(prof.shadowByModule).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
+        if (prof.shadowVegLod) console.log('[perf]   shadow veg by LOD×cascade ' + Object.entries(prof.shadowVegLod).sort().map(([k, v]) => `${k} [${v.join(' ')}]`).join(', '));
         for (const t of (prof.shadowTop || []).slice(0, 15)) console.log(`[perf]   shadow ${String(t.mTris).padStart(7)} M  [${t.byCascade.join(' ')}] ×${t.objs}  ${t.key}`);
       }
       if (job.kind === 'shot' && !args.nocompare) {

@@ -45,6 +45,10 @@ export const ATMO = {
   // mist: low, dense, white layer (valleys, waterfalls, lagoon)
   uMist: { value: new THREE.Vector3(0.00016, 16, 0) },
   uMistColor: { value: new THREE.Color(1.35, 1.45, 1.6) },
+  // lookdev r5：远处水雾（镜头 4：ref4 远岸是一片水雾）。x = 密度（1/m），y = 起始距离（m，此距离内不加），
+  // z = 渐入距离（m），w = 标高（m，按射线中点高度衰减：贴水面浓、高处淡）。用 uMistColor 的近中性白，
+  // 消光不分通道（不像 uHazePlain 那样把远岸染成冰蓝）。默认 0 = 关闭。
+  uMistFar: { value: new THREE.Vector4(0, 350, 300, 60) },
   // x = Mie g, y = sun glow strength in haze, z = sun glow strength in mist
   uMie: { value: new THREE.Vector3(0.76, 0.55, 0.8) },
   uAtmoTime: { value: 0 },
@@ -67,6 +71,7 @@ uniform vec3 uHazeColor;
 uniform vec3 uExtinction;
 uniform vec3 uMist;
 uniform vec3 uMistColor;
+uniform vec4 uMistFar;
 uniform vec3 uMie;
 uniform float uAtmoTime;
 uniform float uAtmoEnabled;
@@ -114,6 +119,12 @@ vec3 atmoApplyFrom(vec3 col, vec3 camPos, vec3 wp){
   vec3 dir = V / max(dist, 1e-4);
   float tH = atmoHazeOD(camPos.y, dir.y, dist);
   float tM = atmoOD(camPos.y, dir.y, dist, uMist.x, uMist.y, uMist.z);
+  // lookdev r5：远处水雾（只计超过起始距离的那段路程，平滑渐入，按射线中点高度衰减）
+  if (uMistFar.x > 0.0) {
+    float e = max(dist - uMistFar.y, 0.0);
+    e = e * e / (e + uMistFar.z);
+    tM += uMistFar.x * e * exp(-max(camPos.y + dir.y * dist * 0.5, 0.0) / uMistFar.w);
+  }
   vec3 TH = exp(-tH * uExtinction);
   float TM = exp(-tM);
   col = col * TH + atmoHazeInscatter(dir) * (1.0 - TH);

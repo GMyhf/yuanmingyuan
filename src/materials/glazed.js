@@ -23,6 +23,8 @@ export const GLAZE = {
   purple: { c: [0.085, 0.054, 0.08], rough: 0.34, glazed: 1 },
   black: { c: [0.02, 0.02, 0.022], rough: 0.2, glazed: 1 },
   grey: { c: [0.105, 0.108, 0.112], rough: 0.82, glazed: 0 },
+  // 第 5 轮：旧布瓦（园墙墙帽、水关：风化积尘、苔痕，比殿宇布瓦更深，鸟瞰下不再泛浅灰）
+  greyDark: { c: [0.058, 0.061, 0.06], rough: 0.88, glazed: 0 },
 };
 
 const VHEAD = AUX_VERTEX_HEAD + /* glsl */ `varying vec2 vCnUv;`;

@@ -218,7 +218,10 @@ export function buildWorldRockery(engine, batch) {
       const x = site.c[0] + rng.range(-1, 1) * site.spread[0], z = site.c[1] + rng.range(-1, 1) * site.spread[1];
       const H = rng.range(site.h[0], site.h[1]);
       if (waterSDF(x, z) < 3 || occupied(engine, x, z, H * 0.35) || !fpr.isFree(x, z, H * 0.3)) continue;
-      reg(taihuGroup(batch, rng, x, z, { ground, height: H, lod: 0, companions: rng.int(0, 3) }));
+      // r5：峰脚多压几块配石（基部不再是光秃的"雕塑底座"），并登记峰位给植被在峰间补松、峰脚种灌丛
+      const fpk = taihuGroup(batch, rng, x, z, { ground, height: H, lod: 0, companions: si === 0 ? rng.int(2, 4) : rng.int(1, 3) });
+      reg(fpk);
+      (info.peakList ||= []).push({ x, z, H, r: fpk[0].r, site: si });
       placed++;
     }
     info.peaks += placed;

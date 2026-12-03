@@ -68,9 +68,16 @@ export function buildGardenWalls(engine) {
     const vd = viewDistance(x, z, 12);
     gates.push({ at: sAt(x, z), heading: G.heading, name: G.name, bays: [4.2, 3.4], detail: vd < 250 ? 0.6 : 0.35, lod: vd < 250 ? 'near' : 'far' });
   }
+  // 水关（第 5 轮）：园墙跨河处（沿线连续水面 3–70 m）不再整段断开，砌石券水关，墙身从券上越过
+  const WET = 1.5;
+  const wet = (sv) => { const i = Math.min(P.length - 2, Math.max(0, S.findIndex((v) => v >= sv) - 1)); const t = (sv - S[i]) / Math.max(1e-6, S[i + 1] - S[i]); const x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, z = P[i][2] + (P[i + 1][2] - P[i][2]) * t; return waterSDF(x, z) < WET; };
+  const total = S[S.length - 1];
+  const wgSpans = [];
+  { let s0 = null; for (let sv = 0; sv <= total; sv += 1) { const w = wet(sv); if (w && s0 === null) s0 = sv; if (!w && s0 !== null) { if (sv - s0 >= 3 && sv - s0 <= 70) wgSpans.push([s0 - 0.5, sv - 0.5]); s0 = null; } } }
+  const ptAt = (sv) => { let i = 1; while (i < P.length - 1 && S[i] < sv) i++; const t = Math.min(1, Math.max(0, (sv - S[i - 1]) / Math.max(1e-6, S[i] - S[i - 1]))); const x = P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, z = P[i - 1][2] + (P[i][2] - P[i - 1][2]) * t; return [x, heightAt(x, z), z]; };
   const vdMin = Math.min(...[0, 0.25, 0.5, 0.75].map((f) => { const p = P[Math.floor(f * (P.length - 1))]; return viewDistance(p[0], p[2], 400); }));
   const wall = ARCH.buildGardenWall(P, {
-    style: 'tiger', height: 3.6, thickness: 0.9, chunk: 600, step: 10, gates,
+    style: 'tiger', height: 3.6, thickness: 0.9, capTiles: 'greyDark', chunk: 600, step: 10, gates, gaps: wgSpans,
     detail: engine.quality.detail, lod: vdMin < 300 ? 'near' : 'far', rng: engine.rng('gardenwall'),
     skip: (x, z) => waterSDF(x, z) < 1.5 || blocked(x, z, 1.4),
   });
@@ -89,11 +96,29 @@ export function buildGardenWalls(engine) {
     engine.add(merged, { castShadow: true, receiveShadow: true });
     tris += merged.userData.triangles;
   }
+  // 水关：按到镜头的可见距离取 LOD；合并成一个 Group
+  const wgs = [];
+  for (const [s0, s1] of wgSpans) {
+    const a = ptAt(s0), b = ptAt(s1);
+    const vd = viewDistance((a[0] + b[0]) / 2, (a[2] + b[2]) / 2, 20);
+    try {
+      const g = ARCH.buildWaterGate(a, b, { height: 3.6, thickness: 0.9, style: 'tiger', capTiles: 'greyDark', detail: vd < 200 ? engine.quality.detail : 0.4, lod: vd < 450 ? 'near' : 'far', name: '水关' });
+      wgs.push(g);
+      if (F) F.addPath(g.userData.footprint.path, 1.2, 'gardenwall');
+    } catch (e) { console.error('[changchun] 水关构建失败', e.stack || e); }
+  }
+  if (wgs.length) {
+    const merged = ARCH.mergeByMaterial(wgs, { name: 'gardenwall-watergates' });
+    for (const g of wgs) g.traverse((m) => { if (m.isMesh && m.geometry) m.geometry.dispose(); });
+    for (const m of merged.children) if (m.isMesh) m.userData.shadowCascades = 3;
+    engine.add(merged, { castShadow: true, receiveShadow: true });
+    tris += merged.userData.triangles;
+  }
   for (const c of wall.children) { for (const m of c.children) if (m.isMesh) m.userData.shadowCascades = 3; tris += c.userData.triangles || 0; }
   engine.add(wall, { castShadow: true, receiveShadow: true });
   const nRuns = wall.userData.runs.length;
-  console.log(`[changchun] 园墙: ${(wall.userData.length / 1000).toFixed(2)} km, ${nRuns} 段, ${gateGroups.length} 座门楼, ${(tris / 1e3).toFixed(0)} k tris, ${Math.round(performance.now() - t0)} ms`);
-  engine.registry.gardenWall = { length: wall.userData.length, gates: wall.userData.gates.map((g) => ({ pos: g.pos, heading: g.heading })), runs: wall.userData.runs };
+  console.log(`[changchun] 园墙: ${(wall.userData.length / 1000).toFixed(2)} km, ${nRuns} 段, ${gateGroups.length} 座门楼, ${wgs.length} 座水关 [${wgSpans.map(([a, b]) => Math.round(b - a)).join(',')} m], ${(tris / 1e3).toFixed(0)} k tris, ${Math.round(performance.now() - t0)} ms`);
+  engine.registry.gardenWall = { length: wall.userData.length, gates: wall.userData.gates.map((g) => ({ pos: g.pos, heading: g.heading })), runs: wall.userData.runs, waterGates: wgSpans.map(([a, b]) => { const p = ptAt((a + b) / 2); return { pos: p, span: b - a }; }) };
   return tris;
 }
 void THREE;

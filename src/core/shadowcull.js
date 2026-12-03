@@ -33,7 +33,8 @@ export const SHADOW_CULL = {
   objTris: new Map(),   // 剖析：对象 → [级联 0..3, 合计]
   swapGeometry: true,
   sliceCull: true,      // 级联切片剔除（见 cascadeSlices）
-  slicePad: [0.25, 0.35], // 切片前后余量（按切片长度）：淡入淡出区与扫掠体近似
+  slicePad: [0.25, 0.35], // 切片前后余量（按切片长度）：淡入淡出区与扫掠体近似（slicePadMode = 'fixed' 时用）
+  slicePadMode: 'exact',  // perf r5：按 CSMShader 的淡入淡出区精确计算余量（见 cascadeSlices）；?shadowSlicePad=fixed 恢复旧余量
   slices: null,
   proxy: true,          // 逐级联植被代理换顶点聚类低模（格距 proxyTexels 个纹素）；单个实例 ≥ proxyMinTris 才换
   proxyTexels: 1.5, proxyMinTris: 400,
@@ -364,14 +365,25 @@ function endFarProxy() {
 // 扫掠体（castsIntoView 里算的胶囊外接球）与这段视锥不相交 → 它画进第 k 级也没有接收面会用到，可以不画。
 // 太阳方向接近视线方向（西洋楼镜头逆光 3/4 光）时，远级联的正交盒子在光空间里会把近处整片都包进去，
 // 这一步把近处的投影者从远级联里拿掉（第 3 轮末这类网格在四级里各画一遍）。
+// perf r5：余量按 three CSMShader 的实际淡入淡出区计算（slicePad = 'exact'）。着色器里归一化深度
+// linearDepth = z / (shadowFar − near)，边界 e 两侧各延伸 margin / 2 = 0.125·e²；所以第 k 级的接收面深度
+// 范围是 [n − 0.125·n²/D, f + 0.125·f²/D]（D = shadowFar − near，n、f 为切片前后平面的视深）。
+// 原来的固定余量（切片长度的 25% / 35%）比这宽得多：中景整片树在相邻两级里各画一遍。
+// 再加 5% 切片长度 + 3 m 的安全量（抖动、软阴影太阳盘）。最后一级的远端不收紧（接收面一直用到正交盒子边）。
 const _slCam = new THREE.PerspectiveCamera();
 function cascadeSlices(csm, camera) {
+  const exact = SHADOW_CULL.slicePadMode === 'exact';
   const F = SHADOW_CULL.slicePad;
+  const D = Math.max(1, Math.min(camera.far, csm.maxFar) - camera.near);
+  const last = csm.frustums.length - 1;
   return csm.frustums.map((fr, i) => {
     const n = -fr.vertices.near[0].z, f = -fr.vertices.far[0].z;
+    const safe = (f - n) * 0.05 + 3;
+    const padN = exact ? (0.125 * n * n) / D + safe : (f - n) * F[0] + n * 0.05;
+    const padF = exact && i < last ? (0.125 * f * f) / D + safe : (f - n) * F[1];
     _slCam.fov = Math.min(170, camera.fov * 1.04); _slCam.aspect = camera.aspect * 1.02;
-    _slCam.near = Math.max(camera.near, i === 0 ? camera.near : n - (f - n) * F[0] - n * 0.05);
-    _slCam.far = f + (f - n) * F[1];
+    _slCam.near = Math.max(camera.near, i === 0 ? camera.near : n - padN);
+    _slCam.far = f + padF;
     _slCam.updateProjectionMatrix();
     _pv.multiplyMatrices(_slCam.projectionMatrix, camera.matrixWorldInverse);
     return new THREE.Frustum().setFromProjectionMatrix(_pv);

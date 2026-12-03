@@ -18,7 +18,7 @@ import { cached } from '../core/materials.js';
 export const NO_CAST = /^(painted|dark|paving|path|pebble)$/;
 /**
  * 材质键：
- *   red green dark black wood blue white  木作油饰（lacquer.js；white 第 3 轮新增）
+ *   red green dark black wood blue white yellow  木作油饰（lacquer.js；white 第 3 轮、yellow 暖黄第 5 轮新增）
  *   painted                           彩画图集（painted.js；不投影）；painted:cast 同材质、投影（山花板）
  *   tile                              屋面瓦（由 kit.tiles 决定釉色，见 glazed.js tileSpec）
  *   tile:<field>:<edge>               指定釉色的瓦（同一 kit 里混用多种瓦时）
@@ -30,7 +30,7 @@ export const NO_CAST = /^(painted|dark|paving|path|pebble)$/;
 export function materialFor(key) {
   const [k, a, b] = key.split(':');
   switch (k) {
-    case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': return lacquerMaterial({ color: k });
+    case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': case 'yellow': return lacquerMaterial({ color: k });
     case 'painted': return paintedMaterial();
     case 'tile': return tileMaterial({ field: a || 'grey', edge: b || a || 'grey' });
     case 'marble': return cached('cn:marble', () => marbleMaterial({ variant: 'polished', tint: 0xf4f1ea, overrides: { weather: 0.35, lichen: 0.1, streaks: 0.45, rough: 0.5, polish: 0.35, veins: 0.45, chips: 0.05, warmth: 0.15 } }));

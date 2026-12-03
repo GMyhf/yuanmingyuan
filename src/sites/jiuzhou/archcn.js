@@ -38,7 +38,10 @@ export function hallCN(s, { rng, detail, lod }) {
   }
   const platH = s.platH ?? 0.6;
   const big = n >= 7 || s.dougong;
-  return ARCH.buildHall({
+  // r5：有前廊的殿，arch 内置匾挂在内檐（廊后金柱一线），俯视时额枋下只露一条浅色窄边、且与 props 外檐匾重复。
+  // 这里不让 arch 画内檐匾，改由本函数在檐柱额枋正中发布 plaque 挂点（props 画有字匾）；plaqueFront = 尺寸倍数
+  const outerPlaque = s.plaque !== false && (s.porch ?? 0) > 0 && mb >= 2.8 && !(s.storeys > 1);
+  const g = ARCH.buildHall({
     name: s.name || 'hall',
     bays: half,
     depth: s.d,
@@ -53,11 +56,20 @@ export function hallCN(s, { rng, detail, lod }) {
     doors: { front: doorsOf(s.front, 'mixed'), back: doorsOf(s.back, 'wall'), sides: s.sideWalls === 'open' ? 'open' : 'wall' },
     lattice: same(s.panelColor, C.green) ? 'green' : 'red',
     columnColor: same(s.colColor, C.green) ? 'green' : 'red',
-    plaque: s.plaque !== false,
+    plaque: s.plaque !== false && !outerPlaque,
     beasts: s.beasts ?? (s.dougong ? 3 : 0),
     storeys: s.storeys, upperHeight: s.upperHeight, doors2: s.doors2,
     rng, detail, lod,
   });
+  if (outerPlaque) {
+    // 与 arch hall.js 的匾尺寸一致（明间宽的一半，≤ 3.2 m；高 = 0.36 宽）；挂在檐柱额枋下正中、柱列外 0.43 m
+    const W = half.reduce((a, b, i) => a + (i ? 2 * b : b), 0), D = s.d ?? Math.min(18, Math.max(5, 0.45 * W));
+    const f = s.plaqueFront || 1, pw = Math.min(mb * 0.5, 3.2) * f, ph = Math.min(mb * 0.5, 3.2) * 0.36 * f;
+    const slots = (g.userData.slots ||= {});
+    // 匾顶抵住檐枋下皮（柱顶下约 0.45 m）：挂得过高会被出檐挡住，俯视镜头里只剩一条窄边
+    slots.plaque = [{ pos: [0, platH + (s.colH ?? 4) - 0.45 - ph / 2, D / 2 + 0.43], facing: 0, size: [pw, ph] }];
+  }
+  return g;
 }
 
 /**

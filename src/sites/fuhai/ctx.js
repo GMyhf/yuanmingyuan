@@ -4,6 +4,19 @@ import { balustrade } from './masonry.js';
 import { pointInPoly } from './masonry.js';
 import { heightAt } from '../../world/heightfield.js';
 import { boxC } from './geom.js';
+import { SHOTS } from '../../world/shots.js';
+
+/**
+ * 近景版 detail 系数（第 5 轮）：按到定稿机位的最近距离 d（m）——d ≤ 150 为 1，之后每 100 m 降 0.2，
+ * 下限 0.65（保持 ≥ 0.6：arch-cn 在 0.6 / 0.55 以下才把石栏杆、木栏杆换成中景简化版）。
+ * URL 参数 fhDetD=0 关闭（近景测试视角用）。
+ */
+export function detailByDistance(engine, p) {
+  if (engine.params?.get?.('fhDetD') === '0') return 1;
+  let d = Infinity;
+  for (const s of SHOTS) d = Math.min(d, Math.hypot(s.pos[0] - p[0], s.pos[1] - (p[1] ?? 0), s.pos[2] - p[2]));
+  return Math.max(0.65, Math.min(1, 1 - (d - 150) / 500));
+}
 
 export class Site {
   /**
@@ -31,13 +44,20 @@ export class Site {
    * 本场地为近景 LOD 且开启远景版（registry.fuhaiFarLOD）时，再生成一份远景版（不登记），合并时分开。
    * 返回近景版 Group。
    */
-  archAdd(make, pos, heading, ctx = this.archCtx()) {
+  archAdd(make, pos, heading, ctx = this.archCtx(), at = null) {
     const A = this.arch;
+    const d0 = ctx.detail;
+    // 第 5 轮：近景版按到各定稿机位的最近距离降 detail（瓦垄截面、沿坡分段、脊兽精度），主通道与阴影一起省；
+    // 4K 下 250 m 处 1 px ≈ 0.08 m，筒瓦截面段数看不出。远景版仍按原 detail 减半。
+    if (ctx.lod === 'near' && this.engine.registry.fuhaiFarLOD) {
+      const p = at || (Math.abs(pos[0]) + Math.abs(pos[2]) > 1 ? pos : null);
+      if (p) ctx = { ...ctx, detail: d0 * detailByDistance(this.engine, p) };
+    }
     const g = make(ctx);
     A.ARCH.placeOnSite(this.engine, g, pos, heading);
     this.groups.push(g);
     if (ctx.lod === 'near' && this.engine.registry.fuhaiFarLOD) {
-      const f = make({ ...ctx, rng: this.engine.rng(`${this.name}-far-${this.count++}`), lod: 'far', detail: ctx.detail * 0.5 });
+      const f = make({ ...ctx, rng: this.engine.rng(`${this.name}-far-${this.count++}`), lod: 'far', detail: d0 * 0.5 });
       A.ARCH.placeOnSite(this.engine, f, pos, heading, { footprint: false, slots: false });
       this.farGroups.push(f);
       g.userData.fhTwin = f; // 第 4 轮：按空间格子合并时近 / 远两版落在同一格
@@ -171,7 +191,7 @@ export class Site {
   gallery(a, b, y, o = {}) {
     if (this.arch && !o.temp && (o.stories ?? 1) === 1) {
       const A = this.w(a[0], a[1]), B = this.w(b[0], b[1]);
-      this.archAdd((ctx) => this.arch.archCorridor([[A[0], y, A[1]], [B[0], y, B[1]]], { d: o.d ?? 2.6, colH: o.colH ?? 2.7, tile: o.tile, trim: o.trim, plinth: o.plinth ?? 0.35 }, ctx), [0, 0, 0], 180);
+      this.archAdd((ctx) => this.arch.archCorridor([[A[0], y, A[1]], [B[0], y, B[1]]], { d: o.d ?? 2.6, colH: o.colH ?? 2.7, tile: o.tile, trim: o.trim, plinth: o.plinth ?? 0.35 }, ctx), [0, 0, 0], 180, undefined, [(A[0] + B[0]) / 2, y, (A[1] + B[1]) / 2]);
       return {};
     }
     if (this.arch && !o.temp) {

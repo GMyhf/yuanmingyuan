@@ -1,0 +1,8 @@
+yuanmingyuan —— 圆明园程序化重建
+
+本项目的渲染引擎与工具链（src/core/、src/sculpt/ 的通用部分、src/materials/、src/video/、
+src/main.js、src/test/、tools/ 中的大部分脚本）移植自 athenaion：
+  https://github.com/Leonxlnx/athenaion  （commit 9b8bd23）
+  Copyright (c) 2026 Leon Lin，MIT 许可，全文见 LICENSE.athenaion。
+
+参考图的出处与许可见 refs/SOURCES.md。

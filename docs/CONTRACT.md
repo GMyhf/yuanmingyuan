@@ -7,11 +7,12 @@
 ## 渲染：在远程 GPU 节点上跑
 本机（Linux，AMD 核显）**不渲染**。所有渲染通过 `tools/remote.sh` 在 MacBook Pro（M4 Max，Chrome +
 ANGLE Metal）上执行：它会先把代码 rsync 过去，跑完把结果的 **JPEG 预览**拉回 `out/jpg/`。
-链路约 200 KB/s、往返 330 ms：不要频繁渲染，不要回传大文件。
+链路约 250–350 KB/s、往返约 320 ms、偶有丢包：一次只构建自己模块的渲染往返约 30 s，全世界约 40–60 s。想清楚再渲染，不要回传大文件。
 
 - 整个世界：`tools/remote.sh node tools/render.mjs --shot 3 --quality preview --out out/<你>/shot3.png`
   → 本地看 `out/jpg/<你>/shot3.jpg` 和 `out/jpg/<你>/shot3_cmp.jpg`（左参考 | 右渲染）。
-  `--shot all`；`--quality high --spp 8` 用于最终核对。
+  多个镜头：`--shot 1,2,3 --out out/<你>`（--out 是目录 → out/<你>/shotN.png）；`--shot all` 含全部 11 个镜头。
+  `--quality high --spp 8` 用于最终核对。
 - 单个模块：`tools/remote.sh node tools/render.mjs --test <module> --view <n> --out out/<你>/test_v<n>.png`
   模块的 `test(engine)` 搭好内容并返回视角。
 - 只构建部分模块：`--params "only=terrain,water,jiuzhou"` 或 `skip=...`（全量构建慢，迭代时尽量用 only）。

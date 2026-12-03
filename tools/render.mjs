@@ -146,9 +146,13 @@ async function main() {
       jobs.push({ kind: 'test', out });
     } else {
       let ids = String(args.shot || '1');
-      if (ids === 'all') ids = '1,2,3,4,5,6,7,8,9';
+      if (ids === 'all') ids = (await import('../src/world/shots.js')).SHOTS.map((s) => s.id).join(',');
+      // 多个镜头时 --out 视为目录（如 --out out/director → out/director/shot3.png），避免多个代理互相覆盖
+      const multi = ids.includes(',');
+      const outDir = args.out && multi ? path.resolve(args.out.endsWith('.png') ? path.dirname(args.out) : args.out) : OUT;
+      if (multi) fs.mkdirSync(outDir, { recursive: true });
       for (const id of ids.split(',')) {
-        const out = args.out && !ids.includes(',') ? path.resolve(args.out) : path.join(OUT, `shot${id}.png`);
+        const out = args.out && !multi ? path.resolve(args.out) : path.join(outDir, `shot${id}.png`);
         jobs.push({ kind: 'shot', id, out });
       }
       qs.set('shot', jobs[0].id);

@@ -16,6 +16,35 @@ The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js.
 参考图为《圆明园四十景图》（1744）和西洋楼铜版画（1783–1786），见 [refs/SOURCES.md](refs/SOURCES.md)。
 规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`；机器配置与 GPU 用时见 [docs/HARDWARE.md](docs/HARDWARE.md)。
 
+成片（58 秒，4K 30fps，带程序化配乐）：[film-v1](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v1)、[film-v2](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v2)。
+
+## 代码规模
+
+截至 2026-12-04，共约 **4.6 万行**代码（JS、MJS、Python、HTML、Shell），不计 `generated/`、`refs/`、`out/`；另有约 7,150 行 Markdown 文档。
+
+| 目录 | 行数 | 内容 |
+|---|---:|---|
+| `src/sites` | 7,835 | 景区：九州清晏、正大光明、福海、长春园等 |
+| `src/arch-cn` | 5,542 | 中式建筑构件库：斗拱、屋顶、游廊、桥等 |
+| `src/xiyang` | 5,462 | 西洋楼：谐奇趣、海晏堂、大水法、远瀛观等 |
+| `src/core` | 3,728 | 渲染引擎（主要移植自 athenaion） |
+| `src/materials` | 3,403 | 程序化材质 |
+| `src/vegetation` | 3,274 | 植被生成与散布 |
+| `src/modules` | 2,708 | 各模块入口 |
+| `src/sculpt` | 2,410 | SDF 雕塑（兽首等） |
+| `src/props` | 1,822 | 道具：匾额、灯笼、石狮等 |
+| `src/water` | 1,666 | 水面、反射、水雾 |
+| `src/terrain` | 1,423 | 地形与远山 |
+| `src/rockery` | 1,406 | 太湖石与叠石 |
+| `tools` | 1,347 | 渲染、成片、配乐脚本 |
+| `src/world` | 1,277 | 布局、镜头、调色 |
+| `src/fountain` | 1,208 | 喷泉水柱 |
+| `src/flora` | 991 | 荷花等花卉 |
+| 其他 | 622 | `main.js`、测试、运镜序列、`index.html` |
+| **合计** | **46,124** | |
+
+从 athenaion 移植的主要是 `src/core` 和大部分 `tools`，约 5 千行。`src/sculpt`、`src/vegetation`、`src/water` 移植后有改动，其余是新写的。
+
 ## 运行
 
 ```bash

@@ -6,6 +6,12 @@
 // 反照率为线性值（植被 0.04–0.15）。掩膜纹理见 masks.js（R 水体 SDF，G 驳岸，B 土路距离，A 台地）。
 import * as THREE from 'three';
 import { proceduralMaterial } from '../core/materials.js';
+import * as L from '../world/layout.js';
+
+// landscape r6b：万寿山、玉泉山的林地范围（椭圆：中心、半轴），着色器里铺成片的松柏林
+const f2 = (v) => Number(v).toFixed(1);
+const WS = L.FAR.wanshoushan, YQ = L.FAR.yuquanshan;
+const LM_HILLS = `vec4(${f2(WS.center[0])}, ${f2(WS.center[1])}, ${f2(WS.radius[0] * 1.08)}, ${f2(WS.radius[1] * 1.5)}), vec4(${f2(YQ.center[0])}, ${f2(YQ.center[1])}, ${f2(YQ.radius[0] * 1.25)}, ${f2(YQ.radius[1] * 1.1)})`;
 
 const HEAD = /* glsl */`
 uniform sampler2D uTerMask;
@@ -75,6 +81,17 @@ grass = mix(grass, grass * vec3(0.82, 0.9, 0.78), hillFloor * 0.7);
 float litter = smoothstep(0.44, 0.6, cgVfbm2(xz * 0.045 + 13.1, 3) + 0.15 * (nS - 0.5)) * hillFloor;
 grass *= 1.0 - 0.15 * hillFloor;
 grass = mix(grass, vec3(0.021, 0.025, 0.014) * (0.85 + 0.3 * nS), litter * 0.8);
+// r6b（director r6 §8.1 镜头 3 第 2 条：楼后土山像"种了松树的草坪圆丘"）：土山坡面的灌丛层（荆条、酸枣、黄栌一类）——
+// 2–5 m 的深色团块连成片，坡陡处与山腰更密，几处林窗露出草坡；山脚（hillFloor 渐入段）仍是草
+float shrubZ = hillFloor * smoothstep(0.22, 0.46, cgVfbm2(xz * 0.018 + 21.0, 3) + 0.3 * smoothstep(0.06, 0.25, slope));
+vec3 sv = cgVoronoi2(xz * 0.3 + 0.9 * vec2(cgVnoise2(xz * 0.21), cgVnoise2(xz * 0.21 + 5.0)));
+float shrubC = 1.0 - smoothstep(0.2, 0.6, sv.x);
+vec3 shrubCol = mix(vec3(0.024, 0.037, 0.016), vec3(0.040, 0.052, 0.021), sv.z) * (0.7 + 0.55 * shrubC);
+shrubCol = mix(shrubCol, vec3(0.055, 0.050, 0.024), step(0.9, sv.z) * 0.6);   // 少数偏黄褐的灌丛（黄栌、枯枝）
+// 团心是灌丛、丛间露草：明暗反差要够（镜头的自动曲线按分位拉伸，整体压暗只会被拉回来，读得出的是局部反差）
+// 灌丛冠内的自阴影平面贴图做不出来，折进反照率：团心有效反照率约为叶片的一半（与树冠在画面里的明度相当）
+grass = mix(grass * 1.12, shrubCol * 0.5, shrubZ * mix(0.08, 1.0, smoothstep(0.05, 0.55, shrubC)));
+grass *= 1.0 - 0.35 * shrubZ * smoothstep(0.35, 0.05, abs(shrubC - 0.2));   // 丛缘的荫蔽线
 grass = mix(grass, dark, smoothstep(0.55, 0.78, nM) * 0.5);
 grass *= mix(1.0, 0.8 + 0.4 * nS, mix(0.4, 1.0, fMid));
 // 草丛团簇（0.3–1 m）：扭曲的胞元，明暗幅度小、随机，避免规则斑点
@@ -99,6 +116,7 @@ float bare = smoothstep(0.80, 0.90, cgVfbm2(xz * 0.035 + 3.1, 4) + 0.18 * (edgeN
 bare = max(bare, smoothstep(0.18, 0.36, slope) * smoothstep(0.5, 0.72, nM + 0.3 * (edgeN - 0.5)) * 0.8);
 bare *= mix(0.6, 1.0, smoothstep(0.35, 0.65, edgeN));
 bare *= 1.0 - 0.55 * hillFloor;   // r5：林下土山少裸黄土
+bare *= 1.0 - 0.85 * shrubZ * shrubC;   // r6b：灌丛盖住的地方不露黄土（丛间仍可见）
 // 野花：近处成簇的小点（白、黄、紫）
 vec3 fl = cgVoronoi2(xz * 9.0);
 float flowerZone = smoothstep(0.55, 0.7, cgVfbm2(xz * 0.08 + 11.0, 3)) * (1.0 - pad);
@@ -108,7 +126,7 @@ vec3 col = mix(grass, soil, bare);
 col = mix(col, flowerCol, flower * (1.0 - bare) * 0.85);
 // 台地：修剪过的草地（更匀、更绿），基址边缘略显夯土
 col = mix(col, mix(lush * 1.1, grass, 0.35), pad * 0.6);
-float rough = 0.92;
+float rough = mix(0.92, 1.0, shrubZ);   // r6b：灌丛层不要掠射的天光反射
 
 // ---- 湖滨土路
 if (trailD < 7.5) {
@@ -243,6 +261,13 @@ if (outside > 0.0) {
     vec3 scrubH = mix(vec3(0.075, 0.08, 0.045), vec3(0.055, 0.068, 0.034), cgVfbm2(xz * 0.02 + 4.0, 3));
     crop = mix(crop, scrubH, hillM);
     wood = max(wood, hillM * smoothstep(0.3, 0.42, cgVfbm2(xz * 0.0045 + 3.3, 3)));
+    // landscape r6b：万寿山（前后山满植松柏）、玉泉山（林间露出岩坡）——成片深色林，山形从平原里分出来
+    vec4 lmH[2] = vec4[2](${LM_HILLS});
+    for (int k = 0; k < 2; k++) {
+      float q = length((xz - lmH[k].xy) / lmH[k].zw);
+      float lmW = (1.0 - smoothstep(0.75, 1.0, q)) * smoothstep(0.12, 0.3, cgVfbm2(xz * 0.012 + float(k) * 7.0, 3) + 0.25 * float(1 - k));
+      wood = max(wood, hillM * lmW);
+    }
   }
   if (wood > 0.0) {
     vec3 wc = cgVoronoi2(xz / 6.0 + 2.7);
@@ -286,6 +311,18 @@ vec2 g = vec2(0.0);
 g += tGrad(xz * 0.5, 2) * 0.05 * fNear;
 g += tGrad(xz * 3.0, 2) * 0.03 * (1.0 - smoothstep(10.0, 60.0, dist));
 g += tGrad(xz * 0.06, 3) * 0.05 * fMid * (1.0 - outside);
+// r6b：坡面灌丛一团团鼓起（2–5 m 的圆丘，向阳面亮、背阴面暗），远看是灌木覆盖的山坡而不是草皮；600 m 外淡出
+{
+  float shrubFade = shrubZ * (1.0 - smoothstep(250.0, 650.0, dist));
+  if (shrubFade > 0.01) {
+    float e = 0.12;
+    vec2 wp = xz * 0.3 + 0.9 * vec2(cgVnoise2(xz * 0.21), cgVnoise2(xz * 0.21 + 5.0));
+    float h0 = 1.0 - smoothstep(0.1, 0.75, sv.x);
+    float hx = 1.0 - smoothstep(0.1, 0.75, cgVoronoi2(wp + vec2(e, 0.0)).x);
+    float hz = 1.0 - smoothstep(0.1, 0.75, cgVoronoi2(wp + vec2(0.0, e)).x);
+    g += vec2(hx - h0, hz - h0) / (e / 0.3) * 0.55 * shrubFade;
+  }
+}
 g += tGrad(xz * 0.0025, 4) * 0.6 * mtn;
 g += tGrad(xz * 0.012, 3) * 0.25 * mtn;
 tBump = vec3(-g.x, 0.0, -g.y);

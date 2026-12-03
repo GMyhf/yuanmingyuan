@@ -102,9 +102,10 @@ const FRAG_BODY = /* glsl */`
     // 泡沫：细碎成片的白斑（两层噪声相乘，边缘碎开），不画成网
     float walls = smoothstep(0.42, 0.68, cgVfbm2(p * 2.4 + vec2(-vSeed * 17.0, uTime * 0.2), 3)) * smoothstep(0.3, 0.6, cgVnoise2(p * 6.0 + vSeed * 9.0));
     float rr = r + (n - 0.5) * 0.55;
-    float core = 1.0 - smoothstep(0.05, 0.5, rr);
-    float lace = (1.0 - smoothstep(0.35, 0.95, rr)) * walls;
-    a = clamp(core * (0.6 + 0.4 * n) + lace * 0.5, 0.0, 1.0) * (1.0 - vAge * 0.7);
+    // r6 补：白芯略放大、外圈泡沫网加密（4K 下原来只剩一个小白点）
+    float core = 1.0 - smoothstep(0.05, 0.58, rr);
+    float lace = (1.0 - smoothstep(0.35, 0.98, rr)) * walls;
+    a = clamp(core * (0.6 + 0.4 * n) + lace * 0.7, 0.0, 1.0) * (1.0 - vAge * 0.6);
     a *= uK.w;
     lit = 0.85;
   } else if (vKind < 0.5 || (vKind > 2.5 && vKind < 3.5)) {
@@ -269,8 +270,15 @@ export class SprayBuilder {
       // 落在池外（石面上）的水不起白沫
       if (J.outline && sdPolygon(L[0], L[2], J.outline) > -0.05) continue;
       // r6：落水白沫放大一些（4K 下生肖池细流的落点原来只是几粒亮点，读不出"水落进池里"）
-      const fr = (0.15 + 0.035 * impactV) * (big ? 1.6 : 1);
-      for (let i = 0; i < 2; i++) this.add({ pos: [L[0], J.level + 0.012, L[2]], vel: [0, 0, 0], size: fr * (i ? 1.6 : 1), life: i ? 3.5 : 1.6, phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: i ? 0.35 : 0.7, gravity: 0 });
+      // r6 补：4K 下仍偏小偏稀——白沫再放大约 30%，并在主沫团周围撒 3 片错开的碎沫（各自的寿命与相位，
+      // 连起来是一摊不规则、此起彼伏的白水，而不是一个圆点）；落点多的喷头（莲蓬、竖喷回落圈）按落点数摊薄
+      const fr = (0.19 + 0.045 * impactV) * (big ? 1.6 : 1);
+      const nSat = lands.length > 4 ? 1 : 3;
+      for (let i = 0; i < 2; i++) this.add({ pos: [L[0], J.level + 0.012, L[2]], vel: [0, 0, 0], size: fr * (i ? 1.6 : 1), life: i ? 3.5 : 1.6, phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: i ? 0.4 : 0.75, gravity: 0 });
+      for (let i = 0; i < nSat; i++) {
+        const a = rng.random() * Math.PI * 2, rr = fr * rng.range(0.5, 1.1);
+        this.add({ pos: [L[0] + Math.cos(a) * rr, J.level + 0.011, L[2] + Math.sin(a) * rr], vel: [Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04], size: fr * rng.range(0.6, 1.0), life: rng.range(2.0, 4.0), phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: rng.range(0.35, 0.55), gravity: 0 });
+      }
     }
     // 竖直水柱：顶部翻涌的水花团（固定在顶点附近轻微起伏）
     if (big) {
@@ -326,7 +334,7 @@ export class SprayBuilder {
     mat.toneMapped = false;
     if (this.debug) mat.defines = { SPRAY_DEBUG: 1 };   // ?sprayDebug=1：按种类着纯色
     const U = this.uniforms;
-    mat.userData.shaderKey = 'fountainSpray-v2';
+    mat.userData.shaderKey = 'fountainSpray-v3';
     mat.onBeforeCompile = (shader) => {
       for (const k of ['uTime', 'uWind', 'uPixK', 'uSunIrr', 'uSkyAmb', 'uK']) shader.uniforms[k] = U[k];
       for (const k in U) if (!(k in shader.uniforms)) shader.uniforms[k] = U[k];

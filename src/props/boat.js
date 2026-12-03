@@ -82,6 +82,22 @@ function deck(B, sec, y, z0, z1, n = 12, inset = 0.92) {
   }
 }
 
+/** 甲板纵向板缝（近景）：几条压暗的细条，宽约船宽的 1% */
+function deckSeams(B, sec, y, z0, z1, n = 5) {
+  const keep = B.st.col;
+  B.set({ col: [0.05, 0.032, 0.02] });
+  for (let k = 1; k < n; k++) {
+    const f = k / n - 0.5;
+    const pts = [];
+    for (let i = 0; i <= 8; i++) { const z = z0 + (z1 - z0) * (i / 8); pts.push([z, sec(0.5 + z).hw * 0.9 * f * 2]); }
+    for (let i = 0; i < 8; i++) {
+      const [za, xa] = pts[i], [zb, xb] = pts[i + 1], w = 0.0012;
+      B.quad([xa - w, y + 0.0006, za], [xb - w, y + 0.0006, zb], [xb + w, y + 0.0006, zb], [xa + w, y + 0.0006, za], [0, 1, 0]);
+    }
+  }
+  B.set({ col: keep });
+}
+
 /** 卷棚船篷顶：沿 z 的拱形屋面，宽 w、长 l、拱高 h */
 function archRoof(B, w, l, h, y, z, m = null, seg = 10) {
   const g = new THREE.CylinderGeometry(1, 1, l, seg * 2, 1, true, -Math.PI / 2, Math.PI);
@@ -103,8 +119,10 @@ export function pleasureBoat(lod = 0) {
   const L = 1, W = 0.25, D = 0.075, T = 0.03;
   const bands = [[0.046, [0.025, 0.02, 0.017], 0.4, 0], [0.024, C.red, 0.38, 0], [0.02, C.gold, 0.32, 1], [0.007, [0.04, 0.17, 0.2], 0.45, 0], [0.003, C.gold, 0.32, 1], [0, C.red, 0.38, 0]];
   const sec = hull(H, { L, W, D, T, sheer: 0.05, nx: lod === 0 ? 32 : 16, ny: lod === 0 ? 8 : 4, bands });
-  H.set({ col: [0.22, 0.14, 0.08], z: 0.7, w: 0, ao: 0.9 });
+  // 第 6 轮：甲板压暗（原 0.22/0.14/0.08 在日照下读成新木板）；近景加纵向板缝
+  H.set({ col: [0.13, 0.08, 0.045], z: 0.7, w: 0, ao: 0.9 });
   deck(H, sec, D - 0.004, -0.46, 0.46);
+  if (lod === 0) deckSeams(H, sec, D - 0.004, -0.44, 0.44);
   // 船厅：中部 0.42 长
   const z0 = -0.18, z1 = 0.2, hw = W * 0.42, ch = 0.11, yD = D - 0.004;
   H.set({ col: C.red, z: 0.4, w: 0, ao: 1 });
@@ -156,10 +174,10 @@ export function skiff(lod = 0) {
   const P = new Parts();
   const H = P.get('paint');
   const L = 1, W = 0.22, D = 0.06, T = 0.025;
-  const wood = [0.2, 0.12, 0.065];
+  const wood = [0.095, 0.058, 0.034]; // 第 6 轮：桐油旧木（原 0.2/0.12/0.065 偏新、偏浅）
   const bands = [[0.012, wood, 0.65, 0], [0, [0.12, 0.07, 0.04], 0.6, 0]];
   const sec = hull(H, { L, W, D, T, sheer: 0.06, nx: lod === 0 ? 24 : 12, ny: lod === 0 ? 6 : 4, bands, blunt: 0.25 });
-  H.set({ col: [0.17, 0.11, 0.06], z: 0.75, w: 0, ao: 0.85 });
+  H.set({ col: [0.085, 0.052, 0.03], z: 0.75, w: 0, ao: 0.85 });
   deck(H, sec, D - 0.012, -0.45, 0.45);
   // 坐板
   for (const z of [-0.25, 0.05, 0.3]) { const s = sec(0.5 + z); H.boxB(s.hw * 1.7, 0.006, 0.04, 0, D - 0.008, z); }
@@ -172,8 +190,13 @@ export function skiff(lod = 0) {
     for (let k = 0; k <= 5; k++) H.torus(W * 0.41, 0.0025, M(0, D - 0.005, -0.22 + k * 0.064, 0, [1, 0.075 / (W * 0.41), 1]), { arc: Math.PI, rs: 4, ts: 12 });
   }
   // 篙（斜搁船上）
-  H.set({ col: [0.32, 0.26, 0.14], z: 0.7 });
+  H.set({ col: [0.24, 0.19, 0.1], z: 0.7 });
   H.cyl(0.004, 0.003, 0.9, 5, M(0.05, D + 0.01, -0.45, 0, 1, Math.PI / 2 - 0.03));
+  // 尾橹：橹柄搁在尾部橹檐上，橹板斜插入水（第 6 轮）
+  H.set({ col: [0.11, 0.07, 0.04], z: 0.7 });
+  H.tube([new THREE.Vector3(0.03, D + 0.06, -0.3), new THREE.Vector3(0.02, D + 0.01, -0.46), new THREE.Vector3(0.01, -0.02, -0.62)], 0.0035, 4, null, { segs: 6 });
+  if (lod === 0) H.box(0.003, 0.018, 0.09, M(0.01, -0.02, -0.6, 0, 1, 0.55));
+  H.cyl(0.008, 0.008, 0.012, 6, M(0.02, D - 0.002, -0.46));
   return P.build();
 }
 
@@ -184,9 +207,19 @@ export function dragonBoat(lod = 0) {
   const L = 1, W = 0.2, D = 0.065, T = 0.028;
   const bands = [[0.034, [0.04, 0.16, 0.1], 0.4, 0], [0.03, C.gold, 0.32, 1], [0.008, C.red, 0.4, 0], [0.004, C.gold, 0.32, 1], [0, [0.04, 0.16, 0.1], 0.4, 0]];
   const sec = hull(H, { L, W, D, T, sheer: 0.04, nx: lod === 0 ? 36 : 16, ny: lod === 0 ? 8 : 4, bands });
-  H.set({ col: [0.22, 0.14, 0.08], z: 0.7, w: 0, ao: 0.9 });
+  H.set({ col: [0.13, 0.08, 0.045], z: 0.7, w: 0, ao: 0.9 });
   deck(H, sec, D - 0.004, -0.46, 0.46);
   const yD = D - 0.004;
+  if (lod === 0) deckSeams(H, sec, yD, -0.42, 0.4);
+  // 两舷一排划桨（朱红桨杆、桨叶入水），远看是舷侧的节奏线（第 6 轮）
+  H.set({ col: C.darkRed, z: 0.5, w: 0 });
+  for (let k = 0; k < (lod === 0 ? 9 : 5); k++) {
+    const z = -0.3 + (k / ((lod === 0 ? 9 : 5) - 1)) * 0.58, sw = sec(0.5 + z).hw;
+    for (const sx of [-1, 1]) {
+      H.tube([new THREE.Vector3(sx * sw * 0.7, yD + 0.012, z), new THREE.Vector3(sx * (sw + 0.05), -0.012, z - 0.012)], 0.0022, 3, null, { segs: 2 });
+      if (lod === 0) H.box(0.012, 0.002, 0.026, M(sx * (sw + 0.052), -0.012, z - 0.012, 0, 1, 0, sx * 0.5));
+    }
+  }
   // 龙首：颈（曲管）+ 头（贴金）+ 角 + 须
   H.set({ col: [0.05, 0.2, 0.12], z: 0.4, w: 0 });
   const neck = [new THREE.Vector3(0, yD, 0.42), new THREE.Vector3(0, yD + 0.05, 0.5), new THREE.Vector3(0, yD + 0.12, 0.53), new THREE.Vector3(0, yD + 0.16, 0.56)];

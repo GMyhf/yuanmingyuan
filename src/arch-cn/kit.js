@@ -42,7 +42,8 @@ export function materialFor(key) {
     case 'paving': return brickMaterial({ variant: 'paving' });
     case 'path': return brickMaterial({ variant: 'path' });
     case 'pebble': return brickMaterial({ variant: 'pebble' });
-    case 'gold': return cached('cn:gold', () => goldMaterial({ wear: 0.25 }));
+    // 第 6 轮：鎏金更饱和、略粗糙（原 metal.js 默认色在天光反射下读成淡棕黄，花栏、宝顶偏淡）
+    case 'gold': return cached('cn:gold6', () => goldMaterial({ wear: 0.25, color: new THREE.Color(0.86, 0.5, 0.12), dark: new THREE.Color(0.24, 0.12, 0.03), roughness: 0.36 }));
     case 'bronze': return cached('cn:bronze', () => bronzeMaterial({}));
     default: return lacquerMaterial({ color: 'red' });
   }

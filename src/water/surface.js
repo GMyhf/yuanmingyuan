@@ -232,11 +232,25 @@ const SURF_COLOR = /* glsl */`
     float vs = clamp(sqrt(wVar) * uReflSmear, 0.0, 0.03);
     float jt = cgHash12(gl_FragCoord.xy + vec2(uFrameW * 7.13, uFrameW * 3.71)) - 0.5;
     vec3 rc = vec3(0.0);
-    for (int k = 0; k < 4; k++) rc += textureLod(tRefl, uv1 + vec2(0.0, (float(k) - 1.5 + jt) * vs), lod * uReflLod).rgb;
+    // r6b：同时数一下这几个采样里有几个是天空（深度 = 1）。颜色是 mip + 竖向抖动的平均，深度只取中心一点：
+    // 芦苇、树梢这类细物体前后都是天空时，中心深度落在物体上而颜色大半是未压暗的天空，倒影里就成了发白的溅点
+    // 深度按 mip 足迹的 3 列 × 4 行取样，和颜色的模糊范围对齐
+    float skyN = 0.0;
+    vec2 tm = vec2(0.75 * exp2(lod * uReflLod) / uReflSize.x, 0.0);
+    for (int k = 0; k < 4; k++) {
+      vec2 uk = uv1 + vec2(0.0, (float(k) - 1.5 + jt) * vs);
+      rc += textureLod(tRefl, uk, lod * uReflLod).rgb;
+      skyN += step(0.99999, textureLod(tReflDepth, uk, 0.0).r);
+      skyN += step(0.99999, textureLod(tReflDepth, uk - tm, 0.0).r);
+      skyN += step(0.99999, textureLod(tReflDepth, uk + tm, 0.0).r);
+    }
     rc *= 0.25;
     float d1 = textureLod(tReflDepth, uv1, 0.0).r;
-    // 倒影里的天空压暗、偏青（湖面在浅灰蓝的天空下呈墨绿—青灰）；倒影里的物体保持原色
-    if (d1 >= 0.99999) rc *= wSkyT;
+    // 天空远比倒影里的物体亮，颜色平均里天空的权重大于它的采样占比：占比放大一倍（宁可把细物体的倒影压暗一点）
+    float skyF = min(skyN / 6.0, 1.0);
+    // 倒影里的天空压暗、偏青（湖面在浅灰蓝的天空下呈墨绿—青灰）；倒影里的物体保持原色。
+    // 按天空所占比例压暗（细物体与天空的交界不再发白）
+    rc *= mix(vec3(1.0), wSkyT, skyF);
     float under = 0.0;
     if (d1 < 0.99999) { vec4 o = uReflInvVP * vec4(uv1 * 2.0 - 1.0, d1 * 2.0 - 1.0, 1.0); under = step(o.y / o.w, uLevel - 0.1); rc = atmoApplyFrom(rc, P + vec3(0.0, 0.05, 0.0), o.xyz / o.w); }
     vec2 e = min(uv1, 1.0 - uv1);

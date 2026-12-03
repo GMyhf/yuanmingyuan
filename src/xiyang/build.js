@@ -11,6 +11,7 @@ import { AOVolume } from './ao.js';
 import { SHADOW_CULL } from '../core/shadowcull.js';
 import { decimateCell } from '../core/decimate.js';
 import { marbleMaterial } from '../materials/marble.js';
+import { taihuMaterial } from '../materials/stone.js';
 import { bronzeMaterial, goldMaterial } from '../materials/metal.js';
 import {
   glazedRoofMaterial, glazedInlayMaterial, windowMaterial, doorMaterial, darkMaterial, brickMaterial,
@@ -24,7 +25,10 @@ function makeMaterial(k, ao, seed) {
     case 'marble': return marbleMaterial({ variant: 'hanbaiyu', ao, seed });
     case 'carved': return marbleMaterial({ variant: 'hanbaiyuCarved', ao, seed: seed + 1 });
     case 'stone': return marbleMaterial({ variant: 'qingbaishi', ao, seed: seed + 2 });
-    case 'rock': return marbleMaterial({ variant: 'taihu', ao, seed: seed + 3 }); // r5：池中叠石（灰湖石）
+    // r5：池中叠石（灰湖石）；r6 补：改用全园共用的 stone.js 太湖石材质（与 rockery 的峰石、点石同一套着色：
+    // 弹子窝、孔洞暗、青苔与地衣），镜头 9 鹿下叠石不再是自成一派的光滑灰团（landscape r5 建议）。
+    // 西洋楼池中叠石在白石池里，比园林叠石略亮一档（tint 1.25 → 反照率约 0.17–0.2）
+    case 'rock': return taihuMaterial({ tint: new THREE.Color(1.25, 1.25, 1.25), moss: 0.45 });
     case 'bronze': return bronzeMaterial({ ao });
     case 'gilt': return goldMaterial({ ao });
     default: break;

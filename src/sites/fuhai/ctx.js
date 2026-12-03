@@ -28,7 +28,7 @@ export class Site {
     this.engine = engine; this.kit = kit; this.o = origin; this.rot = rot; this.name = name;
     this.c = Math.cos(rot); this.s = Math.sin(rot);
     this.seg = engine.quality.detail >= 1 ? 1.6 : 1.1;
-    this.surfaces = []; // { poly(world), y }
+    this.surfaces = []; // { poly(world), y, fn?(x, z) 抬高量 }
     this.arch = engine.registry.fuhaiArch || null; // arch-cn 适配模块（./arch.js），null = 用临时生成器
     this.groups = [];   // arch-cn 建筑 Group（放置后，最终按材质合并）：近景版（有远景版时只在近处显示）
     this.farGroups = []; // 远景版（lod 'far'、detail 减半；第 3 轮：鸟瞰等远机位切换，省三角形）
@@ -243,7 +243,10 @@ export function makeSurfaceAt(sites) {
     for (let i = 0; i < all.length; i++) {
       const b = bb[i];
       if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
-      if (pointInPoly(x, z, all[i].poly) && (best === null || all[i].y > best)) best = all[i].y;
+      if (!pointInPoly(x, z, all[i].poly)) continue;
+      // 第 6 轮补做：带微地形的面（柳园、东小岛）登记 fn(x, z) 抬高量
+      const y = all[i].y + (all[i].fn ? all[i].fn(x, z) : 0);
+      if (best === null || y > best) best = y;
     }
     return best;
   };

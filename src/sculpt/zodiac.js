@@ -16,7 +16,8 @@ import { meshSDF } from './mesher.js';
 import { loadOrBuild } from '../core/cache.js';
 import { sd, smin, smax, clamp, sstep, lerp, vnoise3, fbm3, hash1, Group, bezier, mmul, ellipse2, rotX, rotY, rotZ, mv, mT, norm, sub, add, scale, cross, len, dot } from './sdf.js';
 
-export const ZODIAC_VERSION = 10;  // v10（r6）：鸡冠侧面改为透镜形凸面 + 浅肉褶。v9：膝上袍裾改为悬链布面 + 张力褶 + 前缘管状垂褶、支膝帐篷褶；垂袖 U 形悬垂褶、腰腹压褶、束带上鼓；手下布面让开；鸡冠降低、羽披收窄；毛流跨类型弱平滑
+export const ZODIAC_VERSION = 11;  // v11（r6 补）：袍前缘管状褶去团块、布边 / 袖缘改圆截面（去锯齿）、袖筒截面下垂成水滴形（袖口非正圆）、虎颊毛流连续、鸡冠竖向肉褶
+// v10（r6）：鸡冠侧面改为透镜形凸面 + 浅肉褶。v9：膝上袍裾改为悬链布面 + 张力褶 + 前缘管状垂褶、支膝帐篷褶；垂袖 U 形悬垂褶、腰腹压褶、束带上鼓；手下布面让开；鸡冠降低、羽披收窄；毛流跨类型弱平滑
 // v8：毛流沿网格平滑成组；袍身镶边/袖口圆润、衣褶分区平滑窗口、扇贝形袍摆；搭膝臂重摆；手指分节（细网格）；鸡颈羽、猴眉嵴、龙须重做
 // v7：毛流改为逐顶点方向（flw），袍褶圆脊加深（石雕袍身）、兔耳缩短；新增 lod 2
 export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
@@ -311,8 +312,9 @@ function headTiger() {
   eyeParts(g, [0.04, 0.035, 0.07], 0.012, [0.32, 0.05, 0.95], { w: 0.85, h: 0.4, tilt: 0.25, lid: 0.22 });
   const tex = (x, y, z) => {
     let d = 0;
+    // v11：虎纹是宽而缓的浅浮起（原来 0.75→0.9 的陡边 + |x|>0.035 的硬截断，在颊上读成一道道焊缝 / 补丁边）
     const stripe = Math.sin(Math.atan2(y - 0.02, Math.abs(x)) * 8 + vnoise3(x * 25, y * 25, z * 25) * 1.6);
-    if (Math.abs(x) > 0.035) d += 0.001 * sstep(0.75, 0.9, stripe);
+    d += 0.0008 * sstep(0.45, 0.95, stripe) * sstep(0.03, 0.05, Math.abs(x));
     if (z > 0.03 && y > 0.04 && Math.abs(x) < 0.03) {                                   // 额上"王"字
       const wang = Math.min(Math.abs(y - 0.088), Math.abs(y - 0.074), Math.abs(y - 0.06));
       if (Math.abs(x) < 0.02) d += 0.0014 * (1 - sstep(0.0015, 0.0035, wang));
@@ -320,9 +322,13 @@ function headTiger() {
     }
     return d;
   };
+  // v11：颊部毛流不再按 |x|>0.06 && y<0.02 硬切成长鬃（类型 2）——那一块的錾刻方向、纹样都与周围不同，
+  // 4K 下读成颊上贴了一块补丁。现在全头同为短毛錾纹，颊鬃处的方向由面部放射方向平滑转向后下方。
   const flow = (x, y, z) => {
-    if (Math.abs(x) > 0.06 && y < 0.02) return F([Math.sign(x), -0.4, -0.6], 2);
-    return F(radial(x, y, z, [0, -0.01, 0.15]), 1);
+    const r = radial(x, y, z, [0, -0.01, 0.15]);
+    const w = sstep(0.045, 0.075, Math.abs(x)) * (1 - sstep(0.0, 0.035, y)) * (1 - sstep(0.06, 0.1, z));
+    const c = norm([Math.sign(x || 1), -0.4, -0.6]);
+    return F([lerp(r[0], c[0], w), lerp(r[1], c[1], w), lerp(r[2], c[2], w)], 1);
   };
   return { g, tex, flow, R: 0.24, neck: [0, -0.06, -0.07], spout: [0, -0.054, 0.13], spoutDir: [0, -0.25, 1], pitch: 0.08, neckR: 0.07 };
 }
@@ -499,8 +505,14 @@ function headRooster() {
     // v10：冠侧是肉质的凸面（横截面像透镜：冠根略收、中段最鼓、向齿尖收薄），侧面带几道
     // 沿齿方向的浅肉褶与小疙瘩，不再是一块等厚的平板
     const hn = clamp((y - 0.05) / Math.max(0.01, top - 0.05), 0, 1);
-    const lens = (0.82 + 0.38 * Math.sin(Math.min(1, hn * 1.6) * Math.PI * 0.5 + 0.35)) * (1 - 0.62 * Math.pow(hn, 1.6));
-    const wr = 1 + 0.12 * Math.sin(u * 9 + 1.3) + 0.06 * Math.sin(u * 41 + hn * 2.0) * Math.sqrt(hn);   // 肉褶沿齿方向（竖向），不做横纹
+    // v11：v10 的透镜凸面太鼓（像充气），改回"厚冠根、薄冠片"的肉质刀形：中段只略鼓
+    const lens = (0.9 + 0.2 * Math.sin(Math.min(1, hn * 1.6) * Math.PI * 0.5 + 0.35)) * (1 - 0.58 * Math.pow(hn, 1.5));
+    // v11：竖向肉褶——每个冠齿上 3 道自冠根放射到齿尖的浅沟（齿中线是一道脊），沟深约冠片半厚的 30%，
+    // 间距约 11 mm（名义 ×1.3），LOD1 的网格（5 mm）也能留住；齿尖与冠根处渐浅
+    const U = u * Math.PI * 5 + 0.3 - Math.PI / 2;
+    const ph = U * 6 + 0.5 * Math.sin(hn * 2.2 + u * 7);
+    const groove = (1 - crisp(ph)) * sstep(0.08, 0.3, hn) * (1 - sstep(0.75, 0.97, hn));
+    const wr = (1 + 0.1 * Math.sin(u * 9 + 1.3)) * (1 - 0.3 * groove);
     const th = 0.0086 * lens * wr;
     return smax(prof, Math.abs(x) - th, 0.003);
   }, [0, 0.1, 0.005], 0.1, 0.006));
@@ -702,8 +714,11 @@ function lapCloth(pose, knees, seed) {
     const h = top(x, z);
     // 前缘布帘：自膝上垂到座面，竖向管状褶越往下越深（布在下摆处张开）
     const hang = clamp(1 - y / Math.max(h, 0.05), 0, 1);
-    const pipe = crisp(x * 44 + seed * 2.3 + 1.6 * vnoise3(x * 5, y * 3, seed)) - 0.4;
-    const zf = 0.29 - 0.34 * x * x + 0.014 * pipe * (0.25 + 0.75 * hang) + 0.012 * hang * hang;
+    // v11：管状褶的相位只随 x 变（原来带 y 方向的噪声，褶在竖直方向上扭来扭去，前缘读成一团团面疙瘩）；
+    // 每道褶深浅不一（按褶序号的平滑噪声），自上缘向下摆逐渐加深、张开
+    const pa = x * 40 + seed * 2.3 + 1.1 * vnoise3(x * 4, 0.5, seed);
+    const pipe = (crisp(pa) - 0.4) * (0.65 + 0.35 * vnoise3(pa * 0.16, 1.7, seed));
+    const zf = 0.29 - 0.34 * x * x + 0.016 * pipe * (0.15 + 0.85 * hang) + 0.012 * hang * hang;
     const side = (Math.hypot(x / 0.39, (z - 0.07) / 0.27) - 1) * 0.3;
     let d = smax((y - h) * 0.85, (z - zf) * 0.9, 0.035);
     d = smax(d, side, 0.05);
@@ -763,7 +778,8 @@ function robeBody(index) {
   g.add(P((x, y, z) => {
     const zx = (z - 0.03) / 0.31, xx = x / 0.42;
     const q = Math.hypot(xx, zx), th = Math.atan2(xx, zx);
-    const sc = 0.038 * Math.sin(th * 11 + 1.4 * Math.sin(th * 3 + seed)) + 0.018 * Math.sin(th * 23 + seed * 2.1);
+    // v11：波折减浅、去掉高频项（原来 0.038 + 0.018 的两层正弦在前缘下摆鼓出一个个圆包）
+    const sc = 0.024 * Math.sin(th * 11 + 1.1 * Math.sin(th * 3 + seed)) + 0.006 * Math.sin(th * 23 + seed * 2.1);
     const dp = (q - 1 - sc * (0.5 + 0.5 * sstep(-0.2, 0.6, zx))) * 0.3;
     const top = 0.085 - 0.06 * q - 0.012 * sc;
     return smax(dp, y - top, 0.02);
@@ -778,10 +794,26 @@ function robeBody(index) {
     const cuff = sub(w, scale(dir, 0.03));
     g.add(C(S, e, 0.056, 0.064, 0.04));                                                        // 上臂
     const cr = ar.drape ? 0.08 : 0.094;                                                        // 袖口半径（搭膝的袖口收小，口朝内斜前）
-    g.add(C(e, cuff, 0.072, cr + 0.004, 0.04));                                                // 前臂（袖口渐宽）
     // 垂袖：前臂下方垂坠的袖袋（扁）
     const fm = frameOf(dir);
     const flen = len(sub(cuff, e));
+    // v11：前臂（袖筒）不再是正圆截面的圆锥台——宽袖的布受重力下垂：截面向下拉长成水滴形、上沿略压平，
+    // 越近袖口越明显，口沿再带几道大的波折（3、5 瓣）。袖口挖空与镶边都沿这个截面走（见 cuffs），袖口不再是正圆
+    const fU = [fm[1], fm[4], fm[7]], fB = [fm[2], fm[5], fm[8]];
+    const wph = s * 1.7 + seed;
+    const fa = (x, y, z, cap = true) => {                 // cap = false：只要截面（袖口挖空 / 镶边用，不带袖端封口）
+      const vx = x - e[0], vy = y - e[1], vz = z - e[2];
+      const u = vx * dir[0] + vy * dir[1] + vz * dir[2];
+      const t = clamp(u / flen, 0, 1);
+      const ly = vx * fU[0] + vy * fU[1] + vz * fU[2], lx = vx * fB[0] + vy * fB[1] + vz * fB[2];
+      const R = lerp(0.072, cr + 0.004, t);
+      const ly2 = ly < 0 ? ly / (1 + 0.32 * t) : ly / (1 - 0.08 * t);
+      const th = Math.atan2(ly, lx);
+      const wob = 1 + t * t * (0.05 * Math.sin(3 * th + wph) + 0.025 * Math.sin(5 * th + wph * 1.9));
+      const dc = (Math.hypot(Math.min(u, 0), lx, ly2) - R * wob) * 0.8;     // 肘端为球面（同原圆锥台）
+      return cap ? smax(dc, u - flen, 0.012) : dc;
+    };
+    g.add(P(fa, add(e, scale(dir, flen * 0.5)), flen * 0.5 + 0.16, 0.04));                     // 前臂（袖口渐宽、下垂）
     if (ar.drape) {
       // 搭膝：袖袋从肘下垂到膝外侧（不在膝前堆成团）
       const bc = add(e, [0.035 * s, -0.1, 0.02]);
@@ -790,26 +822,33 @@ function robeBody(index) {
       const bagC = add(add(e, scale(dir, flen * 0.55)), [0, -0.075, 0]);
       g.add(ER(bagC, fm, [flen * 0.5, 0.085, 0.05], 0.05));
     }
-    arms.push({ s, S, e, w, dir, cuff, flen, cr, drape: !!ar.drape, hand: ar.hand, hd: ar.hd ? norm(ar.hd) : dir, pn: ar.pn ? norm(ar.pn) : [0, -1, 0] });
+    arms.push({ s, S, e, w, dir, cuff, flen, cr, fa, drape: !!ar.drape, hand: ar.hand, hd: ar.hd ? norm(ar.hd) : dir, pn: ar.pn ? norm(ar.pn) : [0, -1, 0] });
   });
   // ---- 交领、束带、带结、带端（凸起的布边，硬接，不留缝）
   const trims = (x, y, z) => {
     const td = torsoD(x, y, z);
     if (td > 0.05) return 1e9;
+    // v11：布边截面是圆角矩形（倒角半径 8–9 mm，大于网格）：原来用两两 smax 相交的扁带，倒角 6–7 mm
+    // 与网格同量级，沿边一路是锯齿；另外衣褶不再落到布边上（见 sdfNoHands：布边附近衣褶淡出）
+    const band = (dl, w, h, rr) => {                       // dl：离布边中线的距离；w 半宽；h 高出躯干；向内埋 0.03
+      const tc = (h - 0.03) / 2, hh = (h + 0.03) / 2;
+      const qx = dl - w + rr, qy = Math.abs(td - tc) - hh + rr;
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+    };
     let d = 1e9;
-    d = Math.min(d, smax(smax(Math.abs(y - yb) - 0.024, td - 0.011, 0.007), -td - 0.03, 0.004)); // 束带（圆边）
+    d = Math.min(d, band(Math.abs(y - yb), 0.024, 0.011, 0.009));                                // 束带
     if (z > -0.04) {
       // 外襟边：自颈左(+X)斜向右腋(-X)；内襟边：自颈右短斜下
       const p = tf([0.07, 0.6, 0]), q = tf([-0.13, 0.37, 0]);
       const lx = q[0] - p[0], ly = q[1] - p[1], ll = Math.hypot(lx, ly);
       const t = clamp(((x - p[0]) * lx + (y - p[1]) * ly) / (ll * ll), 0, 1);
       const dl = Math.hypot(x - p[0] - lx * t, y - p[1] - ly * t);
-      d = Math.min(d, smax(smax(smax(dl - 0.019, td - 0.009, 0.007), -td - 0.03, 0.004), yb + 0.02 - y, 0.01));
+      d = Math.min(d, smax(band(dl, 0.019, 0.009, 0.008), yb + 0.02 - y, 0.012));
       const p2 = tf([-0.065, 0.6, 0]), q2 = tf([0.0, 0.47, 0]);
       const lx2 = q2[0] - p2[0], ly2 = q2[1] - p2[1], ll2 = Math.hypot(lx2, ly2);
       const t2 = clamp(((x - p2[0]) * lx2 + (y - p2[1]) * ly2) / (ll2 * ll2), 0, 1);
       const dl2 = Math.hypot(x - p2[0] - lx2 * t2, y - p2[1] - ly2 * t2);
-      d = Math.min(d, smax(smax(dl2 - 0.015, td - 0.007, 0.006), -td - 0.03, 0.004));
+      d = Math.min(d, band(dl2, 0.015, 0.007, 0.007));
     }
     return d;
   };
@@ -929,9 +968,10 @@ function robeBody(index) {
     let f = 0;
     // 下身：自腰向膝、自膝向座面放射的褶
     if (y < 0.3) {
-      const w = 1 - sstep(0.18, 0.3, y);
+      // v11：膝前布帘（z > 0.2）的褶已由 lapCloth 的管状褶给出，这里的放射褶在那里叠上去只会搅成团块，淡出
+      const w = (1 - sstep(0.18, 0.3, y)) * (1 - sstep(0.16, 0.24, z));
       const a = Math.atan2(x, z + 0.12);
-      const wob = 1.2 * vnoise3(x * 4 + seed, y * 2, z * 4);
+      const wob = 0.8 * vnoise3(x * 4 + seed, y * 2, z * 4);
       // v9：膝上布面的张力褶、前缘管状褶已做进 lapCloth 的形体，这里只留腰下浅的放射褶
       f += 0.006 * w * crisp(a * 9 + wob) * sstep(0.12, 0.2, y) + 0.003 * w * Math.sin(a * 23 + 2.0 * wob + seed);
       // 腰腹与膝上布面相接处的压褶：布被大腿顶起、在腹前挤出几道横向弧形褶
@@ -981,16 +1021,19 @@ function robeBody(index) {
       const u = dot(v, a.dir);
       if (u < -0.08 || u > 0.05) continue;
       const r = len(sub(v, scale(a.dir, u)));
-      if (r < 0.15) d = smax(d, u - 0.004 * (r / 0.1) ** 2, 0.008);                          // 袖端齐口
-      d = smax(d, -smax(r - (a.cr - 0.028), -u - (a.drape ? 0.03 : 0.05), 0.006), 0.006);   // 袖筒口（挖空，口沿圆；搭膝的袖口挖浅，侧前方不露黑洞）
-      d = smin(d, smax(smax(Math.abs(u + 0.013) - 0.013, Math.abs(r - a.cr) - 0.011, 0.006), a.cr - 0.024 - r, 0.004), 0.004); // 袖缘镶边（圆）
+      const fa = a.fa(x, y, z, false);
+      if (r < 0.17) d = smax(d, u - 0.004 * (r / 0.1) ** 2, 0.008);                          // 袖端齐口
+      // v11：镶边是沿袖筒实际截面（下垂的水滴形）走的一圈圆管（截面为圆：原来是两组 |·| 相交的扁带，
+      // 棱角细于网格，4K 下沿口一圈锯齿）；然后挖袖筒口，口沿内侧即镶边的内缘
+      d = smin(d, Math.hypot(u + 0.012, fa + 0.004) - 0.012, 0.01);                          // 袖缘镶边（圆管）
+      d = smax(d, -smax(fa + 0.024, -u - (a.drape ? 0.03 : 0.05), 0.006), 0.007);            // 袖筒口（挖空，口沿圆；搭膝的袖口挖浅，侧前方不露黑洞）
     }
     if (pose.prop === 'sleeves') {
-      // 袖手：两袖口相合处的一道合缝 + 两圈镶边
+      // 袖手：两袖口相合处的一道合缝 + 两圈镶边（同样沿袖筒截面的圆管）
       for (const a of arms) {
         const v = [x - a.cuff[0], y - a.cuff[1], z - a.cuff[2]];
-        const u = dot(v, a.dir), r = len(sub(v, scale(a.dir, u)));
-        if (Math.abs(u) < 0.06 && r < 0.15) d = smin(d, smax(Math.abs(u + 0.008) - 0.012, Math.abs(r - 0.095) - 0.011, 0.006), 0.004);
+        const u = dot(v, a.dir);
+        if (Math.abs(u) < 0.06) d = smin(d, Math.hypot(u + 0.01, a.fa(x, y, z, false) + 0.004) - 0.011, 0.01);
       }
       if (Math.abs(x) < 0.012 && Math.hypot(y - arms[0].cuff[1], z - arms[0].cuff[2]) < 0.1) d = smax(d, -(Math.abs(x) - 0.003), 0.002);
     }
@@ -998,11 +1041,13 @@ function robeBody(index) {
   };
   const sdfNoHands = (x, y, z) => {
     let d = g.eval(x, y, z);
-    d -= fold(x, y, z, d);
+    // v11：布边两侧 2.5 cm 内衣褶淡出——斜褶切过襟边处，凸起的布边被褶的起伏咬出一排齿
+    const tr = d < 0.05 ? trims(x, y, z) : 1e9;
+    d -= fold(x, y, z, d) * sstep(0.004, 0.028, tr);
     d = cuffs(x, y, z, d);
     // v9：手按在膝 / 腿上——布面在手下让开（略大于手的压痕），手指不再插进袍里只露几截
     if (d < 0.03) { const dh = hands.eval(x, y, z); if (dh < 0.02) d = smax(d, -(dh - 0.0025), 0.006); }
-    d = smin(d, trims(x, y, z), 0.006);
+    d = smin(d, tr, 0.014);                                                                    // v11：布边与袍面相接处是圆角（> 2 格网格），夹角处不再出一排锯齿状的暗缝
     d = Math.min(d, knot.eval(x, y, z));
     d = Math.min(d, props.eval(x, y, z));
     d = Math.min(d, shoes.eval(x, y, z));

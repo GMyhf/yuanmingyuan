@@ -5,6 +5,7 @@ import { buildPengdao } from './pengdao.js';
 import { buildFanghu } from './fanghu.js';
 import { buildShore } from './shore.js';
 import { makeSurfaceAt } from './ctx.js';
+import { waterlineVariant } from './mats.js';
 import * as L from '../../world/layout.js';
 
 /** 世界模式测试视角（--test fuhai --params fh=world --view n） */
@@ -37,6 +38,9 @@ export const TEST_VIEWS = [
   { pos: [900, 40, -368], target: [900, 5, -425], fov: 50 },              // 25 方壶中台院落：御路、牡丹台、盆花（第 4 轮）
   { pos: [918, 12, -318], target: [898, 4, -343], fov: 50 },              // 26 水中亭垂带栏杆（平行四边形华板、抱鼓石，第 4 轮）
   { pos: [842, 78, 58], target: [834, 6, -62], fov: 34 },                 // 27 推近的镜头 4 试验机位（蓬岛为近景主角）
+  { pos: [768, 34, -520], target: [745, 12, -536], fov: 45 },             // 28 爬山廊岗上折点（跌落处转角搭交，第 6 轮补做）
+  { pos: [782, 30, -478], target: [765, 8, -490], fov: 45 },              // 29 爬山廊岗脚折点
+  { pos: [770, 30, -566], target: [746, 14, -584], fov: 45 },             // 30 爬山廊岗顶下折点
 ];
 
 export async function buildFuhai(engine) {
@@ -97,6 +101,12 @@ export async function buildFuhai(engine) {
       for (const k of ['near', 'far', 'both']) {
         if (!cl[k].length) continue;
         const merged = arch.ARCH.mergeByMaterial(cl[k], { name: `fuhai-arch-${key}-${k}` });
+        // 第 6 轮补做：arch-cn 台基（汉白玉 / 青白石）换成带水线湿痕的副本——只换贴近水面（包围盒底 < 1.2 m）的合并网格
+        merged.traverse((m) => {
+          if (!m.isMesh || !/^(marble|bluestone)$/.test(m.userData.matKey || '')) return;
+          const bb = m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox);
+          if (bb.min.y < 1.2) m.material = waterlineVariant(m.material, m.userData.matKey);
+        });
         engine.add(merged);
         sets[k] = merged;
         // 近景版只在离相机 NEAR_D 以内显示，那里只用到前三级级联：最远一级（覆盖千米以外）不必再画一遍精模

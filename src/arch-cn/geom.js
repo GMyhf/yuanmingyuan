@@ -190,7 +190,9 @@ export function sweep(mb, path, profile, o = {}) {
     let S = new THREE.Vector3().crossVectors(T, upRef); if (S.lengthSq() < 1e-8) S.set(1, 0, 0); S.normalize();
     const U = new THREE.Vector3().crossVectors(S, T).normalize();
     const sc = o.scale ? o.scale(i) : 1;
-    frames.push({ p, T, S, U, sc });
+    // 第 6 轮：o.floor(i) 截面纵坐标下限（未缩放的截面坐标；用于戗脊端头：埋入屋面的下沿伸出檐角后不再悬空）
+    const fl = o.floor ? o.floor(i) : -Infinity;
+    frames.push({ p, T, S, U, sc, fl });
   }
   const closed = o.closed !== false;
   // 截面法线（2D）
@@ -208,7 +210,7 @@ export function sweep(mb, path, profile, o = {}) {
     const F = frames[i];
     if (i > 0) acc += F.p.distanceTo(frames[i - 1].p);
     for (let k = 0; k < m; k++) {
-      const [px, py] = profile[k];
+      const px = profile[k][0], py = Math.max(profile[k][1], F.fl);
       const x = F.p.x + (F.S.x * px + F.U.x * py) * F.sc, y = F.p.y + (F.S.y * px + F.U.y * py) * F.sc, z = F.p.z + (F.S.z * px + F.U.z * py) * F.sc;
       const nx = F.S.x * pn[k][0] + F.U.x * pn[k][1], ny = F.S.y * pn[k][0] + F.U.y * pn[k][1], nz = F.S.z * pn[k][0] + F.U.z * pn[k][1];
       mb.v(x, y, z, nx, ny, nz, k / m, acc, o.aux);
@@ -222,7 +224,7 @@ export function sweep(mb, path, profile, o = {}) {
   if (o.caps && closed) {
     for (const [i, s] of [[0, -1], [n - 1, 1]]) {
       const F = frames[i];
-      const pts = profile.map(([px, py]) => [F.p.x + (F.S.x * px + F.U.x * py) * F.sc, F.p.y + (F.S.y * px + F.U.y * py) * F.sc, F.p.z + (F.S.z * px + F.U.z * py) * F.sc]);
+      const pts = profile.map(([px, py0]) => { const py = Math.max(py0, F.fl); return [F.p.x + (F.S.x * px + F.U.x * py) * F.sc, F.p.y + (F.S.y * px + F.U.y * py) * F.sc, F.p.z + (F.S.z * px + F.U.z * py) * F.sc]; });
       const tris = THREE.ShapeUtils.triangulateShape(profile.map(([a, b]) => new THREE.Vector2(a, b)), []);
       const b0 = mb.count;
       for (const p of pts) mb.v(p[0], p[1], p[2], F.T.x * s, F.T.y * s, F.T.z * s, 0, 0, o.aux);

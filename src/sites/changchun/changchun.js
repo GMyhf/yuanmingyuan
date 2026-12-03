@@ -58,6 +58,8 @@ function hanjingtang(S) {
   S.corridor([[-10.5, 105.5], [-40, 105.5], [-40, 46], [-16, 46]], {});
   S.corridor([[10.5, 105.5], [40, 105.5], [40, 46], [16, 46]], {});
   for (const sx of [-1, 1]) { S.tree(sx * 13, 94, 'pine', 11); S.tree(sx * 13, 66, 'baipi', 9); S.tree(sx * 33, 96, 'bai', 8); S.tree(sx * 33, 62, 'bai', 8); }
+  // 第 6 轮（director §8 镜头 11：院内大片空铺地读成平面图）：一进院、牌楼广场、三进院补对植
+  for (const sx of [-1, 1]) { S.tree(sx * 20, 58, 'huai', 10); S.tree(sx * 20, 101, 'huai', 10); S.tree(sx * 15, 120, 'huai', 10); S.tree(sx * 18, -30, 'bai', 8); }
   S.hall(0, 46, 'S', { n: 7, bw: 5.0, depth: 15, roof: 'xieshan', tiles: GG, dougong: 'sandou', painting: 'xuanzi', platform: { height: 1.3, material: 'marble', balustrade: true, steps: 'front' }, doors: { front: 'doors', back: 'doors', sides: 'wall' } }, { slots: true, text: '含经堂', name: '含经堂' });
   // 二进：淳化阁帖廊（东西长廊，外侧实墙嵌什锦窗）+ 淳化轩
   S.court(-43, -8, 43, 38.5, 'paving');

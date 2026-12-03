@@ -28,6 +28,16 @@ export class Ground {
     this.det = S.det;
   }
   r() { return this.rng.next(); }
+  /**
+   * r6 补：做旧。执行 fn 期间写入材质键 key 的新顶点，aux.x（凹陷度 / 积尘）统一加 add（上限 0.9）。
+   * 汉白玉、青白石、条砖着色器都按 aux.x 压暗并偏灰，不需要新材质。
+   */
+  aged(key, add, fn) {
+    const b = this.kit.mb(key), n0 = b.count;
+    fn();
+    const A = b.A.a;
+    for (let i = n0; i < b.count; i++) A[i * 4] = Math.min(0.9, A[i * 4] + add);
+  }
   /** 在局部 (x, y, z) 处、旋转 a（弧度，绕 Y）下写入：fn(mb 取用函数) */
   at(x, y, z, a, fn) {
     const m = new THREE.Matrix4().makeRotationY(a).setPosition(x, y, z);
@@ -42,7 +52,7 @@ export class Ground {
    * 海墁铺地：矩形 (x, z, hx, hz)，顶面 y；kind: 'paving' 方砖 | 'path' 条砖 | 'pebble' 卵石。
    * 网格 ~3 m，顶点 aux.x 在靠边处加深（墙根积尘），并有随机斑驳；四边牙子石 + 向下的裙边吸收地形起伏。
    */
-  court(x, z, hx, hz, { y = 0.05, kind = 'paving', curb = true, skirt = 0.45, dirt = 0.22, rot = 0, cell = 3, wear = null } = {}) {
+  court(x, z, hx, hz, { y = 0.05, kind = 'paving', curb = true, skirt = 0.45, dirt = 0.22, rot = 0, cell = 3, wear = null, dirtMax = 0.5 } = {}) {
     this.at(x, 0, z, rot, (mb) => {
       const p = mb(kind);
       // r6：cell 可调细（顶点 aux 斑驳的尺度）；wear(lx, lz) 返回额外积尘量（局部坐标，相对院子中心）
@@ -54,7 +64,7 @@ export class Ground {
         const lx = -hx + (2 * hx * i) / nx, lz = -hz + (2 * hz * j) / nz;
         const de = Math.min(hx - Math.abs(lx), hz - Math.abs(lz));
         let d = dirt * (1 - Math.min(1, de / 2.2)) + 0.08 * blot[j * (nx + 1) + i] * (dirt > 0 ? 1 : 0);
-        if (wear) d = Math.min(0.5, d + wear(lx, lz, blot[j * (nx + 1) + i]));
+        if (wear) d = Math.min(dirtMax, d + wear(lx, lz, blot[j * (nx + 1) + i])); // r6 补：dirtMax 可调（临水月台）
         // uv：景区局部米制（旋转后仍沿院子方向）
         const c = Math.cos(rot), s = Math.sin(rot);
         p.v(lx, y, lz, 0, 1, 0, x + lx * c + lz * s, z - lx * s + lz * c, AUX_PAVE(d));
@@ -442,8 +452,9 @@ export class Ground {
   }
 
   /** 石栏杆（望柱栏板，arch-cn balustrade），局部折线 [[x,y,z]...] */
-  stoneRail(pts, { height = 0.95, mat = 'marble', drum = false } = {}) {
-    ARCH.balustrade(this.kit, pts, { matKey: mat, detail: this.det, height, postSp: 1.5, drum, endPosts: true });
+  stoneRail(pts, { height = 0.95, mat = 'marble', drum = false, age = 0 } = {}) {
+    const run = () => ARCH.balustrade(this.kit, pts, { matKey: mat, detail: this.det, height, postSp: 1.5, drum, endPosts: true });
+    if (age > 0) this.aged(mat, age, run); else run();
   }
 
   /**
@@ -476,11 +487,12 @@ export class Ground {
   }
 
   /** 实心石台（亭台、月台、花台）：局部矩形 (x, z, hx, hz)，从 y0 砌到 y1，顶面压面石外挑 */
-  plinth(x, z, hx, hz, { y0 = -1.5, y1 = 0.3, rot = 0, cope = 0.12, key = 'bluestone' } = {}) {
+  plinth(x, z, hx, hz, { y0 = -1.5, y1 = 0.3, rot = 0, cope = 0.12, key = 'bluestone', cav = 0 } = {}) {
+    // cav：额外凹陷度（水边石台的湿痕、积尘；r6 补）
     this.at(x, 0, z, rot, (mb) => {
       const st = mb(key);
-      box(st, [-hx, y0, -hz], [hx, y1 - cope, hz], { aux: [0.15, 0.6, 0.7, 0], faces: { bottom: false, top: false } });
-      box(st, [-hx - 0.06, y1 - cope, -hz - 0.06], [hx + 0.06, y1, hz + 0.06], { aux: [0.05, 0.85, 0.3, 0] });
+      box(st, [-hx, y0, -hz], [hx, y1 - cope, hz], { aux: [0.15 + cav * 1.3, 0.6, 0.7, 0], faces: { bottom: false, top: false } });
+      box(st, [-hx - 0.06, y1 - cope, -hz - 0.06], [hx + 0.06, y1, hz + 0.06], { aux: [0.05 + cav, 0.85, 0.3, 0] });
     });
   }
 
@@ -562,12 +574,17 @@ export class Ground {
     const wd = this.kit.mb('wood'), rd = this.kit.mb('red');
     for (let i = 0; i < n; i++) {
       const yt = top - (i + 1) * rise;
-      box(wd, [x - w / 2 + 0.12, yt - 0.06, z + i * run], [x + w / 2 - 0.12, yt, z + (i + 1) * run + 0.04], { aux: [0.15, 0.6, 0.2, 0] });
+      box(wd, [x - w / 2 + 0.12, yt - 0.06, z + i * run], [x + w / 2 - 0.12, yt, z + (i + 1) * run + 0.04], { aux: [0.3, 0.6, 0.2, 0] });
     }
     const L = n * run;
     for (const sx of [-1, 1]) beamBetweenY(rd, [x + sx * (w / 2 - 0.06), top - 0.18, z], [x + sx * (w / 2 - 0.06), yL - 0.02, z + L], 0.12, 0.3, [0.2, 0.5, 0, 0]);
-    // 水边小码头
-    this.plinth(x, z + L + 0.8, w / 2 + 0.4, 0.8, { y0: yW - 1.2, y1: yL });
+    // 水边小码头。r6 补：原青石台是镜头 3 下缘最亮的一块（director：楼前码头石台降亮）；改成与木梯、木平台一体的
+    // 木构小码头：旧木板面（积灰深）+ 四根入水朱红木柱 + 白檐板改为深色木檐
+    {
+      const hx = w / 2 + 0.4, zc = z + L + 0.8, hz = 0.8;
+      box(wd, [x - hx, yL - 0.14, zc - hz], [x + hx, yL, zc + hz], { aux: [0.5, 0.5, 0.2, 0] });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(rd, [x + sx * (hx - 0.25) - 0.09, yW - 1.2, zc + sz * (hz - 0.2) - 0.09], [x + sx * (hx - 0.25) + 0.09, yL - 0.14, zc + sz * (hz - 0.2) + 0.09], { aux: [0.35, 0.4, 0, 0], faces: { top: false, bottom: false } });
+    }
     if (rail) for (const sx of [-1, 1]) this.railing([[x + sx * (w / 2 - 0.06), top, z - 0.02], [x + sx * (w / 2 - 0.06), yL, z + L]], { height: 0.8, postSp: 1.0, ...rail });
   }
   /** 水上方台（楼前平台、桥亭台）：局部矩形，桥面 deckY；四边白色檐板，柱网 postSp 入水 */
@@ -577,6 +594,7 @@ export class Ground {
       // r6：木地板（上下天光楼前挑台；director r6：原方砖台面是一片浅灰亮面，读成"码头"）。
       // 板沿 x 铺，板宽 0.28 m、板长 2.4–4.6 m 错缝；逐板 aux.x（缝隙积灰）随机，板与板之间读出深浅条纹。
       // 只出顶面四边形（每板 2 个三角形），板缝下垫一层深色底面
+      // r6 补：aux.x 底值 0.14 → 0.3（lacquer 按凹陷度往灰褐混色），木色由偏暖橙收向旧木棕灰
       const wd = this.kit.mb('wood'), dk = this.kit.mb('dark');
       const pw = 0.28, rows = Math.max(1, Math.round((2 * hz) / pw)), w = (2 * hz) / rows;
       for (let j = 0; j < rows; j++) {
@@ -585,7 +603,7 @@ export class Ground {
         while (xa < x + hx) {
           const xb = Math.min(x + hx, xa + 2.4 + this.r() * 2.2);
           const a0 = Math.max(x - hx, xa) + 0.006;
-          if (xb - a0 > 0.1) quadN(wd, [a0, deckY, z0], [xb - 0.006, deckY, z0], [xb - 0.006, deckY, z1], [a0, deckY, z1], [0, 1, 0], [0.14 + 0.3 * this.r() * this.r(), 0.15, 0, 0]);
+          if (xb - a0 > 0.1) quadN(wd, [a0, deckY, z0], [xb - 0.006, deckY, z0], [xb - 0.006, deckY, z1], [a0, deckY, z1], [0, 1, 0], [0.3 + 0.3 * this.r() * this.r(), 0.15, 0, 0]);
           xa = xb;
         }
       }

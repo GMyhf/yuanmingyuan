@@ -41,6 +41,8 @@ class Site {
     this.origin = origin; this.heading = heading; this.rotY = L.headingToRotY(heading);
     this.G = new Geo();
     this.det = engine.quality.detail;
+    // r6 补：模块近景测试（?world=1）里 far 标记的建筑仍用近景 LOD，便于贴近检查
+    this.nearAll = !!engine.params?.get?.('world');
     this.count = 0;
     this.groups = [];
     // 地坪：范围内陆地高度的中位数（建筑台基向下延伸，吸收起伏）
@@ -115,7 +117,8 @@ class Site {
   /** kind: 'hall' | 'tower' | 'pav'；face: 'S'|'N'|'E'|'W'（局部朝向）或弧度 */
   bld(x, z, face, spec, kind = 'hall') {
     const [wx, wz] = this.w(x, z);
-    const L0 = this.lodAt(wx, wz);
+    // r6 补：spec.far 强制远景 LOD（只在中远景镜头里出现的补景建筑）
+    const L0 = spec.far && !this.nearAll ? { lod: 'far', detail: Math.min(this.det, 0.4) } : this.lodAt(wx, wz);
     const opt = { rng: this.rngFor(`${spec.name || kind}:${x}:${z}`), ...L0 };
     const slots = spec.plaque === false ? (spec.slots || []) : ['plaque', ...(spec.slots || [])];
     let r;
@@ -152,7 +155,7 @@ class Site {
   wpts(pts, y = 0) { return pts.map(([x, z]) => { const p = this.G.W([x, y, z]); return [p[0], p[1], p[2]]; }); }
   corridor(pts, o = {}) {
     const [wx, wz] = this.w(pts[0][0], pts[0][1]);
-    const L0 = this.lodAt(wx, wz);
+    const L0 = o.far && !this.nearAll ? { lod: 'far', detail: Math.min(this.det, 0.4) } : this.lodAt(wx, wz);
     // wallSide：廊背靠院墙时做单侧实墙廊（墙开什锦窗）。约定：sx > 0 的廊沿逆时针走，外侧 = 行进右侧
     const wall = o.wall || (o.wallSide ? (o.wallSide > 0 ? 'right' : 'left') : 'none');
     const grp = ARCH.buildCorridor(this.wpts(pts), { width: o.w ?? 2.4, height: o.h ?? 2.6, columnColor: o.red ? 'red' : 'green', seats: 'both', wall, back: !!o.back, rng: this.rngFor('corr' + pts[0]), ...L0 });
@@ -178,12 +181,16 @@ class Site {
   /** 铺地：mode 0/3 方砖海墁、1 条砖、2 卵石花街 */
   pave(x, z, hx, hz, o = {}) {
     const kind = o.mode === 1 ? 'path' : o.mode === 2 ? 'pebble' : 'paving';
-    this.gd.court(x, z, hx, hz, { y: o.y ?? 0.05, kind, curb: o.kerb ?? true, dirt: o.dirt ?? 0.22, ...(o.cell ? { cell: o.cell } : {}), ...(o.wear ? { wear: o.wear } : {}) });
+    this.gd.court(x, z, hx, hz, { y: o.y ?? 0.05, kind, curb: o.kerb ?? true, dirt: o.dirt ?? 0.22, ...(o.cell ? { cell: o.cell } : {}), ...(o.wear ? { wear: o.wear } : {}), ...(o.dirtMax ? { dirtMax: o.dirtMax } : {}) });
     this.fpRect(x, z, hx, hz, o.mode === 1 ? 'path' : 'paving');
   }
-  /** 甬路（中心条石 + 两侧条砖 + 牙子石），任意方向 */
+  /**
+   * 甬路（中心条石 + 两侧条砖 + 牙子石），任意方向。
+   * r6 补（director §8.1：正大光明中轴御路是院里最亮的一条）：宽路（≥ 6 m）中心条石原为汉白玉，反照率约为海墁的 3 倍，
+   * 落在色调映射肩部，顶点积尘压 30% 在画面上几乎看不出；改为青白石（清代御路多用青白石），只在 o.slab 指定时用汉白玉
+   */
   path(x0, z0, x1, z1, w = 3, o = {}) {
-    this.gd.path(x0, z0, x1, z1, { w, y: o.y ?? 0.1, slab: o.slab || (w >= 6 ? 'marble' : 'bluestone') });
+    this.gd.path(x0, z0, x1, z1, { w, y: o.y ?? 0.1, slab: o.slab || 'bluestone' });
     this.fpPath([[x0, z0], [x1, z1]], w / 2 + 0.3, 'path');
   }
   /** 孤植树：铺装院内带树池（pit），挂点 y = 池内土面 */
@@ -501,11 +508,18 @@ function jiuzhouQingyan(engine, M) {
   }
   // 南面（前湖）码头月台
   let zS = 48; while (zS < 75 && S.water(0, zS + 2) > 0.5) zS += 1;
-  S.pave(0, (h1.plat[1] + 40 + zS) / 2 + 1, 14, (zS - h1.plat[1] - 40) / 2, { mode: 1, kerb: true });
+  // r6 补（director §8.1 镜头 2 第 2 条：月台是一块空白亮地）：条砖整体积尘（aux.x +0.36…0.5，上限 0.68，逐格斑驳），
+  // 中轴行走带与临水一侧再深一档；石栏做旧；台上一对太平缸、一对石灯（props 消费）
+  const yM0 = h1.plat[1] + 40, hzM = (zS - yM0) / 2;
+  S.pave(0, yM0 + hzM + 1, 14, hzM, { mode: 1, kerb: true, dirt: 0.35, dirtMax: 0.68, wear: (lx, lz, b) => 0.36 + 0.14 * b + 0.06 * Math.max(0, 1 - Math.abs(lx) / 3) + 0.05 * Math.max(0, lz / hzM) });
   const yWj = L.WATER_LEVEL - S.level;
   if (S.water(0, zS + 3) < 0) {
-    S.gd.stoneRail([[-14, 0.06, zS + 0.5], [-3, 0.06, zS + 0.5]]); S.gd.stoneRail([[3, 0.06, zS + 0.5], [14, 0.06, zS + 0.5]]);
+    S.gd.stoneRail([[-14, 0.06, zS + 0.5], [-3, 0.06, zS + 0.5]], { age: 0.3 }); S.gd.stoneRail([[3, 0.06, zS + 0.5], [14, 0.06, zS + 0.5]], { age: 0.3 });
     S.gd.steps(0, zS + 0.6, Math.PI, { w: 5, top: 0.06, bottom: yWj - 0.3 });
+  }
+  if (hzM > 2.5) for (const sx of [-1, 1]) {
+    S.slot('urn', sx * 8.5, 0.06, yM0 + hzM + 1, { size: 1.0, tag: 'vat', kind: 'vat' });
+    S.slot('lantern', sx * 4.2, 0.08, zS - 1.2, { size: 0.8, tag: 'stone_lantern' });
   }
   // r4：南面临水草坪（码头月台两侧）孤植：月台旁一对槐、外侧一对油松、近水一对垂柳；
   // 都在圆明园殿两山以外（|x| ≥ 21），镜头 2 自南俯视时不挡殿身
@@ -526,8 +540,11 @@ function jiuzhouQingyan(engine, M) {
   }
   // 东路：天地一家春（寝宫院落，2 × 3 个四合院）
   for (const [i, x] of [38, 59, 80].entries()) {
-    courtyard(S, x, 26, { w: 20, d: 24, name: '东路' + i, tree: i === 1 ? 'crabapple' : null });
-    courtyard(S, x, -10, { w: 20, d: 26, name: '东路北' + i, main: { n: i === 1 ? 5 : 3, mb: 3.6 }, tree: i === 0 ? 'magnolia' : null });
+    // r6 补（三角形预算）：东路六院在镜头 2 里约 290 m，4K 下近景 / 远景 LOD 看不出差别（窄视角模拟 4K 像素密度核对过），
+    // 改用远景 LOD，省下的三角形（模块 −270k）抵掉西路补景（+60k）
+    const FF = { far: true };
+    courtyard(S, x, 26, { w: 20, d: 24, name: '东路' + i, tree: i === 1 ? 'crabapple' : null, main: { ...FF }, side: { ...FF } });
+    courtyard(S, x, -10, { w: 20, d: 26, name: '东路北' + i, main: { n: i === 1 ? 5 : 3, mb: 3.6, ...FF }, side: { ...FF }, tree: i === 0 ? 'magnolia' : null });
   }
   S.corridor([[28, -36], [90, -36]], { w: 2.2, h: 2.6 });
   // 西路：乐安和、清晖阁（楼）、怡情悦性
@@ -537,13 +554,57 @@ function jiuzhouQingyan(engine, M) {
   S.bld(-74, -8, 'E', { name: '西配', n: 3, mb: 3.4, d: 6, colH: 3.1, platH: 0.45, front: 'mixed', roof: 'yingshan', juan: true, plaque: false });
   S.corridor([[-36, 22], [-28, 22], [-28, -22], [-38, -22]], { w: 2.4, h: 2.7 });
   S.pave(-46, 2, 13, 11, { mode: 2 });
-  S.wall([[-88, 40], [-88, -44], [-62, -44]], { style: 'white', h: 3.0, t: 0.5 });
-  S.wall([[-88, 40], [-34, 40]], { style: 'white', h: 3.0, t: 0.5 });
+  S.wall([[-88, 40], [-88, -44], [-36, -44]], { style: 'white', h: 3.0, t: 0.5 });
+  // r6 补：南墙正中偏西开垂花门，对着墙外的临水轩
+  S.wall([[-88, 40], [-64, 40]], { style: 'white', h: 3.0, t: 0.5 });
+  S.wall([[-60, 40], [-34, 40]], { style: 'white', h: 3.0, t: 0.5 });
+  S.gate(-62, 40, 'S', { w: 2.4, h: 2.8, wallH: 3.0 });
   S.slot('rock', -46, 0.05, 2, { size: 2.4, tag: 'taihu' });
   S.slot('specimen_tree', -60, 0.05, 2, { size: 1, species: 'pine' });
   // 西北临水小亭
   S.bld(-78, -46, 'S', { sides: 4, R: 2.2, roof: 'xieshan', name: '临水亭' }, 'pav');
+  westCourts(S);
   return S;
+}
+
+/**
+ * r6 补（director §8.1 镜头 2 第 2 条）：九州清晏西路原来只有四座殿和一座楼，镜头 2 里西半岛几乎都是树，
+ * 屋顶连不成片（ref2"层层叠叠的屋顶从树冠间露出"）。补：院内南房 + 南游廊、西北配殿与后罩房、
+ * 墙外西侧临水小院、南岸临水轩与方亭。镜头 2 离这里约 290 m，新增建筑一律用远景 LOD（far: true），
+ * 三角形大头留给近景。
+ */
+function westCourts(S) {
+  const F = { far: true, plaque: false };
+  // 院内：南房（倒座，面北对怡情悦性）+ 前院铺地
+  S.bld(-74, 33.5, 'N', { ...F, name: '西路南房', n: 5, mb: 3.3, d: 6, colH: 3.1, platH: 0.45, front: 'mixed', roof: 'yingshan', juan: true });
+  S.pave(-75, 26.5, 8, 2.2, { mode: 1 });
+  // 南游廊：自垂花门内东折，接西路原有的东廊
+  S.corridor([[-58, 36], [-28, 36], [-28, 23.4]], { w: 2.4, h: 2.7, far: true });
+  // 西北：西配殿（面东）+ 后罩房（面南，靠北墙）
+  S.bld(-74, -30, 'E', { ...F, name: '西路西配北', n: 3, mb: 3.4, d: 6, colH: 3.1, platH: 0.45, front: 'mixed', roof: 'yingshan', juan: true });
+  S.bld(-61, -39.5, 'S', { ...F, name: '西路后罩', n: 5, mb: 3.2, d: 5.4, colH: 3.0, platH: 0.4, front: 'mixed', roof: 'yingshan', juan: true });
+  S.pave(-64, -31, 5, 4.5, { mode: 1 });
+  // 墙外西侧临水小院（岸上有地才建；否则退成一座面西的临水殿）
+  if (S.dry(-101, 2, 10.5, 12.5, 1.0)) {
+    courtyard(S, -101, 2, { w: 19, d: 23, name: '西岸小院', main: { far: true, n: 5, mb: 3.1 }, side: { far: true }, rock: false });
+  } else if (S.dry(-101, 2, 4.5, 9.5, 0.8)) {
+    S.bld(-101, 2, 'W', { ...F, name: '西岸临水殿', n: 5, mb: 3.3, d: 7, colH: 3.2, platH: 0.6, porch: 1.2, front: 'mixed', roof: 'xieshan', juan: true });
+  }
+  // 南岸：临水轩（面南对前湖）+ 西端方亭
+  const xs = -62;
+  let zs = 44; while (zs < 70 && S.water(xs, zs + 1) > 1.2) zs += 0.5;
+  const zx = Math.min(49, zs - 4.5);
+  if (zx > 45 && S.dry(xs, zx, 8, 3.5, 0.6)) {
+    S.bld(xs, zx, 'S', { far: true, name: '临湖轩', n: 5, mb: 3.4, d: 7, colH: 3.3, platH: 0.6, porch: 1.3, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true });
+    S.path(xs, 40.4, xs, zx - 4.2, 1.8, { y: 0.085 });
+  }
+  if (S.dry(-94, 47, 3, 3, 0.8)) S.bld(-94, 47, 'S', { far: true, sides: 4, R: 2.2, roof: 'xieshan', name: '西岸方亭', slots: [] }, 'pav');
+  // 院内添几株树，屋顶从树间露出（vegetation 消费 specimen_tree）
+  for (const [x, z, sp] of [[-82, 26, 'huai'], [-66, 25, 'crabapple'], [-80, -20, 'pine'], [-66, -22, 'baipi'], [-40, 33, 'magnolia']]) S.slot('specimen_tree', x, 0.05, z, { size: 1, species: sp });
+  // 院外成团的松柳（ref2"松柳成团"）：临湖轩两侧、西岸小院南北；只在岸上且离水 ≥ 3 m 处
+  for (const [x, z, sp, sz] of [[-75, 50, 'willow', 1.0], [-49, 51, 'willow', 0.95], [-82, 45, 'pine', 1.1], [-44, 45, 'pine', 1.05], [-104, 28, 'huai', 1.1], [-96, 30, 'pine', 1.0], [-105, -24, 'pine', 1.1], [-97, -28, 'huai', 1.0]]) {
+    if (S.water(x, z) > 3) S.slot('specimen_tree', x, S.ground(x, z) + 0.02, z, { size: sz, species: sp });
+  }
 }
 
 // ------------------------------------------------------------------ 上下天光
@@ -915,6 +976,23 @@ function quadOutLocal(G, mat, q, out) {
 
 // ------------------------------------------------------------------ 岛间桥
 /** 在世界点 a→b 的连线上寻找水段，若有则架桥（石拱桥或平桥） */
+/**
+ * r6 补：arch-cn 生成的 Group 中汉白玉网格做旧——aux.x（凹陷度）加 add、aux.z（雨渍源）抬到 ≥ 0.5。
+ * marble 着色器据此整体压暗约 15–20% 并偏灰黄、出竖向雨渍；不改共享材质。几何属性复制后再改，不影响别处共享的几何。
+ */
+function ageMarble(grp, add) {
+  const mm = ARCH.materialFor('marble');
+  grp.traverse((o) => {
+    if (!o.isMesh || o.material !== mm) return;
+    const a = o.geometry.getAttribute('aux');
+    if (!a) return;
+    const arr = a.array.slice();
+    for (let i = 0; i < arr.length; i += 4) { arr[i] = Math.min(0.9, arr[i] + add); arr[i + 2] = Math.max(arr[i + 2], 0.5); }
+    o.geometry = o.geometry.clone();
+    o.geometry.setAttribute('aux', new THREE.BufferAttribute(arr, 4));
+  });
+}
+
 function bridgeAcross(engine, M, G, a, b, kind = 'arch', groups = []) {
   const n = 160;
   let i0 = -1, i1 = -1;
@@ -938,6 +1016,8 @@ function bridgeAcross(engine, M, G, a, b, kind = 'arch', groups = []) {
   G.frame(cx, y0, cz, ang);
   if (kind === 'arch' && wlen < 24) {
     const grp = ARCH.buildBridge({ type: 'arch1', span: L2, width: 4.2, waterY: L.WATER_LEVEL - y0, material: 'marble', ...lodFor(cx, cz, engine.quality.detail), rng: engine.rng('br' + cx) });
+    // r6 补（director §8.1 镜头 2 第 3 条、§8.2：前湖岸边的汉白玉拱桥桥栏过曝）：旧白做旧，反照率压到 ≤ 0.6
+    ageMarble(grp, 0.6);
     grp.position.set(cx, y0, cz); grp.rotation.y = Math.atan2(-uz, ux);
     groups.push(grp);
   } else {

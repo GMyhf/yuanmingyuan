@@ -175,6 +175,10 @@ export async function build(engine) {
     const c = X.huanghuazhen.center;
     const y = siteLevel(c[0] - 32, c[1] - 47, c[0] + 32, c[1] + 47) + 0.12;
     place(engine, SITES.maze(d), '黄花阵', [c[0], y, c[1]], X.huanghuazhen.heading, stats, { lo: SITES.maze(d * LO), lo2: SITES.maze(d * LO2) });
+    // r6 补：南门前留一片 18 × 18 m 的门前空场（植被按冠幅避让）。镜头 7 运镜段首（crane −1.5）机位降低后，
+    // 门前约 8 m 处一株散布树的树冠从画面下缘冒出，正好挡住门楼与两座瓶墩
+    const zS = c[1] + X.huanghuazhen.size[1] / 2;
+    engine.footprints?.addRect?.(c[0], zS + 9, 9, 9, 0, 'xiyanglou');
   }
   // 海晏堂：局部原点 = 西立面中点（主楼进深 18 m → 中心东移 9 m），正面朝西
   {

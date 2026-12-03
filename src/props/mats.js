@@ -23,10 +23,10 @@ export function stone(variant = 'hanbaiyu') {
   });
 }
 
-/** 宫廷铜器：深褐近黑、有包浆光泽、少量铜绿 */
+/** 宫廷铜器：深褐近黑、有包浆光泽、少量铜绿（第 6 轮压暗约 15%：4K 下在白石台上偏亮铜色、像新铸件） */
 export function darkBronze() {
   return cached('props-darkbronze', () => {
-    const m = bronzeMaterial({ color: new THREE.Color(0.30, 0.19, 0.11), dark: new THREE.Color(0.05, 0.035, 0.022), wear: 0.55, patina: 0.12, roughness: 0.38 });
+    const m = bronzeMaterial({ color: new THREE.Color(0.25, 0.16, 0.09), dark: new THREE.Color(0.045, 0.03, 0.02), wear: 0.5, patina: 0.14, roughness: 0.4 });
     m.name = 'props-darkbronze';
     return m;
   });

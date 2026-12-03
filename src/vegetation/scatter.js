@@ -394,6 +394,8 @@ export function scatterWorld(engine, sys, lib) {
   // r4：方壶胜境背山（镜头 5 上半幅）：山顶不留光秃草顶，林隙只留小块
   const FULL_HILLS = [[905, -592, 175], [800, -628, 115], [1010, -630, 115], [760, -560, 70]];
   const fullHill = (x, z) => FULL_HILLS.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < r * r);
+  // r6b：上下天光楼后的群山（镜头 3，director §8.1 第 2 条与 §8.3 B 机位）：油松成丛、丛间是灌丛（地形着色），高低错落
+  const sxHill = (x, z) => x > -250 && x < 250 && z < -262 && z > -540;
   const padName = (x, z) => {
     for (const p of HF.PADS || []) {
       const b = p.bb;
@@ -442,6 +444,11 @@ export function scatterWorld(engine, sys, lib) {
           dens = (0.16 + 0.62 * smoothstep(-0.12, 0.25, pc)) * (1 - 0.7 * ridge) * (0.55 + 0.45 * hill);
         }
         else if (fullHill(x, z)) dens = Math.max(dens, 0.42 + 0.38 * hill + 0.25 * clump);
+        else if (sxHill(x, z)) {
+          // 树丛更紧、丛间更空（空处由地形着色的灌丛层填上），山脊线上留出几处豁口让山形露出来
+          const pc2 = noiseB.fbm2(x / 34 + 5.1, z / 34 - 2.2, 2) + 0.25 * clump;
+          dens = hill * (0.14 + 1.0 * smoothstep(-0.08, 0.22, pc2)) * (1 - 0.3 * smoothstep(0.75, 0.95, hh / 22) * smoothstep(0.0, 0.3, fine));
+        }
       } else if (pd < 45) {
         dens = 0.98 - 0.006 * pd + 0.25 * clump; zone = 'rim';  // 建筑群被浓密树丛环抱，屋顶从树冠间露出
       } else if (w < 14) {
@@ -467,6 +474,8 @@ export function scatterWorld(engine, sys, lib) {
         const ridgeK = zone === 'hill' ? 1 - smoothstep(8, 15, hh) : 1;
         if (sp !== 'peach' && sp !== 'bamboo') s *= 1 + 0.42 * smoothstep(0.05, 0.45, em) * ridgeK - 0.12 * smoothstep(-0.1, -0.45, em);
       }
+      // r6b：楼后群山的树高低错落（丛心大、丛缘小；只用确定性噪声，不多取随机数）
+      if (zone === 'hill' && sxHill(x, z) && sp !== 'peach') s *= 0.74 + 0.52 * smoothstep(-0.35, 0.35, noiseC.noise2(x / 17 + 2.9, z / 17));
       const isle = zone === 'court' && ISLE.has(padName(x, z));
       const sc = zone === 'court' ? (isle ? R.range(0.9, 1.2) : R.range(0.75, 1.0)) : 1;
       const ck = zone === 'court' ? (inXiyang(x, z) ? 1.0 : isle ? 0.4 : 0.62) : 0.6;

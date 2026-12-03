@@ -12,11 +12,12 @@ import { proceduralMaterial, cached } from '../core/materials.js';
 import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, NOISE_TEX_HEAD, noiseTexture } from './marble.js';
 
 export const LACQUER_COLORS = {
-  red: { c: [0.36, 0.05, 0.03], rough: 0.42, fade: 1.0 },
+  // 第 6 轮：朱红压回 ART_BIBLE 的深朱（AgX 会把高亮饱和红漂成橙粉，所以明度与 G/B 都收一些；褪色不再提亮偏粉）
+  red: { c: [0.30, 0.034, 0.021], rough: 0.46, fade: 1.0 },
   green: { c: [0.035, 0.13, 0.075], rough: 0.45, fade: 0.8 },
   dark: { c: [0.05, 0.03, 0.022], rough: 0.7, fade: 0.2 },
   black: { c: [0.018, 0.016, 0.015], rough: 0.35, fade: 0.4 },
-  wood: { c: [0.20, 0.12, 0.07], rough: 0.68, fade: 0.5 },
+  wood: { c: [0.18, 0.115, 0.075], rough: 0.7, fade: 0.25 },   // 第 6 轮：褪色减弱、偏棕灰（旧木）
   blue: { c: [0.03, 0.07, 0.17], rough: 0.45, fade: 0.8 },
   gold: { c: [0.85, 0.62, 0.30], rough: 0.32, fade: 0.2, metal: 1 },
   // 第 3 轮：白漆（上下天光平坐栏杆等，略带暖灰的铅粉白）
@@ -39,9 +40,9 @@ const COLOR = /* glsl */ `
   vec4 mid = cgN4(cgR1 * p * 3.1);
   vec4 hi = cgN4(cgR2 * p * 23.0);
   vec3 c = uLCol;
-  // 低频色斑与褪色：偏粉、偏橙
+  // 低频色斑与褪色（第 6 轮：原来是提亮 + 偏粉偏橙，日光下整体读成鲑鱼粉；改为略降饱和、略发暗的旧漆色）
   float fade = uLP.x * (0.25 * lo.x + 0.18 * mid.y);
-  c = mix(c, c * vec3(1.35, 1.25, 1.2) + vec3(0.02, 0.006, 0.004), fade * 0.6);
+  c = mix(c, c * vec3(0.92, 1.12, 1.1), fade * 0.6);
   c *= 0.9 + 0.16 * lo.y + 0.06 * hi.x;
   // 细碎龟裂：沿木纹方向拉长的高频沟纹
   vec3 q = p * vec3(9.0, 2.5, 9.0);
@@ -50,7 +51,7 @@ const COLOR = /* glsl */ `
   c *= 1.0 - 0.35 * crack;
   // 缝隙积灰 / 棱边磨亮
   c = mix(c, vec3(0.06, 0.05, 0.045), cav * 0.45);
-  c = mix(c, c * 1.35 + 0.015, edge * 0.35 * hi.y);
+  c = mix(c, c * 1.22 + vec3(0.006, 0.002, 0.0015), edge * 0.35 * hi.y);
   diffuseColor.rgb *= c;
 `;
 const ROUGH = /* glsl */ `

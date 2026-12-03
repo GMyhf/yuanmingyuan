@@ -18,7 +18,8 @@ import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, NOISE_TEX_HEAD, noiseTexture } from '.
 export const GLAZE = {
   yellow: { c: [0.56, 0.36, 0.05], rough: 0.22, glazed: 1 },
   // 第 4 轮：绿琉璃压深、偏黄绿（俯视不再被天光洗成薄荷色）；紫琉璃改为 ref5 的灰紫（低饱和、偏暗）
-  green: { c: [0.042, 0.15, 0.062], rough: 0.3, glazed: 1 },
+  // 第 6 轮：绿琉璃降饱和约 20%、降明度约 10%，清漆层减弱（director §8 镜头 4/5：读成塑料）
+  green: { c: [0.05, 0.125, 0.066], rough: 0.34, glazed: 1, cc: 0.24 },
   blue: { c: [0.03, 0.065, 0.2], rough: 0.24, glazed: 1 },
   purple: { c: [0.085, 0.054, 0.08], rough: 0.34, glazed: 1 },
   black: { c: [0.02, 0.02, 0.022], rough: 0.2, glazed: 1 },
@@ -108,6 +109,9 @@ const COLOR = /* glsl */ `
     c *= 0.84 + 0.26 * lo.x;
     c = mix(c, c * vec3(1.06, 0.95, 0.85), smoothstep(0.55, 0.8, lo.y) * 0.5);
     c *= 0.93 + 0.14 * mi.x;
+    // 第 6 轮：逐块釉色抖动 ±5%（色相在偏黄 ↔ 偏蓝之间摆动，绿琉璃不再是同一块塑料色）
+    float hj = (cgHash12(vec2(col * 1.91 + 3.3, row * 0.77 + uTP.w * 1.3)) - 0.5) * 0.1;
+    c *= vec3(1.0 + hj, 1.0 + 0.25 * hj, 1.0 - hj);
   } else {
     // 布瓦：灰黑、偏蓝灰或偏暖灰，大片低频不均
     c *= 0.72 + 0.52 * h1;
@@ -122,10 +126,15 @@ const COLOR = /* glsl */ `
     float band = abs(fract(vCnUv.x * 10.0) - 0.5);
     c *= 0.9 + 0.1 * smoothstep(0.0, 0.2, band);
   }
+  // 第 6 轮：像素足迹（每像素跨过多少道瓦垄）。法线凹凸按足迹淡出（不再按固定距离），
+  // 淡出后由颜色补回瓦垄间的平均明暗（远处屋面不再是一整片平涂）
+  float cnFoot = fwidth(vCnUv.x);
+  float cnFar = smoothstep(0.18, 0.45, cnFoot);
   if (part < 0.5) {
     // 板瓦：沟心略亮（被雨水冲刷），靠近筒瓦处阴暗积尘；每块下端搭接处有暗线
     float ch = abs(fu) * 2.0;                      // 0 沟心 → 1 筒瓦边
     c *= 0.78 + 0.22 * (1.0 - ch * ch);
+    c *= 1.0 - 0.16 * cnFar;
     c *= 1.0 - 0.35 * smoothstep(0.08, 0.0, fv);
   } else if (part < 1.5) {
     // 筒瓦接缝（熊头）：接缝处一圈细暗线 + 灰浆
@@ -162,7 +171,8 @@ const NORMAL = /* glsl */ `
     float fv = fract(vCnUv.y / L);
     // 视距淡出，避免远处闪烁
     float dist = length(cameraPosition - cgP);
-    float fadeD = 1.0 - smoothstep(25.0, 140.0, dist);
+    // 第 6 轮：按像素足迹淡出（4K 下更远处仍有瓦垄明暗，预览分辨率下自动收掉，避免闪烁）
+    float fadeD = 1.0 - smoothstep(0.12, 0.3, fwidth(vCnUv.x));
     vec2 g = vec2(0.0);
     if (part < 0.5) {
       // 板瓦凹弧：h = -cos(2π fu') → 斜率；搭接台阶
@@ -215,7 +225,7 @@ export function tileMaterial(o = {}) {
       name: `tile-${field}${edge !== field ? '-' + edge : ''}`,
       type: anyGlazed ? 'physical' : 'standard',
       params: anyGlazed
-        ? { color: 0xffffff, roughness: 0.25, metalness: 0, clearcoat: 0.38, clearcoatRoughness: 0.24, specularIntensity: 0.75 }
+        ? { color: 0xffffff, roughness: 0.25, metalness: 0, clearcoat: (F.glazed ? F : E).cc ?? 0.38, clearcoatRoughness: 0.24, specularIntensity: 0.75 }
         : { color: 0xffffff, roughness: 0.82, metalness: 0 },
       uniforms: {
         uField: { value: new THREE.Vector3(...F.c) },

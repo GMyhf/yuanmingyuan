@@ -17,7 +17,8 @@ import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, NOISE_TEX_HEAD, noiseTexture } from '.
 
 const V = {
   grey: { id: 0, c: [0.16, 0.17, 0.17], mortar: [0.42, 0.42, 0.40], rough: 0.88, course: 0.09, len: 0.30 },
-  red: { id: 1, c: [0.34, 0.075, 0.045], mortar: [0, 0, 0], rough: 0.85 },
+  // 第 6 轮：宫墙红往赭红、低明度收（原 0.34/0.075/0.045 在日光 + AgX 下读成鲑鱼粉，director §8 镜头 1、11）
+  red: { id: 1, c: [0.19, 0.046, 0.028], mortar: [0, 0, 0], rough: 0.88 },
   white: { id: 2, c: [0.66, 0.65, 0.62], mortar: [0, 0, 0], rough: 0.9 },
   tiger: { id: 3, c: [0.30, 0.26, 0.21], mortar: [0.62, 0.61, 0.58], rough: 0.9 },
   paving: { id: 4, c: [0.20, 0.205, 0.20], mortar: [0.33, 0.32, 0.30], rough: 0.85, len: 0.55 },

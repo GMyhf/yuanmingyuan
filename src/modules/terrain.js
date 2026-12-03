@@ -10,6 +10,7 @@ import { buildChunk } from '../terrain/chunks.js';
 import { buildShores, buildTrails, buildMaskData } from '../terrain/masks.js';
 import { terrainMaterial, maskTexture } from '../terrain/material.js';
 import { loadFarGrid } from '../terrain/farfield.js';
+import { buildLandmarks } from '../terrain/landmarks.js';
 import { installShotLOD } from '../terrain/shotlod.js'; // perf r3：按镜头的地形 LOD
 import { SHOTS } from '../world/shots.js';
 import * as L from '../world/layout.js';
@@ -103,8 +104,14 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
   for (const t of trails) engine.footprints.addPath(t, 1.3, 'trail');
   const ts = performance.now();
 
+  // landscape r6b：园外远景地标（万寿山佛香阁等、玉泉山玉峰塔）的极低模剪影
+  const lm = buildLandmarks(engine);
+  engine.add(lm.group, { castShadow: false, receiveShadow: false });
+
   const pagoda = L.FAR.yuquanshan.pagoda;
   engine.registry.terrain = {
+    /** 园外远景地标（Group，按材质合并的低模剪影；arch 可整体替换） */
+    landmarks: lm.group,
     root, material: mat, maskTexture: tex, maskBox: masks.box,
     heightAt: HF.heightAt, waterSDF: HF.waterSDF, revetAt: HF.revetAt, groundAt: HF.groundAt,
     /** 岸线：[{ pts:[[x,z]…], closed, revet:[0..1 每点] }]（waterSDF = 0，2 m 栅格提取、简化到 0.35 m） */
@@ -129,7 +136,7 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
   const ms = Math.round(performance.now() - t0);
   console.log(`[terrain] ${leaves.length} chunks → ${root.children.length} meshes, ${(tris / 1e6).toFixed(2)} M tris; ` +
     `far ${Math.round(tf - t0)} ms, sdf ${Math.round(tg - tf)} ms, plan ${Math.round(tp - tg)} ms, mesh ${Math.round(tc - tp)} ms, mask ${Math.round(tm - tc)} ms, ` +
-    `shores ${shores.length}/${revetments.length} revet, trails ${trails.length} (${Math.round(performance.now() - ts + ts - tm)} ms); total ${ms} ms`);
+    `shores ${shores.length}/${revetments.length} revet, trails ${trails.length} (${Math.round(performance.now() - ts + ts - tm)} ms); landmarks ${lm.tris} tris; total ${ms} ms`);
   return root;
 }
 

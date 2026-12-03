@@ -14,6 +14,9 @@
 // 第 6 轮：汉白玉改旧白并加水线湿痕 / 苔线 / 旧水位印（mats.marble 着色追加）；方砖逐块色差收窄；
 //   方壶水中三亭放大加高（中亭 9 m、两侧 7.2 m）、各台加石灯；岗上爬山廊亭挪到平缓处（台帮不再露出 4–5 m 高墙）；
 //   蓬岛岸坡圆肩、草地法线起伏、东小岛岸线不规则、码头前角石灯。
+// 第 6 轮补做：爬山廊折点前后各一间拉平成同一地坪（arch-cn 跌落廊在此按角平分面搭交）；柳园缓丘、东小岛土墩（微地形网格，
+//   surfaceAt 与树石挂点随之抬高）；方壶各台改旧方砖（ground kind 6：降亮、积尘砖缝、雨渍斑）、前台加铜鹤与太平缸挂点；
+//   近水的 arch-cn 汉白玉 / 青白石合并网格换成带水线湿痕的副本（mats.waterlineVariant）。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

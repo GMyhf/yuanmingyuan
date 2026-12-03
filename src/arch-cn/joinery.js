@@ -237,7 +237,8 @@ export function woodRailing(kit, pts, o = {}) {
     const yRail = H - 0.07;
     const yW = style === 'xunzhang' ? H * 0.56 : yRail;
     if (far) {
-      at(kit.mb(lk), MS, (mb) => box(mb, [0, 0.05, -0.02], [Lh, H - 0.08, 0.02], { aux: [0.3, 0.3, 0, 0] }));
+      // 第 6 轮：远景色板压暗约 40%（aux.x 积灰项模拟镂空透出的暗底），预览下花栏不再是一整片亮色板
+      at(kit.mb(lk), MS, (mb) => box(mb, [0, 0.05, -0.02], [Lh, H - 0.08, 0.02], { aux: [0.85, 0.3, 0, 0] }));
       at(fr, MS, (mb) => box(mb, [0, H - 0.08, -0.045], [Lh, H, 0.045], { aux: [0, 0.5, 0, 0] }));
     } else {
       at(fr, MS, (mb) => {

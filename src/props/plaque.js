@@ -1,5 +1,9 @@
-// 匾额：canvas 图集里逐块写字（金字蓝地 / 金字黑地，自右向左横书），金色边框。
-// 每块匾的文字不同 → 不做实例化，所有匾合并成两块网格（边框、匾心），共 2 个 draw call。
+// 匾额：canvas 图集里逐块写字（金字蓝地 / 金字黑地，自右向左横书），四周斗形边框。
+// 第 6 轮：边框改为斗匾式——四条斜面边板（外沿凸出、内沿退向匾心），正面贴图集底部的纹带：
+//   蓝地匾（殿宇正匾）：云龙纹带（贴金行龙、火珠、如意云，蓝地）
+//   黑地匾（配殿、书屋）：回纹带（贴金回纹，朱地）
+// 纹样与字一样按金色检测做金属度，并由金色遮罩的屏幕导数做浮雕法线（约 4 mm 起伏）。
+// 每块匾的文字不同 → 不做实例化，所有匾合并成两块网格（匾心 + 纹板、边框侧面），共 2 个 draw call。
 //   const P = buildPlaques(slots, rng)  → { group, count, tris }
 import * as THREE from 'three';
 import { proceduralMaterial, cached } from '../core/materials.js';
@@ -23,6 +27,8 @@ export function plaqueText(s, i) {
 
 /** 图集：每格 512×160（约 3.2:1），2048×2048 → 4 列 × 12 行 = 48 格 */
 const CW = 512, CH = 160, COLS = 4, ROWS = 12, AS = 2048;
+// 图集底部（字格以下的 128 px）放两条边框纹带：每条 2048 × 64
+const BH = 64, BAND_DRAGON = ROWS * CH, BAND_FRET = ROWS * CH + BH;
 
 function drawCell(ctx, x0, y0, text, style, seed) {
   const blue = style === 'blue';
@@ -61,6 +67,114 @@ function drawCell(ctx, x0, y0, text, style, seed) {
   }
 }
 
+/** 金色描边 / 填充（与字同一套金色渐变） */
+function goldGrad(ctx, y0, y1) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, '#f2d184'); g.addColorStop(0.5, '#d6a64e'); g.addColorStop(1, '#9c6c28');
+  return g;
+}
+
+/** 如意云：两个相切的卷涡 + 一条云尾 */
+function cloud(ctx, x, y, r, dir = 1) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, Math.PI * 0.1, Math.PI * 1.9);
+  ctx.moveTo(x + r * 1.9, y);
+  ctx.arc(x + r * 1.15, y - r * 0.1, r * 0.75, 0, Math.PI * 1.8);
+  ctx.moveTo(x - r, y + r * 0.35);
+  ctx.quadraticCurveTo(x - r * 2.2 * dir, y + r * 1.1, x - r * 3.4 * dir, y + r * 0.4);
+  ctx.stroke();
+}
+
+/**
+ * 云龙纹带（蓝地贴金）：行龙一条接一条，龙身为起伏的粗曲线（鳞片用暗线点出），每段一首一火珠，
+ * 空处补如意云；上下两道贴金线脚。周期 PER px，整条 2048 px。
+ */
+function drawDragonBand(ctx, y0) {
+  const H = BH, PER = 288;
+  const g = ctx.createLinearGradient(0, y0, 0, y0 + H);
+  g.addColorStop(0, '#13285a'); g.addColorStop(1, '#0d1d46');
+  ctx.fillStyle = g; ctx.fillRect(0, y0, AS, H);
+  const gold = goldGrad(ctx, y0, y0 + H);
+  // 线脚
+  ctx.fillStyle = gold;
+  ctx.fillRect(0, y0, AS, 6); ctx.fillRect(0, y0 + H - 6, AS, 6);
+  ctx.fillStyle = 'rgba(60,35,10,0.8)';
+  ctx.fillRect(0, y0 + 6, AS, 1.5); ctx.fillRect(0, y0 + H - 7.5, AS, 1.5);
+  const mid = y0 + H / 2, A = H * 0.12;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let x0 = 0; x0 < AS; x0 += PER) {
+    const yb = (x) => mid + A * Math.sin(((x - x0) / PER) * Math.PI * 3);
+    // 云（先画，龙身压在上面）
+    ctx.strokeStyle = gold; ctx.lineWidth = 3.4;
+    cloud(ctx, x0 + PER * 0.2, y0 + 15, 5, 1);
+    cloud(ctx, x0 + PER * 0.52, y0 + H - 15, 5, -1);
+    cloud(ctx, x0 + PER * 0.36, y0 + 14, 4, -1);
+    cloud(ctx, x0 + PER * 0.86, y0 + H - 15, 4.5, 1);
+    // 龙身：粗金线 + 腹甲暗线 + 鳞点
+    const xa = x0 + PER * 0.04, xb = x0 + PER * 0.72;
+    ctx.beginPath();
+    for (let x = xa; x <= xb; x += 3) { const w = x === xa ? 'moveTo' : 'lineTo'; ctx[w](x, yb(x)); }
+    ctx.strokeStyle = gold; ctx.lineWidth = 14; ctx.stroke();
+    ctx.strokeStyle = 'rgba(70,40,10,0.65)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let x = xa; x <= xb; x += 3) { const w = x === xa ? 'moveTo' : 'lineTo'; ctx[w](x, yb(x) + 3.6); }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(80,45,12,0.55)';
+    for (let x = xa + 4; x < xb - 6; x += 5) ctx.fillRect(x, yb(x) - 3.5 + ((x / 5) % 2) * 2.5, 2, 2);
+    // 背鳍：短刺
+    ctx.strokeStyle = gold; ctx.lineWidth = 1.8;
+    for (let x = xa + 8; x < xb - 10; x += 9) { const y = yb(x); ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x - 3, y - 11); ctx.stroke(); }
+    // 四足：自身向外伸、三爪
+    ctx.lineWidth = 3.6;
+    for (const [f, s] of [[0.14, 1], [0.3, -1], [0.48, 1], [0.62, -1]]) {
+      const x = x0 + PER * f, y = yb(x), ex = x + 7, ey = y + s * 14;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - 3, y + s * 7, ex, ey); ctx.stroke();
+      for (const a of [-0.7, 0, 0.7]) { ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + 4 * Math.cos(a), ey + s * 3 + 3 * Math.sin(a)); ctx.stroke(); }
+    }
+    // 尾：分叉火焰尾
+    ctx.lineWidth = 2;
+    for (const d of [-5, 0, 5]) { ctx.beginPath(); ctx.moveTo(xa, yb(xa)); ctx.quadraticCurveTo(xa - 6, yb(xa) + d, xa - 10, yb(xa) + d * 1.6 - 3); ctx.stroke(); }
+    // 龙首：头、吻、角、须
+    const hx = xb + 7, hy = yb(xb) - 1;
+    ctx.fillStyle = gold;
+    ctx.beginPath(); ctx.ellipse(hx, hy, 10.5, 8, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(hx + 10, hy + 1.5, 7, 4.6, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(hx - 2, hy - 5); ctx.quadraticCurveTo(hx - 8, hy - 14, hx - 15, hy - 15); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx + 2, hy - 5); ctx.quadraticCurveTo(hx - 2, hy - 15, hx - 8, hy - 18); ctx.stroke();
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(hx + 12, hy + 3); ctx.quadraticCurveTo(hx + 18, hy + 8, hx + 14, hy + 14); ctx.stroke();
+    ctx.fillStyle = '#2a1606';
+    ctx.beginPath(); ctx.arc(hx + 2, hy - 1.5, 1.4, 0, Math.PI * 2); ctx.fill();
+    // 火珠：朱红珠 + 金焰
+    const px = x0 + PER * 0.94, py = mid - 2;
+    ctx.strokeStyle = gold; ctx.lineWidth = 1.6;
+    for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.42; ctx.beginPath(); ctx.moveTo(px + Math.cos(a) * 6, py + Math.sin(a) * 6); ctx.quadraticCurveTo(px + Math.cos(a + 0.3) * 10, py + Math.sin(a + 0.3) * 10, px + Math.cos(a) * 13, py + Math.sin(a) * 13); ctx.stroke(); }
+    ctx.fillStyle = '#b8401c';
+    ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = gold; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+}
+
+/** 回纹带（朱地贴金）：连续方折回纹，上下线脚 */
+function drawFretBand(ctx, y0) {
+  const H = BH;
+  ctx.fillStyle = '#4a1209'; ctx.fillRect(0, y0, AS, H);
+  const gold = goldGrad(ctx, y0, y0 + H);
+  ctx.fillStyle = gold;
+  ctx.fillRect(0, y0, AS, 6); ctx.fillRect(0, y0 + H - 6, AS, 6);
+  ctx.strokeStyle = gold; ctx.lineWidth = 4; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+  const u = H - 22, t = y0 + 11;
+  for (let x = 4; x < AS; x += u + 6) {
+    // 一个回字单元：外框三边 + 内螺旋
+    ctx.beginPath();
+    ctx.moveTo(x, t + u); ctx.lineTo(x, t); ctx.lineTo(x + u, t); ctx.lineTo(x + u, t + u); ctx.lineTo(x + u * 0.3, t + u);
+    ctx.lineTo(x + u * 0.3, t + u * 0.3); ctx.lineTo(x + u * 0.7, t + u * 0.3); ctx.lineTo(x + u * 0.7, t + u * 0.68);
+    ctx.moveTo(x + u, t + u); ctx.lineTo(x + u + 6, t + u);
+    ctx.stroke();
+  }
+}
+
 function fieldMaterial(tex) {
   return proceduralMaterial({
     name: 'props-plaque-field',
@@ -75,6 +189,16 @@ function fieldMaterial(tex) {
     metalness: /* glsl */ `
       float goldM = smoothstep(0.08, 0.2, diffuseColor.r - diffuseColor.b);
       metalnessFactor = goldM;
+    `,
+    // 浮雕：金色遮罩当作高度（字、龙纹凸起约 4 mm），用屏幕导数求表面梯度（Mikkelsen 导数凹凸）
+    normal: /* glsl */ `
+      float hgt = smoothstep(0.08, 0.2, diffuseColor.r - diffuseColor.b) * 0.004;
+      vec3 dpx = dFdx(cgP), dpy = dFdy(cgP);
+      vec3 r1 = cross(dpy, cgN), r2 = cross(cgN, dpx);
+      float det = dot(dpx, r1);
+      vec3 sg = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2);
+      cgBump = -sg / max(abs(det), 1e-8);
+      cgBump = clamp(cgBump, vec3(-0.8), vec3(0.8));
     `,
     ao: /* glsl */ `cgAO = 1.0 + 0.5 * metalnessFactor;`,
   });
@@ -92,6 +216,8 @@ export function buildPlaques(slots) {
   canvas.width = AS; canvas.height = AS;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#101010'; ctx.fillRect(0, 0, AS, AS);
+  drawDragonBand(ctx, BAND_DRAGON);
+  drawFretBand(ctx, BAND_FRET);
   const cells = new Map();
   const texts = [];
   const list = slots.slice(0, COLS * ROWS * 3);
@@ -112,40 +238,62 @@ export function buildPlaques(slots) {
     // 字多时加宽一点
     const n = [...text].length;
     if (n >= 4 && w / h < 3.0) w = h * 3.0;
-    const fw = Math.min(0.11 * h + 0.03, 0.14);
+    const dragon = style === 'blue';
+    // 斗匾边板宽：蓝地正匾约为匾高的 0.17（云龙纹带要宽才读得出），黑地匾约 0.13
+    const fw = dragon ? Math.min(0.17 * h + 0.02, 0.26) : Math.min(0.13 * h + 0.02, 0.18);
     const rotY = headingToRotY(s.facing ?? 180);
     const m = M(s.pos[0], s.pos[1], s.pos[2], rotY);
-    // 边框：四条贴金木枋（外缘倒角感：内外两层）
-    // r5：贴金边框改为偏暖的赤金（原 C.gold 在天光下发灰白，像纸板），框条收窄
+    const nm = new THREE.Matrix3().getNormalMatrix(m);
+    const W3 = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(m).toArray();
+    // 局部四边形（逆时针，从正面看）→ 世界；法线按面算
+    const quadL = (B, q, uv) => {
+      const [a, b, , d] = q.map((v) => new THREE.Vector3(...v));
+      const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize().applyMatrix3(nm).normalize().toArray();
+      const base = B.n;
+      B.quad(...q.map((v) => W3(...v)), n);
+      if (uv) for (let k = 0; k < 4; k++) { B.U[(base + k) * 2] = uv[k][0]; B.U[(base + k) * 2 + 1] = uv[k][1]; }
+    };
+    // 斗形：外沿在 zO（最凸），内沿退到 zI，匾心在 zF
+    const zO = 0.11, zI = 0.075, zF = 0.06;
+    const ow = w / 2, oh = h / 2, iw0 = ow - fw, ih0 = oh - fw;
+    // 外框侧面（贴金，Fr）：四周一圈从背板到外沿
     Fr.set({ col: [0.8, 0.52, 0.17], z: 0.32, w: 1, ao: 1, cav: 0, edge: 0.5 });
-    const d = 0.1;
-    const bar = (x, y, bw, bh, dz, dd) => Fr.box(bw, bh, dd, m.clone().multiply(M(x, y, dz + dd / 2)));
-    bar(0, h / 2 - fw / 2, w, fw, -0.005, d);
-    bar(0, -h / 2 + fw / 2, w, fw, -0.005, d);
-    bar(-w / 2 + fw / 2, 0, fw, h - fw * 2, -0.005, d);
-    bar(w / 2 - fw / 2, 0, fw, h - fw * 2, -0.005, d);
-    // 内圈细线脚（红）
-    Fr.set({ col: C.red, z: 0.4, w: 0, ao: 0.8 });
-    const fi = fw * 0.28;
-    bar(0, h / 2 - fw - fi / 2, w - fw * 2, fi, -0.005, d * 0.75);
-    bar(0, -h / 2 + fw + fi / 2, w - fw * 2, fi, -0.005, d * 0.75);
-    bar(-w / 2 + fw + fi / 2, 0, fi, h - fw * 2, -0.005, d * 0.75);
-    bar(w / 2 - fw - fi / 2, 0, fi, h - fw * 2, -0.005, d * 0.75);
+    quadL(Fr, [[-ow, oh, zO], [ow, oh, zO], [ow, oh, 0], [-ow, oh, 0]]);       // 顶
+    quadL(Fr, [[ow, -oh, zO], [-ow, -oh, zO], [-ow, -oh, 0], [ow, -oh, 0]]);   // 底
+    quadL(Fr, [[ow, oh, zO], [ow, -oh, zO], [ow, -oh, 0], [ow, oh, 0]]);       // 右
+    quadL(Fr, [[-ow, -oh, zO], [-ow, oh, zO], [-ow, oh, 0], [-ow, -oh, 0]]);   // 左
+    // 内沿立面（边板内沿到匾心的一圈贴金线脚）
+    quadL(Fr, [[-iw0, -ih0, zI], [iw0, -ih0, zI], [iw0, -ih0, zF], [-iw0, -ih0, zF]]);
+    quadL(Fr, [[iw0, ih0, zI], [-iw0, ih0, zI], [-iw0, ih0, zF], [iw0, ih0, zF]]);
+    quadL(Fr, [[-iw0, ih0, zI], [-iw0, -ih0, zI], [-iw0, -ih0, zF], [-iw0, ih0, zF]]);
+    quadL(Fr, [[iw0, -ih0, zI], [iw0, ih0, zI], [iw0, ih0, zF], [iw0, -ih0, zF]]);
     // 背板（挡住后面的 arch-cn 匾）
     Fr.set({ col: C.darkWood, z: 0.7, w: 0, ao: 0.6 });
     Fr.box(w, h, 0.02, m.clone().multiply(M(0, 0, 0.005)));
+    // 四条斜面边板（F，贴纹带）：v 外沿 → 内沿；u 沿板长按纹带的长宽比展开（纹样不拉伸）
+    const band = dragon ? BAND_DRAGON : BAND_FRET;
+    const bvO = 1 - band / AS, bvI = 1 - (band + BH) / AS;   // 纹带上沿（外沿）/ 下沿（内沿）
+    const r = (x) => (x / fw) * (BH / AS);
+    // o0 → i0 → i1 → o1（逆时针）；flip：底板的纹样转正（外沿取纹带下沿、u 反向）
+    const board = (o0, i0, i1, o1, len, k, flip = false) => {
+      let span = r(len);
+      const sc = span > 0.98 ? 0.98 / span : 1;
+      span *= sc;
+      const uA = ((i * 0.29 + k * 0.23) % 1) * (1 - span);
+      const ui = r(fw) * sc;
+      let us = [uA, uA + ui, uA + span - ui, uA + span];
+      if (flip) us = us.map((u) => 2 * uA + span - u);
+      const vO = flip ? bvI : bvO, vI = flip ? bvO : bvI;
+      quadL(F, [o0, i0, i1, o1], [[us[0], vO], [us[1], vI], [us[2], vI], [us[3], vO]]);
+    };
+    board([-ow, oh, zO], [-iw0, ih0, zI], [iw0, ih0, zI], [ow, oh, zO], w, 0);
+    board([ow, oh, zO], [iw0, ih0, zI], [iw0, -ih0, zI], [ow, -oh, zO], h, 1);
+    board([ow, -oh, zO], [iw0, -ih0, zI], [-iw0, -ih0, zI], [-ow, -oh, zO], w, 2, true);
+    board([-ow, -oh, zO], [-iw0, -ih0, zI], [-iw0, ih0, zI], [-ow, oh, zO], h, 3);
     // 匾心：图集中的一格
     const u0 = ((ci % COLS) * CW) / AS, v1 = 1 - (Math.floor(ci / COLS) * CH) / AS;
     const u1 = u0 + CW / AS, v0 = v1 - CH / AS;
-    const iw = w / 2 - fw - fi, ih = h / 2 - fw - fi, z = 0.055;
-    const P = [[-iw, -ih], [iw, -ih], [iw, ih], [-iw, ih]].map(([x, y]) => new THREE.Vector3(x, y, z).applyMatrix4(m).toArray());
-    const nrm = new THREE.Vector3(0, 0, 1).applyMatrix3(new THREE.Matrix3().getNormalMatrix(m)).normalize().toArray();
-    const base = F.n;
-    F.quad(P[0], P[1], P[2], P[3], nrm);
-    // 改写这四个顶点的 uv
-    const U = F.U;
-    U[base * 2] = u0; U[base * 2 + 1] = v0; U[base * 2 + 2] = u1; U[base * 2 + 3] = v0;
-    U[base * 2 + 4] = u1; U[base * 2 + 5] = v1; U[base * 2 + 6] = u0; U[base * 2 + 7] = v1;
+    quadL(F, [[-iw0, -ih0, zF], [iw0, -ih0, zF], [iw0, ih0, zF], [-iw0, ih0, zF]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
   });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

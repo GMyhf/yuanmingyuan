@@ -1,10 +1,11 @@
 // 水面网格与岸边湿痕。
 //  buildWaterGeometry()：只在 waterSDF 附近（含岸坡）铺水面网格，避免一张 6 km 的大平面在远处与地形 z-fighting。
-//  buildShoreWet()：沿岸线贴在实际地形（捕获的高度图）上的一条薄带，乘法混合压暗：
+//  buildShoreWet()：沿岸线贴在实际地形（捕获的高度图）上的一条薄带，乘法混合压暗（只压地表、不压雾）：
 //     水线以上 0–0.45 m 的湿泥/湿石痕、水线处一道细的藻绿色水渍线，边缘按噪声参差。
 import * as THREE from 'three';
 import { waterSDF } from '../world/heightfield.js';
 import { NOISE_GLSL } from '../core/glsl.js';
+import { ATMO_GLSL, atmoUniforms } from '../core/atmosphere.js';
 
 // 水系包围盒（世界米）：圆明园 + 长春园 + 绮春园
 export const WATER_BOUNDS = [-720, -760, 2200, 1120];
@@ -43,6 +44,21 @@ export function buildWaterGeometry(scan, level = 0, margin = 14) {
   return g;
 }
 
+/** 合并两张水面网格（landscape r6b：园区水系 + 园外昆明湖共用一张网格、一个材质与反射 pass） */
+export function mergeWaterGeometry(a, b) {
+  const pa = a.attributes.position.array, pb = b.attributes.position.array;
+  const pos = new Float32Array(pa.length + pb.length); pos.set(pa); pos.set(pb, pa.length);
+  const n0 = pa.length / 3, ia = a.index.array, ib = b.index.array;
+  const idx = new Uint32Array(ia.length + ib.length); idx.set(ia); for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + n0;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const n = new Float32Array(pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
 const WET_VERT = /* glsl */`
 varying vec3 vW;
 void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }
@@ -52,6 +68,7 @@ varying vec3 vW;
 uniform float uLevel;
 uniform sampler2D tH; uniform vec4 uHB;
 ${NOISE_GLSL}
+${ATMO_GLSL}
 void main(){
   vec2 uv = (vW.xz - uHB.xy) / (uHB.zw - uHB.xy);
   float h = texture(tH, uv).r - uLevel;          // 该处地形高出水面多少
@@ -63,7 +80,12 @@ void main(){
   float line = exp(-pow((h - 0.04 - 0.03 * n) / 0.035, 2.0));
   vec3 m = mix(vec3(1.0), vec3(0.58, 0.56, 0.50), wet);
   m *= mix(vec3(1.0), vec3(0.62, 0.66, 0.52), line * 0.8);
-  gl_FragColor = vec4(m, 1.0);
+  // r6b：目标色已经加过雾（C·T + A），直接相乘会把雾的内散射 A 也压暗，远处水雾里成一道黑线（lookdev r6）。
+  // 混合改为 out = src.rgb + dst·src.a：src.a = 湿痕系数 k（取亮度），src.rgb = A·(1 − k)，
+  // 结果 = C·T·k + A，只压暗地表本身、不动雾（湿痕的色调取亮度，丢掉的那点偏色可以忽略）
+  float k = dot(m, vec3(0.2126, 0.7152, 0.0722));
+  vec3 A = atmoApply(vec3(0.0), vW);
+  gl_FragColor = vec4(A * (1.0 - k), k);
 }
 `;
 
@@ -107,11 +129,11 @@ export function buildShoreWet(scan, map, { level = 0, step = 1.5, lift = 0.06 } 
   g.computeBoundingSphere();
   const mat = new THREE.ShaderMaterial({
     name: 'shoreWet',
-    uniforms: { uLevel: { value: level }, tH: { value: map.tex }, uHB: { value: new THREE.Vector4(...map.bounds) } },
+    uniforms: { uLevel: { value: level }, tH: { value: map.tex }, uHB: { value: new THREE.Vector4(...map.bounds) }, ...atmoUniforms() },
     vertexShader: WET_VERT, fragmentShader: WET_FRAG,
     transparent: true, depthWrite: false, depthTest: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
-    blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
+    blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     fog: false,

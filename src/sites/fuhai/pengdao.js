@@ -9,6 +9,7 @@ import { revetment, roundRect, fillPoly, offsetPoly, terrace, balustrade, stairs
 import { TILE, WALL, TIMBER } from './mats.js';
 import { boxAt } from './roof.js';
 import { waterSDF } from '../../world/heightfield.js';
+import * as THREE from 'three';
 
 const GREEN = { tile: TILE.green, trim: TILE.yellow };   // 主体：绿琉璃黄剪边（正殿、宫门、畅襟楼）
 const GREEN2 = { tile: TILE.green, trim: TILE.green };   // 前排配房：纯绿琉璃（ref4 前排屋面为橄榄绿）
@@ -76,11 +77,15 @@ export function buildPengdao(engine, kit) {
   // ---- 东部园地：外缘贴着地形岛岸（圆角矩形 42 × 37.8，r 12）略向外、带起伏；草坡入水，湖石散置
   const lobe = naturalLobe(ix, iz, r, engine.rng('pengdao-lobe'));
   // 第 6 轮：园地草皮与岸坡同用 kind 4（按高度着色），坡肩处颜色连续，不再是"浅色草饼 + 深色坡"
-  fillPoly(kit, lobe, YG, 4);
+  // 第 6 轮补做（r6 已知缺口 2：柳园草地是一块平板）：改为带微地形的网格——几处 0.4–0.8 m 的缓丘，
+  // 在岸肩、院落台、小径、桥头处归零（小径成为丘间的浅谷），树、石、灌丛挂点按丘高抬起
+  const hG = gardenMounds(ix, iz, lobe, fx1);
+  const cell = engine.quality.detail >= 1 ? 1.8 : 2.6;
+  moundFill(kit, lobe, YG, 4, hG, cell);
   // 岸（第 4 轮）：自然土坡圆滑入水（草皮 → 露土 → 湿泥），取代第 3 轮的虎皮乱石护坡；
   // 水边由 shoreDress 点石成组、杂以灌丛（ref4 柳园岸：土坡、灌丛、湖石杂错）
   const bank = bankSkirt(kit, lobe.filter(([x]) => x - ix > 7), YG, [ix + 20, iz], engine.rng('pengdao-bank'));
-  S.surfaces.push({ poly: lobe, y: YG });
+  S.surfaces.push({ poly: lobe, y: YG, fn: hG });
   S.fpPoly(lobe.map(([x, z]) => [x - ix, z - iz]), 'fuhai-island', 6);
   engine.footprints.addPath([...lobe.filter(([x]) => x - ix > 8)], 2.2, 'fuhai-revet');
   stairs(kit, ...S.w(fx1, 2), Math.PI / 2, 3.2, Y, YG, { cheeks: true });
@@ -154,7 +159,7 @@ export function buildPengdao(engine, kit) {
   for (const [x, z, h] of [[-43.5, 33, 1.8], [-43, -18, 1.6]]) S.slot('rock', x, Y - 0.42, z, { kind: 'group', size: h });
   shoreDress(engine, S, outline.filter(([x]) => x - ix < fx1 - 4), Y - 0.42, [ix + fcx, iz], [[ix + GX, iz + hz, 11], [ix - 28, iz - hz, 4], [ix + fx1, iz + 2, 4]], 'pengdao-shore', 1, true);
   // ---- 东部柳园（ref4 右半：疏密有致的垂柳林、杂以桃杏槐，林间草地与卵石小径，岸边土坡点石、灌丛）
-  gardenDress(engine, S, kit, lobe, bank, YG, fx1);
+  gardenDress(engine, S, kit, lobe, bank, YG, fx1, hG);
 
   // ============ 西北小岛：北岛玉宇
   const [nx, nz, nr] = L.PENGDAO_YAOTAI.islands[1];
@@ -207,10 +212,12 @@ export function buildPengdao(engine, kit) {
     return [ex + (x - ex) * (1 + k * 0.06), ez + (z - ez) * (1 + k * 0.06)];
   });
   const YE = 1.1;
-  fillPoly(kit, eOut, YE, 4);
+  // 第 6 轮补做：东小岛草地改为向六角亭缓缓隆起的土墩（亭台下约 1.0 m，岸肩、西侧踏跺与小径处归零）
+  const hE = isleMound(ex, ez, eOut, er);
+  moundFill(kit, eOut, YE, 4, hE, engine.quality.detail >= 1 ? 1.6 : 2.4);
   const eBank = bankSkirt(kit, eOut, YE, [ex, ez], engine.rng('pengdao-e-bank'), { closed: true });
   engine.footprints.addPath([...eOut, eOut[0]], 2.2, 'fuhai-revet');
-  E.surface(eOut.map(([x, z]) => [x - ex, z - ez]), YE);
+  E.surfaces.push({ poly: eOut, y: YE, fn: hE });
   E.fpPoly(eOut.map(([x, z]) => [x - ex, z - ez]), 'fuhai-island', 4);
   const hexR = 4.6;
   const hexTer = Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; return [1.5 + Math.cos(a) * hexR, 1 + Math.sin(a) * hexR]; });
@@ -219,10 +226,10 @@ export function buildPengdao(engine, kit) {
   E.hall(1.5, 2.3, 1, 180, { name: '瀛海仙山', w: 4.2, d: 4.2, bays: 1, roof: 'cuanjian', sides: 6, double: true, ...GREEN, plinth: 0.2, front: 'open', back: 'open', side: 'open', rail: true, colH: 3.0, steps: false, plaque: false, finial: 0.55 });
   stairs(kit, ...E.w(1.5 - hexR * 0.87, 1), -Math.PI / 2, 2.4, 2.3, YE, { cheeks: false });
   walk(E, [[1.5 - hexR * 0.87 - 1.2, 1], [-6, 0.4], [-er - 0.6, 0]], 1.4, YE + 0.03, { kind: 5 });
-  for (const [x, z, k, h] of [[-8, -7, 'willow', 10], [8, -8, 'willow', 11], [9, 8, 'willow', 9], [-6, 9, 'peach', 5], [-10, 3.5, 'willow', 9]]) E.slot('specimen_tree', x, YE, z, { tag: k, species: k, size: h });
-  for (const [x, z, h] of [[-4, -9, 2.6], [10, -1, 1.8], [-2, 10, 2.0]]) E.slot('rock', x, YE, z, { kind: 'group', size: h });
+  for (const [x, z, k, h] of [[-8, -7, 'willow', 10], [8, -8, 'willow', 11], [9, 8, 'willow', 9], [-6, 9, 'peach', 5], [-10, 3.5, 'willow', 9]]) E.slot('specimen_tree', x, YE + hE(ex + x, ez + z), z, { tag: k, species: k, size: h });
+  for (const [x, z, h] of [[-4, -9, 2.6], [10, -1, 1.8], [-2, 10, 2.0]]) E.slot('rock', x, YE + hE(ex + x, ez + z), z, { kind: 'group', size: h });
   E.slot('boat', 20, 0, 7.5, { facing: 0, size: 6, kind: 'skiff' });   // 第 6 轮：岸线外扩后外移，免得压在泥滩上
-  bankDress(engine, E, eBank, YE, engine.rng('pengdao-e-shore'), [[ex - er - 1.2, ez, 4]], 1.3);   // 第 6 轮：0.8 → 1.3，岸肩多些灌丛压线
+  bankDress(engine, E, eBank, YE, engine.rng('pengdao-e-shore'), [[ex - er - 1.2, ez, 4]], 1.3, hE);   // 第 6 轮：0.8 → 1.3，岸肩多些灌丛压线
   // 平桥：大岛东岸 → 东小岛西岸
   const eA = S.w(42, 16), eB = [ex - er - 1.2, ez];
   if (S.arch) S.archAdd((ctx) => S.arch.ARCH.buildBridge({ type: 'zigzag', points: [eA, eB], width: 2.6, deckY: 1.45 - Y, rail: 'wood', railPattern: 'wan', detail: ctx.detail, lod: ctx.lod, rng: ctx.rng }), [0, Y, 0], 180);
@@ -337,7 +344,7 @@ function courtDress(S, kit, GX, YC) {
  * 东部柳园：卵石小径（院落东踏跺 → 平桥头，另一条环向北）；垂柳多沿岸、枝条探出水面，
  * 园心留出草地，杂以槐、桃、榆；水边湖石成组、灌丛与花树错落（不再是满铺成团的柳林）。
  */
-function gardenDress(engine, S, kit, lobe, bank, YG, fx1) {
+function gardenDress(engine, S, kit, lobe, bank, YG, fx1, hG = () => 0) {
   const [ix, iz] = S.o;
   const rng = engine.rng('pengdao-garden');
   const yP = YG + 0.03;
@@ -357,7 +364,8 @@ function gardenDress(engine, S, kit, lobe, bank, YG, fx1) {
   const trees = [];
   const ok = (x, z, r) => x > fx1 + 2.5 && pointInPoly(ix + x, iz + z, inner) && !nearPath(x, z, 2.2) && Math.hypot(x - 42, z - 16) > 5
     && trees.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > Math.max(r, tr));
-  const put = (x, z, k, size, r) => { trees.push([x, z, r]); S.slot('specimen_tree', x, YG, z, { tag: k, species: k, size }); };
+  const yAt = (x, z) => YG + hG(ix + x, iz + z);
+  const put = (x, z, k, size, r) => { trees.push([x, z, r]); S.slot('specimen_tree', x, yAt(x, z), z, { tag: k, species: k, size }); };
   // 1. 沿岸垂柳：沿土坡每隔 8–11 m 一株，退进岸线 2.5–4.5 m（树冠探出水面）
   let acc = rng.range(0, 5);
   for (let i = 1; i < bank.length; i++) {
@@ -388,17 +396,17 @@ function gardenDress(engine, S, kit, lobe, bank, YG, fx1) {
     const x = rng.range(fx1 + 2, 41), z = rng.range(-34, 34);
     if (!pointInPoly(ix + x, iz + z, inner) || nearPath(x, z, 1.4) || Math.hypot(x - 31, z + 1) < 5) continue;
     const k = rng.chance(0.3) ? 'thicket' : 'shrub';
-    S.slot('specimen_tree', x, YG, z, { tag: k, species: k, size: rng.range(1.1, 1.6) });
+    S.slot('specimen_tree', x, yAt(x, z), z, { tag: k, species: k, size: rng.range(1.1, 1.6) });
   }
   // 4. 园心草地一组湖石，小径转角两处点石
-  for (const [x, z, h, k] of [[33.5, -4.5, 2.0, 'group'], [23.4, 8.8, 1.3, 'lump'], [29.4, -14.6, 1.5, 'group']]) S.slot('rock', x, YG, z, { kind: k, size: h });
+  for (const [x, z, h, k] of [[33.5, -4.5, 2.0, 'group'], [23.4, 8.8, 1.3, 'lump'], [29.4, -14.6, 1.5, 'group']]) S.slot('rock', x, yAt(x, z), z, { kind: k, size: h });
   // 5. 岸边：沿土坡点石成组、灌丛与花树
-  bankDress(engine, S, bank, YG, rng, [[ix + 42, iz + 16, 5]]);
+  bankDress(engine, S, bank, YG, rng, [[ix + 42, iz + 16, 5]], 1, hG);
   void kit;
 }
 
 /** 自然岸点缀：沿土坡（bankSkirt 返回的岸点）点石成组（1–2 块，组间留空）、组旁灌丛与花树（ref4 柳园岸） */
-function bankDress(engine, S, bank, YG, rng, keep = [], density = 1) {
+function bankDress(engine, S, bank, YG, rng, keep = [], density = 1, hFn = () => 0) {
   let gap = rng.range(2, 6);
   for (let i = 0; i < bank.length; i++) {
     const { p, n, w } = bank[i];
@@ -414,7 +422,7 @@ function bankDress(engine, S, bank, YG, rng, keep = [], density = 1) {
     }
     if (rng.chance(0.55)) {
       const d = rng.range(0.2, 1.0), k = rng.chance(0.3) ? 'peach' : 'shrub';
-      (engine.slots.specimen_tree ||= []).push({ pos: [p[0] - n[0] * d, YG, p[1] - n[1] * d], tag: k, species: k, size: k === 'peach' ? rng.range(3.5, 5) : rng.range(1.2, 1.9), site: S.name });
+      (engine.slots.specimen_tree ||= []).push({ pos: [p[0] - n[0] * d, YG + hFn(p[0] - n[0] * d, p[1] - n[1] * d), p[1] - n[1] * d], tag: k, species: k, size: k === 'peach' ? rng.range(3.5, 5) : rng.range(1.2, 1.9), site: S.name });
     }
   }
   // 第 5 轮（ref4 柳园岸"灌丛杂错"）：坡面上另撒成簇灌丛，簇距 5–12 m、每簇 1–3 丛，高低大小不一，
@@ -606,5 +614,107 @@ export function moonGate(site, x, z, y, R = 1.25, h = 2.6) {
   }
   boxAt(W, 0, h + 0.12, 0, 2 * half + 0.3, 0.24, 0.75, [0, 0, 0, WALL.cap]);
   W.pop();
+}
+// ------------------------------------------------------------------ 第 6 轮补做：岛上微地形
+const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+function distSeg(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+}
+function distLine(x, z, P, closed = false) {
+  let d = Infinity;
+  const n = P.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) { const a = P[i], b = P[(i + 1) % n]; d = Math.min(d, distSeg(x, z, a[0], a[1], b[0], b[1])); }
+  return d;
+}
+const bump = (x, z, cx, cz, R) => { const q = ((x - cx) ** 2 + (z - cz) ** 2) / (R * R); return q >= 1 ? 0 : (1 - q) * (1 - q); };
+
+/** 柳园缓丘（世界坐标 → 高出园地的米数）：园心草地一处低平的大丘、四角几处略高的小丘；小径、岸肩、院落台、桥头归零 */
+function gardenMounds(ix, iz, lobe, fx1) {
+  const main = [[fx1 + 1.4, 2], [20.5, 3.2], [25.5, 6.8], [31, 10.6], [36.5, 14.2], [40.6, 16]];
+  const loop = [[25.5, 6.8], [24.6, 0.5], [26.2, -6.5], [30.6, -12.5], [31.2, -19.5], [27.4, -26]];
+  const B = [[32, -2, 12, 0.7], [21.5, 20, 9, 0.75], [35, 25, 8.5, 0.55], [22.5, -21, 10, 0.8], [38, -27, 8, 0.5], [39, 2, 7, 0.4], [19.5, -6, 6, 0.3]];
+  return (X, Z) => {
+    const x = X - ix, z = Z - iz;
+    let h = 0;
+    for (const [cx, cz, R, A] of B) h += A * bump(x, z, cx, cz, R);
+    if (h <= 0) return 0;
+    h *= 1 + 0.15 * Math.sin(x * 0.21 + z * 0.13) + 0.08 * Math.sin(x * 0.53 - z * 0.37);
+    h *= sstep(fx1 + 1.5, fx1 + 7, x) * sstep(0.6, 5.5, distLine(X, Z, lobe, false));
+    h *= sstep(1.1, 4.0, Math.min(distLine(x, z, main), distLine(x, z, loop)));
+    h *= sstep(4, 7.5, Math.hypot(x - 42, z - 16));
+    return h;
+  };
+}
+
+/** 东小岛土墩：向六角亭缓缓隆起（亭台下约 1.0 m），岸肩、西侧踏跺与小径归零 */
+function isleMound(ex, ez, eOut, er) {
+  const path = [[1.5, 1], [-6, 0.4], [-er - 2, 0]];
+  return (X, Z) => {
+    const x = X - ex, z = Z - ez;
+    const rT = Math.hypot(x - 1.5, z - 1);
+    let h = 1.0 * (1 - sstep(4.5, 13, rT)) + 0.25 * bump(x, z, 6, -7, 5.5) + 0.2 * bump(x, z, -5, 8, 5);
+    h *= sstep(0.6, 3.6, distLine(X, Z, eOut, true));
+    h *= sstep(1.6, 5.0, distLine(x, z, path));
+    return h;
+  };
+}
+
+/**
+ * 带微地形的草地填充：polyW 世界坐标多边形，基面 y，hFn(X, Z) 抬高量（多边形边缘应归零，与岸坡顶面无缝相接）。
+ * 内部为 cell 米方格（共用顶点），跨边界的格子用多边形裁剪后三角化；法线按 hFn 差分。
+ */
+export function moundFill(kit, polyW, y, kind, hFn, cell = 2) {
+  const mb = kit.b('ground');
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of polyW) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const nx = Math.ceil((x1 - x0) / cell), nz = Math.ceil((z1 - z0) / cell);
+  const e = 0.4;
+  const vert = (x, z) => {
+    const h = hFn(x, z), hx = hFn(x + e, z) - hFn(x - e, z), hz = hFn(x, z + e) - hFn(x, z - e);
+    const gx = -hx / (2 * e), gz = -hz / (2 * e), l = Math.hypot(gx, 1, gz);
+    mb.v(x, y + h, z, gx / l, 1 / l, gz / l, [x, z, 0, kind]);
+    return mb.count - 1;
+  };
+  const up = (a, b, c, A, Bp, C) => {
+    const cr = (Bp[0] - A[0]) * (C[1] - A[1]) - (Bp[1] - A[1]) * (C[0] - A[0]);
+    if (cr < 0) mb.t(a, b, c); else mb.t(a, c, b);
+  };
+  const grid = new Map();
+  const node = (i, j) => { const k = i * (nz + 1) + j; if (!grid.has(k)) grid.set(k, vert(x0 + i * cell, z0 + j * cell)); return grid.get(k); };
+  const hc = cell * 0.7072;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const ax = x0 + i * cell, az = z0 + j * cell, bx = ax + cell, bz = az + cell;
+    const cx = ax + cell / 2, cz = az + cell / 2;
+    const inC = pointInPoly(cx, cz, polyW);
+    const dE = distLine(cx, cz, polyW, true);
+    if (inC && dE > hc + 0.01) {
+      const a = node(i, j), b = node(i + 1, j), c = node(i + 1, j + 1), d = node(i, j + 1);
+      up(a, b, c, [ax, az], [bx, az], [bx, bz]);
+      up(a, c, d, [ax, az], [bx, bz], [ax, bz]);
+      continue;
+    }
+    if (!inC && dE > hc + 0.01) continue;
+    // 跨边界：多边形按格子矩形裁剪（Sutherland–Hodgman，裁剪窗为凸矩形）
+    let P = polyW;
+    for (const [axis, v, keepGreater] of [[0, ax, true], [0, bx, false], [1, az, true], [1, bz, false]]) {
+      const out = [];
+      const ins = (p) => (keepGreater ? p[axis] >= v : p[axis] <= v);
+      for (let k = 0; k < P.length; k++) {
+        const p = P[k], q = P[(k + 1) % P.length];
+        const pi = ins(p), qi = ins(q);
+        if (pi) out.push(p);
+        if (pi !== qi) { const t = (v - p[axis]) / (q[axis] - p[axis]); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+      }
+      P = out;
+      if (P.length < 3) break;
+    }
+    if (P.length < 3) continue;
+    const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, z)), []);
+    if (!tris.length) continue;
+    const ids = P.map(([x, z]) => vert(x, z));
+    for (const [a, b, c] of tris) up(ids[a], ids[b], ids[c], P[a], P[b], P[c]);
+  }
 }
 void densify; void TIMBER;

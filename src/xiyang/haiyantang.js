@@ -311,21 +311,53 @@ export function buildHaiyantang(o = {}) {
       for (const sx of [-1, 1]) cScroll(m, [sx * 1.25, 5.5], [sx * 1.25, 4.45], 0.18, { kind: 'C', side: sx, w: 0.16, t: 0.14 });
       m.pop();
     }
-    // (r4) 顶上的透雕瓶（ref8 广场两角：卷草肋围成的镂空瓶身，透出瓶内的暗影）：
-    // 暗色瓶芯 + 8 根 S 形卷草肋 + 腰部与肩部两道花环箍 + 瓶脚叶饰 + 盖顶与火焰瓶饰
+    // (r4) 顶上的雕花大瓶（ref8 广场两角：高瓶、两侧涡卷瓶耳、盖顶火焰）。
+    // r6 补：原来是"暗色瓶芯 + 8 根离开瓶身的 S 形卷草肋"，镜头 8 机位后退后瓶子变大，白肋配黑芯读成鸟笼
+    // （round5 缺口 4）。改为实心汉白玉巴洛克瓶：瓶足、下腹一圈凸瓣（gadroon，直接做在瓶面起伏里，没有离面的肋，
+    // 也没有横竖交叉的线，不会读成网兜）、腰线、光素上腹、肩线、收颈、瓶口；两侧大涡卷瓶耳；瓶脚叶饰；盖顶与火焰瓶饰。
     {
-      const yb = 5.85, yt = 8.5;
-      lathe(B.m('dark'), [[0.62, yb, 0, 0, true], [0.95, yb + 0.9, 0, 0], [0.88, yb + 1.7, 0, 0], [0.55, yt, 0, 0, true], [0.0001, yt]], sg(d, 10, 16), {});
+      const yb = 5.85, yt = 8.55;
+      // 瓶身轮廓 [r, y]（自下而上）
+      const prof = [[0.66, yb], [0.56, yb + 0.14], [0.62, yb + 0.26], [0.84, yb + 0.62], [0.95, yb + 1.0], [0.93, yb + 1.35], [0.84, yb + 1.75], [0.62, yb + 2.12], [0.48, yb + 2.38], [0.56, yt - 0.06], [0.58, yt]];
+      const rB = (y) => {
+        for (let i = 0; i < prof.length - 1; i++) {
+          const [r0, y0] = prof[i], [r1, y1] = prof[i + 1];
+          if (y <= y1 || i === prof.length - 2) { const t = Math.min(1, Math.max(0, (y - y0) / (y1 - y0))); return r0 + (r1 - r0) * t * t * (3 - 2 * t); }
+        }
+        return prof[prof.length - 1][0];
+      };
+      const yG0 = yb + 0.26, yG1 = yb + 1.0, nLobe = 12; // 凸瓣带：瓶足之上到最大腹径
+      const segU = sg(d, 24, 48), segV = sg(d, 14, 24); // 12 瓣 × 4 段；三角形与原透雕瓶相当
+      surface(B.marble, (u, v, out) => {
+        const a = u * Math.PI * 2, y = yb + v * (yt - yb);
+        let r = rB(y);
+        if (y > yG0 && y < yG1) {
+          const w = (y - yG0) / (yG1 - yG0);
+          const lobe = Math.abs(Math.cos(a * nLobe / 2));               // 瓣间凹槽
+          const env = Math.sin(Math.PI * Math.min(1, w * 1.08)) ** 0.6;   // 瓣头圆收
+          r *= 1 - 0.07 * (1 - lobe ** 0.5) * env;
+        }
+        out[0] = Math.sin(a) * r; out[1] = y; out[2] = Math.cos(a) * r;
+      }, segU, segV, { closedU: true, aux: (u, v) => { const y = yb + v * (yt - yb); const g = y > yG0 && y < yG1 ? 0.35 * (1 - Math.abs(Math.cos(u * Math.PI * nLobe))) : 0.08; return [g, 0.2, 0.25, 0]; } });
+      lathe(B.marble, [[0.0001, yb, 0.3, 0, true], [prof[0][0], yb, 0.3, 0, true]], sg(d, 12, 24), {}); // 瓶底封口
       const cv = B.carved;
+      // 腰线、肩线：环形凸线脚（不波动，与瓶身同心）
+      for (const [yy, rr] of [[yG1 + 0.02, 0.05], [yb + 1.76, 0.045], [yb + 2.36, 0.04]]) { const r0 = rB(yy) + rr * 0.4; tube(cv, (t, out) => { const a = t * Math.PI * 2; out[0] = Math.sin(a) * r0; out[1] = yy; out[2] = Math.cos(a) * r0; }, rr, sg(d, 24, 48), 5, { aux: [0.25, 0.45, 0.2, 0] }); }
+      // 瓶脚叶饰（落在方座顶面上，贴着瓶足）
       for (let k = 0; k < 8; k++) {
         cv.push(); cv.rotateY((k / 8) * Math.PI * 2 + Math.PI / 8);
-        cScroll(cv, [1.2, yb + 0.15], [0.86, yt - 0.1], 0.24, { kind: 'S', side: 1, w: 0.17, t: 0.15 });
-        cScroll(cv, [1.05, yb + 0.05], [1.45, yb + 0.55], 0.12, { kind: 'C', side: -1, w: 0.12, t: 0.1 }); // 瓶脚叶饰
+        cScroll(cv, [0.62, yb + 0.02], [1.02, yb + 0.36], 0.11, { kind: 'C', side: -1, w: 0.11, t: 0.09 });
         cv.pop();
       }
-      for (const [yy, rr] of [[yb + 1.05, 1.13], [yb + 2.0, 0.98]]) tube(cv, (t, out) => { const a = t * Math.PI * 2; out[0] = Math.sin(a) * rr; out[1] = yy + 0.06 * Math.sin(a * 8); out[2] = Math.cos(a) * rr; }, 0.075, sg(d, 24, 48), 5, { aux: [0.2, 0.4, 0.2, 0] });
-      lathe(cv, [[0.2, yt - 0.15, 0.1, 0.4, true], [1.05, yt, 0.1, 0.5], [1.1, yt + 0.16, 0.1, 0.5, true], [0.45, yt + 0.32, 0.1, 0.4], [0.0001, yt + 0.4]], sg(d, 12, 24), {});
-      cv.push(); cv.translate(0, yt + 0.35, 0); finial(cv, 1.6, 'flame', { detail: d }); cv.pop();
+      // 两侧瓶耳：自颈肩外翻、下卷到上腹的大 C 涡卷（局部 ±X，在镜头 8 里是左右两侧的剪影）
+      for (const sx of [-1, 1]) {
+        cv.push(); if (sx < 0) cv.rotateY(Math.PI);
+        cScroll(cv, [rB(yb + 2.25) - 0.04, yb + 2.25], [rB(yb + 1.45) + 0.02, yb + 1.45], 0.26, { kind: 'C', side: 1, w: 0.15, t: 0.13 });
+        cv.pop();
+      }
+      // 盖：比瓶口略宽的厚盖（原 1.1 m 宽檐盖像帽子），盖顶火焰瓶饰
+      lathe(cv, [[0.3, yt - 0.04, 0.2, 0, true], [0.74, yt + 0.02, 0.1, 0.4], [0.76, yt + 0.14, 0.1, 0.5, true], [0.62, yt + 0.22, 0.1, 0.3], [0.38, yt + 0.4, 0.1, 0.3], [0.0001, yt + 0.46]], sg(d, 12, 24), {});
+      cv.push(); cv.translate(0, yt + 0.42, 0); finial(cv, 1.5, 'flame', { detail: d }); cv.pop();
     }
     B.pop();
     // 台座脚下的湖石与花丛（ref8：台座四周叠石、牡丹）
@@ -350,10 +382,15 @@ export function rock(mb, rx, ry, rz, seed, d = 1) {
     const a = u * Math.PI * 2, p = v * Math.PI;
     let x = Math.sin(p) * Math.sin(a), y = -Math.cos(p), z = Math.sin(p) * Math.cos(a);
     const n = fbm3(x * 1.6 + seed, y * 1.6, z * 1.6 - seed, 4);
-    const k = 0.7 + 0.6 * n;
+    // r6 补：太湖石化——脊状噪声起棱、竖向拉长的水蚀沟、顶部不规则拱起成峰（原来是光滑椭球，镜头 9 鹿下读成一堆土豆）。
+    // 网格分段不变（三角形不升），只改位移
+    const rdg = 1 - Math.abs(2 * fbm3(x * 2.6 - seed, y * 2.6 + seed * 0.7, z * 2.6, 3) - 1);   // 0..1，脊线处 1
+    const grv = fbm3(x * 3.2 + seed * 1.3, y * 0.9, z * 3.2, 2);                                // 竖向沟槽
+    const k = 0.66 + 0.6 * n + 0.22 * (rdg - 0.5) - 0.16 * Math.max(0, 0.55 - grv);
     // 平切面：把高频噪声量化出棱角
-    const f = 1 + 0.12 * Math.round((n - 0.5) * 4) / 2;
-    out[0] = x * rx * k * f; out[1] = Math.max(y * ry * k, -ry * 0.55); out[2] = z * rz * k * f;
+    const f = 1 + 0.14 * Math.round((n - 0.5) * 4) / 2;
+    const lift = y > 0 ? 1 + 0.35 * (fbm3(x * 1.1 + seed * 2.1, 0.3, z * 1.1, 2) - 0.45) : 1;   // 顶部高低错落
+    out[0] = x * rx * k * f; out[1] = Math.max(y * ry * k * lift, -ry * 0.55); out[2] = z * rz * k * f;
   }, sg(d, 10, 20), sg(d, 7, 14), { closedU: true, aux: (u, v) => [0.3 + 0.3 * Math.sin(u * 40) ** 2, 0.3, 0.1, 0] });
 }
 

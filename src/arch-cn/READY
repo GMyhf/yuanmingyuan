@@ -1,2 +1,3 @@
 arch-cn v5 (round 5): pillow-carved wen/chuishou/taoshou, bawangquan corner beam, beast seats, lacquer 'yellow', glaze 'greyDark', paifang/wall lod far, plaque 'outer', buildWaterGate
 arch-cn v6 (round 6): xianren reshaped, beast SDF smooth+project (coarser cells), wen tail segments + fin lobes + deep conformed relief, test set=6
+arch-cn v6b (round 6 redo): vermilion/redwall/green-glaze recolour + per-tile glaze jitter + footprint-faded tile bump, gold key richer, far railing panel darker, hip-ridge front section + rounded nose (sweep o.floor), dougong gold/yun edge lines, atlas anisotropy 16, test set=7

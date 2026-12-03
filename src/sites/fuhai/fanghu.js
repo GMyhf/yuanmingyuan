@@ -37,7 +37,7 @@ export function buildFanghu(engine, kit) {
 
   // ---------------- 前台（伸入水中）
   const FT = [[-66, 22], [66, 22], [66, 54], [17, 54], [17, 62], [-17, 62], [-17, 54], [-66, 54]];
-  terrace(kit, S.wp(FT), YF, -1.8, { xumi: true, paveKind: 0, rim: 0.6 });
+  terrace(kit, S.wp(FT), YF, -1.8, { xumi: true, paveKind: 6, rim: 0.6 });
   S.surface(FT, YF);
   S.fpPoly(FT, 'fuhai-terrace', 4);
 
@@ -69,7 +69,7 @@ export function buildFanghu(engine, kit) {
 
   // ---------------- 水中三亭（ref5：两级汉白玉台——下层十字/方形大台，上层方台承亭；各向踏跺带垂带栏杆）
   const CP = [[-7, 76], [7, 76], [7, 82], [13, 82], [13, 96], [7, 96], [7, 102], [-7, 102], [-7, 96], [-13, 96], [-13, 82], [-7, 82]];
-  terrace(kit, S.wp(CP), YF, -1.8, { xumi: true, paveKind: 0, rim: 0.55 });
+  terrace(kit, S.wp(CP), YF, -1.8, { xumi: true, paveKind: 6, rim: 0.55 });
   S.surface(CP, YF); S.fpPoly(CP, 'fuhai-terrace', 3);
   // 下层台栏杆：三个臂端踏跺处留口，其余全围
   {
@@ -80,7 +80,7 @@ export function buildFanghu(engine, kit) {
   // 上层方台（第 6 轮 director r6 镜头 5 第 2 条：亭小台空 → 上层台 11.6 → 12.4 m（再大会压到十字台北臂的栏杆），亭面阔 7 → 9 m、柱高 3.8 → 4.8 m）
   const YU = YF + 0.85;
   const CU = [[-6.2, 82.8], [6.2, 82.8], [6.2, 95.2], [-6.2, 95.2]];
-  terrace(kit, S.wp(CU), YU, YF - 0.2, { xumi: true, paveKind: 0, rim: 0.4 });
+  terrace(kit, S.wp(CU), YU, YF - 0.2, { xumi: true, paveKind: 6, rim: 0.4 });
   S.surface(CU, YU);
   balustrade(kit, splitAt(S.wp([...offsetPoly(CU, -0.25), offsetPoly(CU, -0.25)[0]]), [[S.w(0, 94.95), 2.0], [S.w(0, 83.05), 2.0]]), YU, { segments: true, h: 0.85, spacing: 1.3 });
   railStairs(kit, ...S.w(0, 95.2), 0, 3.0, YU, YF);
@@ -96,7 +96,7 @@ export function buildFanghu(engine, kit) {
   for (const sx of [-1, 1]) {
     const px = sx * 50;
     const SP = [[px - 7, 70], [px + 7, 70], [px + 7, 84], [px - 7, 84]];
-    terrace(kit, S.wp(SP), YF, -1.8, { xumi: true, paveKind: 0, rim: 0.5 });
+    terrace(kit, S.wp(SP), YF, -1.8, { xumi: true, paveKind: 6, rim: 0.5 });
     S.surface(SP, YF); S.fpPoly(SP, 'fuhai-terrace', 3);
     {
       const ring = offsetPoly(SP, -0.3);
@@ -105,7 +105,7 @@ export function buildFanghu(engine, kit) {
     const YS = YF + 0.6;
     // 第 6 轮：上层台 8.8 → 10.8 m、亭面阔 5.4 → 7.2 m、柱高 3.4 → 4.3 m（ref5 两亭为重檐高亭，几乎占满台面）
     const SU = [[px - 5.4, 71.6], [px + 5.4, 71.6], [px + 5.4, 82.4], [px - 5.4, 82.4]];
-    terrace(kit, S.wp(SU), YS, YF - 0.2, { xumi: true, paveKind: 0, rim: 0.35 });
+    terrace(kit, S.wp(SU), YS, YF - 0.2, { xumi: true, paveKind: 6, rim: 0.35 });
     S.surface(SU, YS);
     balustrade(kit, splitAt(S.wp([...offsetPoly(SU, -0.22), offsetPoly(SU, -0.22)[0]]), [[S.w(px, 82.18), 1.7], [S.w(px, 71.82), 1.7]]), YS, { segments: true, h: 0.8, spacing: 1.25 });
     railStairs(kit, ...S.w(px, 82.4), 0, 2.6, YS, YF);
@@ -132,7 +132,7 @@ export function buildFanghu(engine, kit) {
   // 前排殿楼坐在高 0.9 m 的汉白玉月台上（ref5 前排殿楼下的层叠台基），台前栏杆、五处踏跺下到临水台面
   const YFU = YF + 0.9;
   const FU = [[-65.3, 22.2], [65.3, 22.2], [65.3, 50], [-65.3, 50]];
-  terrace(kit, S.wp(FU), YFU, YF - 0.2, { xumi: true, paveKind: 0, rim: 0.5 });
+  terrace(kit, S.wp(FU), YFU, YF - 0.2, { xumi: true, paveKind: 6, rim: 0.5 });
   S.surface(FU, YFU);
   const fuStairs = [[0, 8], [-30, 4.4], [30, 4.4], [-50, 4], [50, 4]];
   balustrade(kit, splitAt(S.wp([[-65, 22.6], [-65, 49.7], [65, 49.7], [65, 22.6]]), fuStairs.map(([x, w]) => [S.w(x, 49.7), w / 2 + 0.5])), YFU, { segments: true, h: 0.9 });
@@ -147,11 +147,14 @@ export function buildFanghu(engine, kit) {
     // 第 4 轮：前排月台前沿盆花（踏跺之间）
     for (const x of [10, 20, 40, 58]) S.slot('urn', sx * x, YFU, 48.4, { tag: 'hall', facing: 180 });
     S.slot('lantern', sx * 14, YF, 57.6, { kind: 'stone', size: 1.7 });
+    // 第 6 轮补做（前台临水长条台面大而空）：踏跺之间一对铜鹤、两对太平缸，与中台的铜鹤铜鹿、太平缸成套
+    S.slot('statue', sx * 21, YF, 51.9, { kind: 'crane', size: 1.7, facing: 180 });
+    for (const x of [40, 58.5]) S.slot('urn', sx * x, YF, 51.9, { kind: 'vat', tag: 'vat', size: 1.1, facing: 180 });
   }
 
   // ---------------- 中台（院落进深约 20 m：两厢二层配楼 + 铜鼎、松、花树）
   const MT = [[-62, -20], [62, -20], [62, 28], [-62, 28]];
-  terrace(kit, S.wp(MT), YM, 0.8, { xumi: true, paveKind: 0, paveAng: 0.7854, rim: 0.6 });
+  terrace(kit, S.wp(MT), YM, 0.8, { xumi: true, paveKind: 6, paveAng: 0.7854, rim: 0.6 });
   S.surface(MT, YM); S.fpPoly(MT, 'fuhai-terrace', 4);
   balustrade(kit, splitAt(S.wp([[-61.6, 27.6], [61.6, 27.6]]), [[S.w(-22, 27.6), 4.6], [S.w(22, 27.6), 4.6]]), YM, { segments: true });
   for (const sx of [-1, 1]) stairs(kit, ...S.w(sx * 22, 28), 0, 4, YM, YF + 0.9, {});
@@ -184,7 +187,7 @@ export function buildFanghu(engine, kit) {
   }
   // ---------------- 后台
   const BT = [[-56, -74], [56, -74], [56, -20], [-56, -20]];
-  terrace(kit, S.wp(BT), YB, 0.8, { xumi: true, paveKind: 0, rim: 0.6 });
+  terrace(kit, S.wp(BT), YB, 0.8, { xumi: true, paveKind: 6, rim: 0.6 });
   S.surface(BT, YB); S.fpPoly(BT, 'fuhai-terrace', 4);
   stairs(kit, ...S.w(0, -20), 0, 6, YB, YM, {});
   pavedStrip(kit, S, [[0, -21], [0, -30]], 3.2, YB);
@@ -406,6 +409,7 @@ function buildWest(engine, kit, S, cx, cz) {
     let total = 0;
     for (let k = 0; k < legs.length - 1; k++) total += Math.hypot(legs[k + 1][0] - legs[k][0], legs[k + 1][1] - legs[k][1]);
     const pts = [[pa[0] - u0[0] * 0.4, ya, pa[1] - u0[1] * 0.4]];
+    const turnIdx = [];
     let acc = 0;
     for (let k = 0; k < legs.length - 1; k++) {
       const a = legs[k], b = legs[k + 1];
@@ -424,11 +428,13 @@ function buildWest(engine, kit, S, cx, cz) {
         // 折点：下一段的起始半段也要压得住，按半径 2.2 m 一圈补查
         if (j === nSub) for (let q = 0; q < 8; q++) need = Math.max(need, heightAt(x + 2.2 * Math.cos(q * 0.785), z + 2.2 * Math.sin(q * 0.785)) + 0.15 - FH);
         const lin = ya + (yb - ya) * ((acc + Lr * t) / total);
+        if (j === nSub && !last) turnIdx.push(pts.length);
         pts.push([x, Math.max(need, Math.min(lin, need + 0.6)), z]);
       }
       acc += Lr;
     }
     pts.push([pb[0] + u1[0] * 0.4, yb, pb[1] + u1[1] * 0.4]);
+    levelTurns(pts, turnIdx, FH, YBR);
     let steep = false;
     for (let k = 0; k < pts.length - 1; k++) {
       const h = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][2] - pts[k][2]);
@@ -463,6 +469,39 @@ function buildWest(engine, kit, S, cx, cz) {
   const dz = [[xS - 3, cz + 22, 'peach', 5], [xS - 2, cz + 44, 'pine', 9], [xS - 3, cz + 66, 'peach', 5.5], [xE - 2, cz + 94, 'willow', 10], [xS - 4, cz + 2, 'willow', 10]];
   for (const [x, z, k, h] of dz) (engine.slots.specimen_tree ||= []).push({ pos: [x, Math.max(YBR - 0.06, heightAt(x, z)), z], tag: k, species: k, size: h, site: S.name });
   for (const [x, z, h] of [[xS - 1, cz + 30, 1.6], [xS, cz + 58, 1.3], [xE - 1.5, cz + 16, 1.1]]) (engine.slots.rock ||= []).push({ pos: [x, Math.max(YBR - 0.06, heightAt(x, z)), z], tag: 'rock', kind: 'group', size: h, site: S.name, facing: 90 });
+}
+
+/**
+ * 第 6 轮补做（r5/r6 已知缺口：爬山廊跌落处两个山面没有做转角搭交）：arch-cn 跌落廊在折点两侧两间地坪相同时才按
+ * 角平分面搭交（miter，外角成戗、内角窝角沟），否则两间各出山面、在转角处互相插穿或露出楔形缺口。
+ * 这里把每个折点前后各一间（约 3 m）拉平成同一地坪：删去离折点 4 m 以内的原分点，在折点前后 3 m 处各补一点，
+ * 三点同高（取三间范围内地形最高点 + 0.15 m，且不低于折点原高），跌落改在补点之外发生。pts 原地修改。
+ */
+function levelTurns(pts, turnIdx, FH, YBR) {
+  const D = 3.0;
+  const needAt = (x, z, ux, uz) => {
+    let n = YBR - 0.06 + 0.1 - FH;
+    for (const s of [-1.5, -0.75, 0, 0.75, 1.5]) for (const o of [-1.3, 0, 1.3]) n = Math.max(n, heightAt(x + ux * s - uz * o, z + uz * s + ux * o) + 0.15 - FH);
+    return n;
+  };
+  for (const k0 of [...turnIdx].sort((a, b) => b - a)) {
+    let k = k0;
+    const T = pts[k];
+    const dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1; return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
+    const ui = dir(pts[k - 1], T), uo = dir(T, pts[k + 1]);
+    const dist = (p) => Math.hypot(p[0] - T[0], p[2] - T[2]);
+    // 折点后：删去 4 m 以内的分点（末点是亭台口，不删）
+    while (k + 1 < pts.length - 1 && dist(pts[k + 1]) < D + 1.0) pts.splice(k + 1, 1);
+    // 折点前：同上（首点不删）
+    while (k - 1 > 0 && dist(pts[k - 1]) < D + 1.0) { pts.splice(k - 1, 1); k--; }
+    const dB = Math.min(D, dist(pts[k + 1]) - 0.8), dA = Math.min(D, dist(pts[k - 1]) - 0.8);
+    if (dA < 1.5 || dB < 1.5) continue;   // 腿太短：保持原样
+    const a = [T[0] - ui[0] * dA, 0, T[2] - ui[1] * dA], b = [T[0] + uo[0] * dB, 0, T[2] + uo[1] * dB];
+    const y = Math.max(T[1], needAt(a[0], a[2], ui[0], ui[1]), needAt(b[0], b[2], uo[0], uo[1]), needAt(T[0], T[2], ui[0], ui[1]));
+    a[1] = b[1] = T[1] = y;
+    pts.splice(k + 1, 0, b);
+    pts.splice(k, 0, a);
+  }
 }
 
 /** 爬山廊下的虎皮石护基：沿廊两侧从廊基下皮砌到地形以下，盖住坡地上的悬空/穿插 */

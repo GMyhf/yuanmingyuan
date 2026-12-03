@@ -444,8 +444,19 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
   const key = `${kind}:${dk.toFixed(3)}:${pal}:${grade}:${corner ? 1 : 0}:${hq === 'lo' ? 'lo' : hq ? 1 : 0}`;
   if (_dgCache.has(key)) return _dgCache.get(key);
   const mb = new MeshBuilder();
-  const A = atlasRect('swatch', (pal ? 'green' : 'blue') + grade, 4), B = atlasRect('swatch', (pal ? 'blue' : 'green') + grade, 4);
+  // 第 6 轮：内缩 4 → 1.5 像素，色块四周的金线（4 px）与晕色带落在构件轮廓上（原来内缩恰好把金线裁掉，读成平涂色块）；
+  // 中景（hq 'lo'）保持 4，免得远处被金线染黄
+  const ins = hq === 'lo' ? 4 : 1.5;
+  const A = atlasRect('swatch', (pal ? 'green' : 'blue') + grade, ins), B = atlasRect('swatch', (pal ? 'blue' : 'green') + grade, ins);
   const uA = () => A, uB = () => B;
+  // 只有构件正侧面（拱的 ±z 面、翘昂的 ±x 面）显示四周金线与晕色；顶面、底面、卷杀端面收进色块内部（纯底色）
+  const inner = (b0, r, axis) => {
+    const u0 = lerp(r[0], r[2], 0.17), u1 = lerp(r[0], r[2], 0.83), v0 = lerp(r[1], r[3], 0.17), v1 = lerp(r[1], r[3], 0.83);
+    for (let i = b0; i < mb.count; i++) {
+      if (Math.abs(mb.N.a[i * 3 + axis]) > 0.9) continue;
+      mb.U.a[i * 2] = clamp(mb.U.a[i * 2], u0, u1); mb.U.a[i * 2 + 1] = clamp(mb.U.a[i * 2 + 1], v0, v1);
+    }
+  };
   const steps = kind === 'qicai' ? 3 : kind === 'wucai' ? 2 : 0;
   const armH = 1.4 * dk, lvl = 2 * dk;
   // 斗：上方下收
@@ -493,6 +504,7 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
     extrudeXY(mb, prof, [], z - w / 2, z + w / 2);
     const r = uv();
     for (let i = b0; i < mb.count; i++) { mb.U.a[i * 2] = lerp(r[0], r[2], clamp((mb.P.a[i * 3] + L) / len, 0, 1)); mb.U.a[i * 2 + 1] = lerp(r[1], r[3], clamp((mb.P.a[i * 3 + 1] - y) / armH, 0, 1)); }
+    if (hq !== 'lo') inner(b0, r, 2);
   };
   // 翘/昂（沿 z 的出挑构件），从 z0 到 z1，可带下垂昂嘴
   const armZ = (z0, z1, y, w, uv, ang = false) => {
@@ -506,6 +518,7 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
     mb.pop();
     const r = uv();
     for (let i = b0; i < mb.count; i++) { mb.U.a[i * 2] = lerp(r[0], r[2], clamp((mb.P.a[i * 3 + 2] - z0) / (z1 - z0 + dk), 0, 1)); mb.U.a[i * 2 + 1] = lerp(r[1], r[3], clamp((mb.P.a[i * 3 + 1] - y + dk) / (armH + dk), 0, 1)); }
+    if (hq !== 'lo') inner(b0, r, 0);
   };
   // 坐斗
   dou(0, 0, 0, 3 * dk, 3 * dk, 2 * dk, uB, true);

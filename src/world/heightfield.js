@@ -293,6 +293,21 @@ function shoreNoise(x, z) {
   return amp * nShore.fbm2(x / 55, z / 55, 3) + 0.8 * noiseB.noise2(x / 14, z / 14) * (amp / 4);
 }
 
+// ---- 园外：昆明湖（landscape r6b，只在镜头 11 鸟瞰里看得到；园区 2 m 栅格之外，解析计算）
+const KM_BB = (() => {
+  const P = L.FAR.kunminghu?.poly || [];
+  const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
+  return P.length ? [Math.min(...xs) - 320, Math.min(...zs) - 320, Math.max(...xs) + 320, Math.max(...zs) + 320] : null;
+})();
+/** 昆明湖有符号距离（米，< 0 为水）；包围盒外返回 1e9 */
+export function kunmingSD(x, z) {
+  const K = L.FAR.kunminghu;
+  if (!K || !KM_BB || x < KM_BB[0] || x > KM_BB[2] || z < KM_BB[1] || z > KM_BB[3]) return 1e9;
+  let d = sdPolygon(x, z, K.poly) + 14 * nShore.fbm2(x / 160 + 9.1, z / 160, 3) + 3 * nShore.noise2(x / 40, z / 40);
+  if (K.island) d = Math.max(d, K.island[2] - Math.hypot(x - K.island[0], z - K.island[1]));
+  return d;
+}
+
 /** 不经缓存的精确水体 SDF */
 export function waterSDFExact(x, z) {
   const d = waterCore(x, z), r = regularWater(x, z);
@@ -328,7 +343,7 @@ function buildWaterGrid() {
 /** 水体有符号距离（米）：< 0 在水中，> 0 在岸上。由 terrain 定义，water 等模块据此取形。 */
 export function waterSDF(x, z) {
   const G = WATER_GRID;
-  if (x <= G.x0 || x >= G.x1 || z <= G.z0 || z >= G.z1) return Math.max(Math.min(waterCore(x, z), regularWater(x, z)), 50);
+  if (x <= G.x0 || x >= G.x1 || z <= G.z0 || z >= G.z1) return Math.min(Math.max(Math.min(waterCore(x, z), regularWater(x, z)), 50), kunmingSD(x, z));
   const g = WG || buildWaterGrid();
   const fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
   const i = Math.min(g.nx - 2, Math.floor(fx)), j = Math.min(g.nz - 2, Math.floor(fz));
@@ -451,6 +466,44 @@ function sampleFar(x, z) {
   return Math.max(0, cubic(row(j - 1), row(j), row(j + 1), row(j + 2), tz));
 }
 
+/**
+ * 万寿山（landscape r6b）：东西向长脊，脊顶略平、两端收；脊线偏北，南坡（前山）陡、北坡（后山）缓；
+ * 前山中轴（佛香阁）一带略隆起；坡面几道浅沟。临湖处收到 0（山脚直接入昆明湖）。
+ */
+function wanshouAt(x, z) {
+  const m = L.FAR.wanshoushan, R = L.FAR.wanshouRidge;
+  const u = (x - m.center[0]) / m.radius[0], v = (z - m.center[1]) / m.radius[1];
+  if (Math.abs(u) > 1.15 || v < -2.0 || v > 1.5) return 0;
+  const uw = u * (1 + 0.06 * nMtn2.noise2(z / 300, 3.3));
+  const a = Math.max(0, 1 - Math.abs(uw) ** 2.4) ** 0.9 * (1 + 0.07 * Math.exp(-((u / 0.22) ** 2)) - 0.08 * smoothstep(-0.2, -0.9, u));
+  if (a <= 0) return 0;
+  const dv = v - R.ridgeV - 0.08 * Math.sin(u * 2.6);
+  const w = dv > 0 ? R.south : R.north;
+  const c = Math.max(0, 1 - (dv / w) ** 2) ** 1.25;
+  if (c <= 0) return 0;
+  const gully = 1 - 0.14 * smoothstep(0.45, 0.85, nMtn.ridged2(x / 170, z / 120, 2)) * smoothstep(0.15, 0.5, Math.abs(dv));
+  let h = m.height * a * c * gully * (0.93 + 0.1 * nMtn2.fbm2(x / 240, z / 240, 3));
+  // 山脚入湖：离昆明湖岸 0–45 m 收到 0
+  h *= smoothstep(0, 45, kunmingSD(x, z));
+  return h;
+}
+/** 玉泉山（landscape r6b）：南北向长条，三峰（主峰玉峰塔、北峰妙高塔、南端低峰），峰间鞍部 */
+function yuquanAt(x, z) {
+  const m = L.FAR.yuquanshan, R = L.FAR.yuquanRidge;
+  const u = (x - m.center[0]) / m.radius[0], v = (z - m.center[1]) / m.radius[1];
+  if (Math.abs(u) > 1.7 || Math.abs(v) > 1.5) return 0;
+  // 山体底座：长条，脊线随峰略弯
+  const base = Math.max(0, 1 - Math.abs(v) ** 2.2) ** 1.1 * 0.5;
+  let pk = base;
+  for (const [px, pz, k] of R.peaks) {
+    const dx = (x - px) / (m.radius[0] * 0.62), dz = (z - pz) / (m.radius[1] * 0.3);
+    pk = Math.max(pk, k * Math.exp(-(dx * dx + dz * dz)) );
+  }
+  const c = Math.max(0, 1 - u * u / 2.4) ** 1.6;
+  const h = m.height * pk * c * (0.9 + 0.16 * nMtn2.fbm2(x / 200 + 3.7, z / 200, 3));
+  return Math.max(0, h);
+}
+
 /** 园外远景：西山、军都山、百望山、玉泉山、万寿山。园内返回 0。 */
 export function farLand(x, z) {
   const F = L.FAR;
@@ -465,10 +518,16 @@ export function farLand(x, z) {
     const env = mountainEnvelope(x, z);
     if (env > 1) h = env * clamp(0.3 + 0.55 * noiseA.ridged2(x / 5200, z / 5200, 4), 0.05, 1.1);
   }
-  // 低山丘：百望山、玉泉山、万寿山（土石小山，圆浑）
+  // landscape r6b：昆明湖一带是平原，西山山麓的缓坡尾巴在湖周 250 m 内收平（湖面与岸齐平，不成"火山口"）
+  if (h > 0) { const kd = kunmingSD(x, z); if (kd < 250) h *= smoothstep(0, 250, kd); }
+  // landscape r6b：万寿山、玉泉山按真实山形（长脊 / 三峰），其余低山丘圆浑
+  if (F.wanshouRidge) h = Math.max(h, wanshouAt(x, z));
+  if (F.yuquanRidge) h = Math.max(h, yuquanAt(x, z));
+  // 低山丘：百望山（以及没有专门山形时的玉泉山、万寿山）（土石小山，圆浑）
   for (const k of ['baiwangshan', 'yuquanshan', 'wanshoushan']) {
     const m = F[k];
     if (!m) continue;
+    if ((k === 'wanshoushan' && F.wanshouRidge) || (k === 'yuquanshan' && F.yuquanRidge)) continue;
     const q = Math.hypot((x - m.center[0]) / m.radius[0], (z - m.center[1]) / m.radius[1]);
     if (q > 1.6) continue;
     let base = m.height * Math.max(0, 1 - (q * q) / 2.56) ** 1.6 * (0.88 + 0.22 * nMtn2.fbm2(x / 260, z / 260, 3));

@@ -33,6 +33,7 @@ export async function test(engine) {
   if (engine.params.get('set') === '4') return testSet4(engine, put, groups, det, t0);
   if (engine.params.get('set') === '5') return testSet5(engine, put, groups, det, t0);
   if (engine.params.get('set') === '6') return testSet6(engine, put, groups, det, t0);
+  if (engine.params.get('set') === '7') return testSet7(engine, put, groups, det, t0);
   // 七开间歇山大殿（黄琉璃剪边绿心、五踩斗拱、和玺彩画、汉白玉台基栏杆）
   put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('hall7'), detail: det }), 0, 0, 0);
   // 卷棚歇山殿（灰瓦、苏式彩画、无斗拱、前廊）
@@ -232,6 +233,48 @@ async function testSet6(engine, put, groups, det, t0) {
       { pos: [-3, 1.6, 4.5], target: [-3, 1.4, -2], fov: 40 },        // 3 正吻正面（吻身浮雕）
       { pos: [-7.5, 2.4, 2.0], target: [-3, 1.5, -2], fov: 36 },      // 4 正吻 3/4（吻尾鳍瓣）
       { pos: [-0.6, 1.5, 9.5], target: [0, 0.45, 5.5], fov: 30 },     // 5 仙人正面
+    ],
+  };
+}
+
+// 第七组（第 6 轮补做）：釉色 / 漆色 / 宫墙红 对照。四座同形小殿（绿琉璃 + 朱红柱）各配一段宫墙，
+// 每座换一组颜色（v0 = 当前正式值；v1–v3 为候选，开发参数 cmp=1 时启用），用于在同一光照下横向比较。
+async function testSet7(engine, put, groups, det, t0) {
+  const { GLAZE, tileMaterial } = await import('../materials/glazed.js');
+  const { LACQUER_COLORS, lacquerMaterial } = await import('../materials/lacquer.js');
+  const { brickMaterial } = await import('../materials/brick.js');
+  const THREE = await import('three');
+  const cmp = engine.params.get('cmp') === '1';
+  // 候选：[绿琉璃 c, 朱红漆 c, 宫墙红 tint（乘在正式底色上）]
+  const VAR = [
+    null,
+    [[0.05, 0.125, 0.066], [0.27, 0.03, 0.019], [0.72, 0.62, 0.66]],
+    [[0.056, 0.118, 0.07], [0.24, 0.027, 0.017], [0.62, 0.58, 0.64]],
+    [[0.06, 0.11, 0.072], [0.21, 0.025, 0.016], [0.54, 0.56, 0.62]],
+  ];
+  VAR.forEach((v, i) => {
+    const hall = ARCH.buildHall({ bays: [3.6, 3.2], depth: 8, roof: 'xieshan', tiles: 'green', dougong: 'none', painting: 'xuanzi', platform: { height: 0.6, material: 'bluestone' }, rng: 'v7', detail: det });
+    const wall = ARCH.buildWall([[-8, 9], [8, 9]], { style: 'red', detail: det });
+    const g = new THREE.Group(); g.add(hall, wall);
+    if (cmp && v) {
+      GLAZE['_g' + i] = { ...GLAZE.green, c: v[0] };
+      LACQUER_COLORS['_r' + i] = { ...LACQUER_COLORS.red, c: v[1] };
+      g.traverse((m) => {
+        const k = m.userData?.matKey; if (!m.isMesh || !k) return;
+        if (k.startsWith('tile') && !k.startsWith('tile:yellow')) m.material = tileMaterial({ field: '_g' + i });
+        else if (k === 'red') m.material = lacquerMaterial({ color: '_r' + i });
+        else if (k === 'redwall') m.material = brickMaterial({ variant: 'red', tint: new THREE.Color(...v[2]).getHex() });
+      });
+    }
+    ARCH.placeOnSite(engine, g, [i * 22 - 33, 0, 0], 180);
+    engine.add(g);
+  });
+  console.log(`[arch_cn] set7 built in ${Math.round(performance.now() - t0)} ms (cmp ${cmp})`);
+  return {
+    views: [
+      { pos: [10, 30, 62], target: [0, 3, 0], fov: 42 },     // 0 俯视（镜头 4/5 的俯角）
+      { pos: [6, 4, 34], target: [0, 3, 6], fov: 55 },        // 1 平视（宫墙、柱）
+      { pos: [-30, 9, -30], target: [-22, 3, 0], fov: 50 },   // 2 自北看 v1 殿背面（柱、檐下）
     ],
   };
 }

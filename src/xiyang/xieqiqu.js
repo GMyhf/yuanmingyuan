@@ -126,7 +126,10 @@ export function buildXieqiqu(o = {}) {
   const yArcBot = yT - (nArc - 1) * hSt; // 弧段最后一级踏面高
   const yStair = (x, z) => yT + (yArcBot - yT) * Math.min(1, Math.max(0, thAt(x, z) / Th));
   // 拱洞（每侧两孔）：[中心角, 半宽 m, 起拱高 m]
-  const arches = [[0.40, 0.85, 1.55], [0.92, 0.75, 1.0]];
+  // r6 补：第二孔 0.92 → 0.72 rad、起拱 1.0 → 1.15 m。原位置在镜头 6 视线上正好落在阶脚内侧瓶墩（x ≈ tx + 4.9，近 3.9 m）
+  // 的正后方，被瓶墩和瓶饰遮去一半（round5 缺口 5）；0.72 处洞口投影整体落在瓶墩内侧，券脸与第一孔仍留约 8 cm 间隙，
+  // 洞顶 + 拱心石（≈ 2.4 m）仍低于该处踏面下沿（≈ 3.1 m）
+  const arches = [[0.40, 0.85, 1.55], [0.72, 0.75, 1.15]];
   const archTop = (th, r) => { // 返回该角度处洞口顶高（无洞 → null）
     for (const [c, hw, ys] of arches) {
       const u = (th - c) * r / hw; // 弧长 / 半宽

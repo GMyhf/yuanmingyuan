@@ -107,6 +107,27 @@ export async function build(engine) {
     }
     lionSlots.push(s);
   }
+  // 第 6 轮：arch-cn 近、远两套建筑各发一次狮位（台阶宽不同），同一座殿前会出现内外两对、四只一排
+  // （镜头 4 蓬岛宫门前）。同一排（同朝向、进深差 < 1 m）、中线相同（< 1.5 m）的几对只留最内一对。
+  {
+    const hall = lionSlots.filter((s) => s.tag === 'hall' || s.tag === 'tower' || !s.site);
+    const uv = (s) => { const f = (s.facing ?? 180) * D2R, d = [Math.sin(f), -Math.cos(f)]; return [s.pos[0] * d[1] - s.pos[2] * d[0], s.pos[0] * d[0] + s.pos[2] * d[1]]; };
+    const pairs = [];
+    for (let i = 0; i < hall.length; i++) for (let j = i + 1; j < hall.length; j++) {
+      const a = hall[i], b = hall[j];
+      if (Math.abs((a.facing ?? 180) - (b.facing ?? 180)) > 5) continue;
+      const [ua, va] = uv(a), [ub, vb] = uv(b);
+      if (Math.abs(va - vb) > 1 || Math.abs(ua - ub) > 30) continue;
+      pairs.push({ a, b, c: (ua + ub) / 2, v: (va + vb) / 2, w: Math.abs(ua - ub), f: a.facing ?? 180 });
+    }
+    const drop = new Set();
+    for (const p of pairs) for (const q of pairs) {
+      if (p === q || p.f !== q.f || Math.abs(p.v - q.v) > 1 || Math.abs(p.c - q.c) > 1.5) continue;
+      if (q.a === p.a || q.a === p.b || q.b === p.a || q.b === p.b) continue;
+      if (q.w < p.w - 1) { drop.add(p.a); drop.add(p.b); }
+    }
+    if (drop.size) { if (DBG) console.log(`[props] 去掉重复狮位 ${drop.size}`); for (let i = lionSlots.length - 1; i >= 0; i--) if (drop.has(lionSlots[i])) lionSlots.splice(i, 1); }
+  }
   if (lionSlots.length) {
     const lionM = mk('lionM', await lionLevels('m'));
     const lionF = mk('lionF', await lionLevels('f'));
@@ -123,6 +144,7 @@ export async function build(engine) {
       if (!free(x, z, 0.7)) continue;
       claim(x, z, 0.7);
       const h = 2.2 * Math.max(0.8, Math.min(1.4, s.size ?? 1));
+      if (DBG) console.log(`[props] lion ${s.site}/${s.building ?? s.tag} ${x.toFixed(1)},${z.toFixed(1)} f=${s.facing}`);
       (male ? lionM : lionF).add(place(x, groundY(s), z, s.facing, h), h);
     }
   }
@@ -156,7 +178,10 @@ export async function build(engine) {
     const [x, , z] = s.pos;
     // size：jiuzhou 用倍数（1.0–1.4），fuhai 用米（1.4–2.0）
     const sz = s.size ?? 1;
-    const h = k === 'vat' ? H.vat * Math.max(0.8, Math.min(1.4, sz)) : sz <= 1.45 && s.site && !s.kind ? H[k] * sz : Math.max(1.2, sz * (k === 'deer' ? 1.5 : 1.15));
+    let h = k === 'vat' ? H.vat * Math.max(0.8, Math.min(1.4, sz)) : sz <= 1.45 && s.site && !s.kind ? H[k] * sz : Math.max(1.2, sz * (k === 'deer' ? 1.5 : 1.15));
+    // 第 6 轮（director r6 镜头 5 第 2 条）：ref5 方壶台上的铜鹤、铜鹿画得很大，适度放大到仍合理的尺寸
+    // （鹤连座约 2.9 m、鹿连座约 2.8 m；真鹤立高约 1.5 m，御苑铜鹤多为 1.2–1.5 倍真身，再加 0.5 m 石座）
+    if (s.site === '方壶胜境' && (k === 'crane' || k === 'deer')) h = Math.min(k === 'crane' ? 2.95 : 2.8, h * (k === 'crane' ? 1.4 : 1.25));
     // 鼎 / 香炉的石座较宽：若挂点贴近台边，向台内退一点，免得石座悬出台沿
     let px = x, pz = z;
     if ((k === 'tripod' || k === 'censer') && s.pos[1] > heightAt(x, z) + 0.4) {
@@ -214,8 +239,8 @@ export async function build(engine) {
   };
   // 只落在铺地 / 甬路 / 台面上（不压建筑、墙、树池、栏杆）
   const softOk = (x, z, r) => engine.footprints.query(x, z, r).every((it) => /^(paving|path|fuhai-terrace)$/.test(it.tag));
-  const dress = (set, x, z, facing, h, r, lvl) => {
-    if (!softOk(x, z, r) || !free(x, z, r)) { if (DBG) console.log(`[props] dress skip ${set.name} ${x.toFixed(1)},${z.toFixed(1)} ${engine.footprints.query(x, z, r).map((it) => it.tag).join('/')}`); return false; }
+  const dress = (set, x, z, facing, h, r, lvl, ok = softOk) => {
+    if (!ok(x, z, r) || !free(x, z, r)) { if (DBG) console.log(`[props] dress skip ${set.name} ${x.toFixed(1)},${z.toFixed(1)} ${engine.footprints.query(x, z, r).map((it) => it.tag).join('/')}`); return false; }
     claim(x, z, r);
     set.add(place(x, surfH(x, z, lvl), z, facing, h), h);
     return true;
@@ -249,6 +274,49 @@ export async function build(engine) {
       for (const sx of [-1, 1]) {
         dress(vSets.tripod, ox + sx * 9.5, oz + 54.6, 180, 2.0, 0.75);
         dress(vSets.vat, ox + sx * 15.2, oz + 52.2, 180, 1.15, 0.8);
+        // 第 6 轮：ref5 中亭前（十字台南臂、踏跺两旁）一对铜鹤，与东西臂上 fuhai 的鹤、鹿凑成一组
+        dress(vSets.crane, ox + sx * 4.6, oz + 99.3, 180, 2.9, 0.55);
+      }
+    }
+    // 第 6 轮（director r6 镜头 2 第 2 条）：九州清晏岛南面临前湖的码头月台（圆明园殿前）是一块空白亮地。
+    // 按清宫殿前月台陈设：殿前踏跺两侧一对铜鼎、临水栏杆内两角一对铜鹤，御路 5 m 留空
+    // （jiuzhou r6 另在台心两侧推了一对太平缸、临水踏跺旁一对石灯，照常消费）。
+    {
+      const ls = (S.lion || []).filter((s) => s.site === '九州清晏' && s.building === '圆明园');
+      if (ls.length >= 2) {
+        const [a, b] = ls;
+        const f = (a.facing ?? 180) * D2R, dir = [Math.sin(f), -Math.cos(f)], left = [dir[1], -dir[0]];
+        const mx = (a.pos[0] + b.pos[0]) / 2, mz = (a.pos[2] + b.pos[2]) / 2;
+        const lvl = engine.registry.jiuzhou?.sites?.['九州清晏']?.level;
+        // 沿中轴向前找临水栏杆（水面 SDF < 1.2 m 处）
+        let bEnd = 0;
+        for (let t = 1; t < 30; t += 0.25) if (waterSDF(mx + dir[0] * t, mz + dir[1] * t) < 1.2) { bEnd = t; break; }
+        if (bEnd > 6) {
+          const at = (la, fb) => [mx + left[0] * la + dir[0] * fb, mz + left[1] * la + dir[1] * fb];
+          for (const sx of [-1, 1]) {
+            dress(vSets.tripod, ...at(sx * 6.2, 3.4), a.facing, 2.0, 0.75, lvl);
+            dress(vSets.crane, ...at(sx * 11.0, bEnd - 2.2), a.facing, 2.4, 0.55, lvl);
+          }
+        }
+      }
+    }
+    // 第 6 轮（director r6 镜头 4 第 2 条）：蓬岛瑶台南码头台面——fuhai 已在前后各放一对石灯，
+    // 再在台面前部两侧放一对亭式铜香炉，台面不再空。
+    {
+      const ll = (S.lantern || []).filter((s) => s.site === '蓬岛瑶台' && s.kind === 'stone');
+      // 前沿一对（size 1.4，码头前角）往台内收：x 取 0.74 倍（让开正面 9.6 m 大踏跺）、向北退 1.8 m，
+      // 正好落在前角石灯与后排石灯（±4.2）之间；高度直接取石灯挂点的台面高（位置由 fuhai 自己的码头挂点推出，
+      // 不查占地——码头同时登记了 pier / fuhai-revet，只防互相穿插）
+      const cx0 = ll.filter((s) => (s.size ?? 0) < 1.55);
+      if (cx0.length === 2) {
+        const mx = (cx0[0].pos[0] + cx0[1].pos[0]) / 2;
+        for (const fl of cx0) {
+          const x = mx + (fl.pos[0] - mx) * 0.74, z = fl.pos[2] - 1.8;
+          if (DBG) console.log(`[props] 蓬岛码头香炉 ${x.toFixed(1)},${z.toFixed(1)} free=${free(x, z, 0.6)}`);
+          if (!free(x, z, 0.6)) continue;
+          claim(x, z, 0.6);
+          vSets.censer.add(place(x, fl.pos[1], z, 180, 1.9), 1.9);
+        }
       }
     }
   }
@@ -359,6 +427,8 @@ export async function test(engine) {
       { pos: [12.5, 1.8, 4.2], target: [12.5, 1.0, 0], fov: 45 },  // 4 日晷 / 嘉量 / 缸
       { pos: [-5.5, 2.0, 3.0], target: [-5.5, 2.0, -1], fov: 45 }, // 5 匾额 + 宫灯
       { pos: [-6, 5, 30], target: [4, 0, 16], fov: 45 },           // 6 船
+      { pos: [-4.6, 3.4, 3.0], target: [-5, 3.3, 1.5], fov: 40 },  // 7 宫灯近景
+      { pos: [6.6, 2.4, 2.6], target: [6.6, 1.5, 0], fov: 40 },    // 8 铜鹤近景
     ],
   };
 }

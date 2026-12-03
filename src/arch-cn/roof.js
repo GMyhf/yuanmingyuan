@@ -425,7 +425,7 @@ export function buildRoof(kit, R) {
     for (const sg of [-1, 1]) {
       if (S.kind === 'facet' && sg < 0) continue; // 攒尖：每个面只画一侧的戗脊
       for (const [dA, dB] of hipStops) {
-        const n = Math.max(6, Math.round(20 * det));
+        const n = Math.max(6, Math.round(18 * det));   // 第 6 轮 20 → 18：抵消端头圆鼻多出的两圈截面
         const path = [], ups = [];
         for (let k = 0; k <= n; k++) {
           const d = lerp(dA, dB, k / n);
@@ -434,32 +434,45 @@ export function buildRoof(kit, R) {
           const F = frame(S, u - sg * 0.001, d);
           path.push(F.p); ups.push([0, 1, 0]);
         }
-        // 端头延伸并上翘（套兽之上的"脊头"）
-        const p0 = path[0], p1 = path[1];
+        // 第 6 轮：戗脊分"兽前 / 兽后"——戗兽以前（檐角一段）截面收到 0.64，端头不再是一块齐头大方墩，
+        // 而是三步收分、微微上翘的圆鼻（撺头 / 㧟头），仰视不再像一根粗方柱
+        const core = path.slice();
+        const nC = core.length;
+        const kB = Math.min(nC - 2, Math.round(nC * 0.55));   // 戗兽位置（core 下标）
+        const FRONT = 0.64;
+        const p0 = core[0], p1 = core[1];
         const ext = norm(sub(p0, p1));
-        path.unshift(add(add(p0, mul(ext, 0.2)), [0, 0.1, 0]));
+        const nose = far || det < 0.9 ? [[0.14, 0.05, 0.56]] : [[0.05, 0.012, 0.94], [0.1, 0.03, 0.8], [0.14, 0.05, 0.56]];   // 近景三步圆鼻，中远景一步
+        for (const [e, lift] of nose) path.unshift(add(add(p0, mul(ext, e)), [0, lift, 0]));
+        const nN = nose.length;
         const hh = type === 'cuanjian' ? smallH * 0.85 : smallH;
-        sweep(tile, path, ridgeProfile(smallW, hh), { up: [0, 1, 0], caps: true, aux: ridgeAux, scale: (i) => (i === 0 ? 0.6 : 1) });
+        const scaleAt = (i) => {
+          if (i < nN) return FRONT * nose[nN - 1 - i][2];
+          const k = i - nN;   // core 下标：兽前 FRONT，戗兽后两点内过渡到 1
+          return k <= kB ? FRONT : k >= kB + 2 ? 1 : FRONT + (1 - FRONT) * (k - kB) / 2;
+        };
+        // 端头圆鼻与檐角第一圈：截面下沿抬到屋面附近（原来埋入屋面的 0.15 m 伸出檐角后仰视像一根悬空方柱）
+        sweep(tile, path, ridgeProfile(smallW, hh), { up: [0, 1, 0], caps: true, aux: ridgeAux, scale: scaleAt, floor: (i) => (i <= nN ? -0.03 : -Infinity) });
         // 仙人走兽（沿戗脊前段，仙人在最前）
         if (nBeasts > 0 && det > 0.3) {
+          const hf = hh * FRONT;
           const step = Math.max(0.28, smallH * 0.55);
-          let acc = 0.45;
+          let acc = 0.4;
           let idx = 0;
-          for (let k = 1; k < path.length - 1 && idx <= nBeasts; k++) {
-            const seg = Math.hypot(...sub(path[k + 1], path[k]));
+          for (let k = 0; k < nC - 1 && idx <= nBeasts; k++) {
+            const seg = Math.hypot(...sub(core[k + 1], core[k]));
             while (acc < seg && idx <= nBeasts) {
               const t = acc / seg;
-              const p = add(path[k], mul(sub(path[k + 1], path[k]), t));
-              const dir = norm(sub(path[k], path[k + 1]));
-              beast(tile, add(p, [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * (idx === 0 ? 1.0 : 0.85), ridgeAux, false, idx === 0, bq, idx === 0 ? 'xianren' : BEAST_ORDER[(idx - 1) % BEAST_ORDER.length]);
+              const p = add(core[k], mul(sub(core[k + 1], core[k]), t));
+              const dir = norm(sub(core[k], core[k + 1]));
+              beast(tile, add(p, [0, hf - 0.04, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * (idx === 0 ? 1.0 : 0.85), ridgeAux, false, idx === 0, bq, idx === 0 ? 'xianren' : BEAST_ORDER[(idx - 1) % BEAST_ORDER.length]);
               idx++; acc += step;
             }
             acc -= seg;
           }
           // 戗兽
-          const kB = Math.min(path.length - 2, Math.round(path.length * 0.55));
-          const dir = norm(sub(path[kB - 1], path[kB + 1]));
-          beast(tile, add(path[kB], [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * 1.3, ridgeAux, true, false, bq);
+          const dir = norm(sub(core[kB - 1], core[kB + 1]));
+          beast(tile, add(core[kB], [0, hf - 0.04, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * 1.3, ridgeAux, true, false, bq);
         }
         // 套兽（角梁头）：painted 金/绿
         // 翼角：老角梁 + 仔角梁（随起翘上弯）+ 套兽 + 风铎

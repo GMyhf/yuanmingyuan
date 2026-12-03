@@ -13,7 +13,7 @@ import { captureHeightMap } from '../water/heightmap.js';
 import { OceanTile } from '../water/ocean.js';
 import { PlanarReflection } from '../water/reflection.js';
 import { createWaterSurface, createPoolWater, POOL_SHARED } from '../water/surface.js';
-import { scanWater, buildWaterGeometry, buildShoreWet, WATER_BOUNDS } from '../water/shore.js';
+import { scanWater, buildWaterGeometry, buildShoreWet, mergeWaterGeometry, WATER_BOUNDS } from '../water/shore.js';
 import { buildAquaticPlants, AQ_WIND } from '../water/plants.js';
 
 export const NEAR_BOUNDS = WATER_BOUNDS;
@@ -38,7 +38,14 @@ export async function build(engine) {
 
   // ---- 水面网格（只铺水系附近）
   const scan = scanWater(8);
-  const geo = buildWaterGeometry(scan, level, 14);
+  let geo = buildWaterGeometry(scan, level, 14);
+  // landscape r6b：园外昆明湖（镜头 11 鸟瞰）：16 m 粗网格，并入同一张水面网格
+  const KM = L.FAR.kunminghu;
+  if (KM) {
+    const xs = KM.poly.map((p) => p[0]), zs = KM.poly.map((p) => p[1]);
+    const kmScan = scanWater(16, [Math.min(...xs) - 64, Math.min(...zs) - 64, Math.max(...xs) + 64, Math.max(...zs) + 64]);
+    geo = mergeWaterGeometry(geo, buildWaterGeometry(kmScan, level, 24));
+  }
   const t2 = performance.now();
 
   // ---- 水生植物
@@ -58,6 +65,7 @@ export async function build(engine) {
   const wet = buildShoreWet(scan, near, { level, step: q.detail >= 1 ? 1.2 : 2.0 });
   engine.add(wet, { castShadow: false, receiveShadow: false });
   reflection.hidden.push(wet);
+  if (engine.params?.get?.('waterNoWet')) wet.visible = false;   // 调试：隐藏湿痕
   const t3 = performance.now();
 
   engine.onUpdate((t) => {

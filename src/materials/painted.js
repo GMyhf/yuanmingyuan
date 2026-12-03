@@ -465,7 +465,12 @@ function drawSwatch(P, name, x, y) {
   const fill = { blue: C.qing, green: C.lv, red: C.zhu, gold: C.gold, blueW: C.qing, greenW: C.lv, dark: '#2a2420', white: C.white, blueG: C.qing, greenG: C.lv, redG: C.zhu, paper: '#d9cfb2', bofeng: C.zhu, zhu: C.zhu }[name] || C.qing;
   P.rect(fill, x, y, s, s, name === 'gold');
   if (/W$/.test(name)) { P.rect(C.white, x, y, s, 3); P.rect(C.white, x, y + s - 3, s, 3); P.rect(C.white, x, y, 3, s); P.rect(C.white, x + s - 3, y, 3, s); P.rect(C.black, x + 3, y + 3, s - 6, 1.5); }
-  if (/G$/.test(name)) { P.goldRect(x, y, s, 4); P.goldRect(x, y + s - 4, s, 4); P.goldRect(x, y, 4, s); P.goldRect(x + s - 4, y, 4, s); }
+  if (/G$/.test(name)) {
+    // 第 6 轮：金线内加一道晕色（浅一色阶，斗拱"金线 + 晕"），4K 近景斗拱不再是平涂色块
+    const yun = { blueG: '#5b86ab', greenG: '#62a487', redG: '#b0442f' }[name];
+    if (yun) { P.rect(yun, x + 4, y + 4, s - 8, 5); P.rect(yun, x + 4, y + s - 9, s - 8, 5); P.rect(yun, x + 4, y + 4, 5, s - 8); P.rect(yun, x + s - 9, y + 4, 5, s - 8); }
+    P.goldRect(x, y, s, 4); P.goldRect(x, y + s - 4, s, 4); P.goldRect(x, y, 4, s); P.goldRect(x + s - 4, y, 4, s);
+  }
   if (name === 'feiTou') { // 飞椽头：绿地金万字
     P.rect(C.lv, x, y, s, s);
     P.goldLine(6, (g) => { const c = s / 2, r = s * 0.28; g.moveTo(x + c - r, y + c - r); g.lineTo(x + c, y + c - r); g.lineTo(x + c, y + c + r); g.lineTo(x + c + r, y + c + r); g.moveTo(x + c + r, y + c - r); g.lineTo(x + c + r, y + c); g.lineTo(x + c - r, y + c); g.lineTo(x + c - r, y + c + r); });
@@ -666,7 +671,7 @@ function atlasTextures() {
   drawDizhu(P, 1, ...RECTS['dizhu.1']);
   for (let k = 0; k < 8; k++) drawLeaf(P, k, ...RECTS['leaf.' + k]);
   const map = new THREE.CanvasTexture(cv);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16;   // 第 6 轮 8 → 16：掠射角下梁枋彩画不糊（渲染器按硬件上限截断）
   map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
   const mask = new THREE.CanvasTexture(mv);
   mask.colorSpace = THREE.NoColorSpace; mask.anisotropy = 8;

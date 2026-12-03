@@ -223,11 +223,23 @@ export async function buildFountains(engine, S, opts = {}) {
     stats.tris += A.geo.index.count / 3;
     const mouth = toWorld(m, A.spout);
     const near = jetSlots.some((j) => Math.hypot(j.pos[0] - mouth[0], j.pos[1] - mouth[1], j.pos[2] - mouth[2]) < 0.8);
-    if (!near && s.spout !== false) {
+    if ((kind === 'deer' || !near) && s.spout !== false) {   // 鹿的水柱束不看口边有没有 slot 喷口
       const d = dirWorld(m, A.spoutDir);
       const hd = Math.hypot(d[0], d[2]) || 1;
-      if (kind === 'deer') autoJets.push({ pos: mouth, dir: [d[0] * 0.15, 1, d[2] * 0.15], height: 1.6 * (s.size ?? DEER_H) / DEER_H, kind: 'vertical', pool: s.pool, radius: 0.016 });
-      else {
+      if (kind === 'deer') {
+        // r6 补：ref9（大水法铜版画）鹿身后是一束高过石龛中部的水柱，原来只有口中 2.6 m 的细喷，
+        // 在鹿角那 8 股散喷里读不出来。改成鹿角后方（颈背上方，从镜头看在鹿身后）一束竖喷：
+        // 中央主柱约 1.55 倍鹿高（顶落在石龛券洞内，不压券口），周围 4 股矮一些的副柱（错落的顶在主柱半腰散开），略向鹿后倾，水落在鹿身后的池里。
+        const k = (s.size ?? DEER_H) / DEER_H, H = s.size ?? DEER_H;
+        const back = dirWorld(m, [0, 0, -1]);
+        const c0 = toWorld(m, [0, 1.85, 0.4]);
+        autoJets.push({ pos: c0, dir: [back[0], 1, back[2]], height: 1.55 * H, kind: 'vertical', pool: s.pool, radius: 0.03 * Math.sqrt(k) });
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + 0.6;
+          const p = toWorld(m, [Math.cos(a) * 0.075, 1.83, 0.4 + Math.sin(a) * 0.075]);
+          autoJets.push({ pos: p, dir: [back[0] + (p[0] - c0[0]) * 3, 1, back[2] + (p[2] - c0[2]) * 3], height: H * (0.95 + 0.25 * ((i * 7) % 4) / 3), kind: 'vertical', pool: s.pool, radius: 0.02 * Math.sqrt(k) });
+        }
+      } else {
         // 猎犬：水柱射向鹿身（找最近的鹿），射中后落入池中
         let tgt = null, best = Infinity;
         for (const dd of S.deer || []) { const dist = Math.hypot(dd.pos[0] - mouth[0], dd.pos[2] - mouth[2]); if (dist < best) { best = dist; tgt = dd; } }

@@ -98,7 +98,7 @@ export const LOOKS = {
   //   标高 60 m）：北岸（约 400 m）保留颜色只略退，方壶（约 550 m）罩一层雾、只剩轮廓与金顶，再往北渐隐成一片水雾；
   //   岛与北岛（< 250 m）不受影响。雾色压成中性灰（uMistColor 1.4 → 0.95，不偏蓝）：纯白或偏蓝的雾在 4K 下
   //   会把远岸树冠和草地读成"雪景/挂霜"（4K high 扫描：out/jpg/lookdev/r5m、r5n）
-  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.0008, 300, 300, 250], uMistFar: [0.012, 330, 300, 60], uMistColor: [0.95, 0.95, 0.94] }, grade: { ...CN_GRADE } },
+  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.0008, 300, 300, 250], uMistFar: [0.007, 360, 350, 60], uMistColor: [0.84, 0.86, 0.86] }, grade: { ...CN_GRADE } },
   // 5 方壶胜境：向北偏东
   //   r4：中调提到 p50 ≈ 101（原 91）。云影扫描过：任何能压暗背山的偏移都会连带大半画面，画面发闷，故不用云影
   5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uCloudShadow: 0 }, grade: { ...CN_GRADE, ...LV(9, 33, 106, 201, 236), uLevelSlope: 4.2 } }, // 斜率上限 2.8 → 4.2：暗部（水 + 松林）挤在一起，原曲线拉不开

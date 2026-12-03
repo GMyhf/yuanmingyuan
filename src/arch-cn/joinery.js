@@ -209,7 +209,7 @@ export function at(mb, M, fn) { mb.push(); mb.m.copy(M); mb._upd(); fn(mb); mb.p
  * 木栏杆（平坐、曲桥、游廊、楼梯）。沿折线 pts [[x,y,z],…]（y = 栏杆底面，可倾斜）。
  * o:
  *   height: 0.95；postSp: 望柱间距（1.5）；style: 'xunzhang' 寻杖栏杆（上部净瓶、下部棂格）| 'hua' 花栏杆（整片棂格）
- *   pattern: 棂格图案（默认 wan）；cell: 0.16
+ *   pattern: 棂格图案（默认 wan）；cell: 0.16（格眼；第 3 轮可传更细的 0.1）；bar: 棂条宽（默认 cell×0.15，0.014~0.024）
  *   frame: 框架漆色材质键（'red'）；lattice: 棂格漆色（'green'）；accent: 净瓶/柱头颜色（'gold' 或漆色键，默认 lattice）
  *   detail；lod（far = 实心色板）；endPosts（true）；closed（首尾相连）
  */
@@ -254,7 +254,7 @@ export function woodRailing(kit, pts, o = {}) {
         // 棂格：按档宽取整的标准面板（缓存命中率高）
         const Wq = Math.max(0.1, Math.round(Wp * 20) / 20);
         const m = MS.clone().multiply(new THREE.Matrix4().makeTranslation(x0, yB, 0)).multiply(new THREE.Matrix4().makeScale(Wp / Wq, 1, 1));
-        if (det > 0.25) placePanel(kit, lk, m, Wq, yT - yB, { pattern: o.pattern || 'wan', cell: o.cell ?? 0.16, bar: 0.024, depth: 0.03, seed: 1, coarse: det < 0.9 });
+        if (det > 0.25) placePanel(kit, lk, m, Wq, yT - yB, { pattern: o.pattern || 'wan', cell: o.cell ?? 0.16, bar: o.bar ?? clamp((o.cell ?? 0.16) * 0.15, 0.014, 0.024), depth: 0.03, seed: 1, coarse: det < 0.9 });
         else at(kit.mb(lk), MS, (mb) => box(mb, [x0, yB, -0.012], [x1, yT, 0.012]));
         // 寻杖下的净瓶（荷叶墩）：每档两个
         if (style === 'xunzhang' && det > 0.3) {

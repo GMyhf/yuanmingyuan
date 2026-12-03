@@ -82,7 +82,7 @@ export function buildHall(o = {}) {
     let st = pf.steps;
     const sw = Math.min(b0 + 0.6, W);
     if (typeof st === 'string') st = st === 'none' ? [] : st === 'both' ? [{ side: 'front', width: sw }, { side: 'back', width: sw }] : st === 'all' ? [{ side: 'front', width: sw }, { side: 'back', width: sw }, { side: 'left', width: Math.min(2.4, D * 0.5) }, { side: 'right', width: Math.min(2.4, D * 0.5) }] : [{ side: 'front', width: sw }];
-    platform(kit, { x0: -px, x1: px, z0: -pz, z1: pz, h: yP, material: pf.material, balustrade: pf.balustrade, steps: st, detail: det });
+    platform(kit, { x0: -px, x1: px, z0: -pz, z1: pz, h: yP, material: pf.material, balustrade: pf.balustrade, sumeru: pf.sumeru, steps: st, detail: det, lod });
   }
   const zF = D / 2, zB = -D / 2;
   const slots = { plaque: [], lion: [], urn: [], lantern: [] };
@@ -182,7 +182,9 @@ export function buildHall(o = {}) {
     for (const x of xs) column(kit, x, zFac, yP, H, r * 0.95, { color: colColor, detail: det, baseKey: 'bluestone' });
     // 廊内枋 + 穿插枋
     for (let i = 0; i < xs.length - 1; i++) paintedBeam(kit, xs[i], xs[i + 1], yP + H - 0.55, yP + H - 0.05, zFac, r * 1.3, paint, 2);
-    for (const x of xs) paintedBeam(kit, -0.12, 0.12, yP + H - 0.85, yP + H - 0.55, 0, 0.18, paint, 2, { matrix: new THREE.Matrix4().makeRotationY(PI / 2).setPosition(x, 0, (zF + zFac) / 2), faces: {} });
+    // 穿插枋：檐柱 → 金柱（沿进深方向，跨整个廊深）
+    const hp = (zF - zFac) / 2 - r * 0.6;
+    if (hp > 0.1) for (const x of xs) paintedBeam(kit, -hp, hp, yP + H - 0.85, yP + H - 0.55, 0, 0.18, paint, 2, { matrix: new THREE.Matrix4().makeRotationY(PI / 2).setPosition(x, 0, (zF + zFac) / 2) });
   }
   const leafRect = atlasRect('leaf', leafPattern, 2);
   const facadeTop = tiers === 2 ? yP + H : (porch > 0 ? yP + H - 0.55 : yTop);
@@ -226,11 +228,19 @@ export function buildHall(o = {}) {
   if (porch > 0 || tiers === 2) {
     const S0 = roofInfo.slopes.find((s) => s.kind === 'main') || roofInfo.slopes[0];
     const yU = (z) => roofInfo.height(S0, S0.eave - z) - 0.28;
+    // 两端被撒头坡（歇山/庑殿的侧坡）压低：上沿取正坡与侧坡下皮的较低者，避免板角从侧坡上穿出
+    const sideS = roofInfo.slopes.find((s) => s.kind === 'side');
+    const ySide = (x) => {
+      if (!sideS) return 1e9;
+      const d = sideS.eave - Math.abs(x);
+      return d >= 0 && d <= sideS.dEnd() ? roofInfo.height(sideS, d) - 0.28 : 1e9;
+    };
     for (const [z, f] of [[zFac, 1], [zBac, -1]]) {
-      const y0 = facadeTop - 0.02, y1 = Math.max(y0 + 0.1, yU(Math.abs(z)) + 0.05);
-      const mb = kit.mb('red');
-      if (f > 0) mb.quad([xFacL, y0, z], [xFacR, y0, z], [xFacR, y1, z], [xFacL, y1, z], null, [0.3, 0, 0, 0]);
-      else mb.quad([xFacR, y0, z], [xFacL, y0, z], [xFacL, y1, z], [xFacR, y1, z], null, [0.3, 0, 0, 0]);
+      const y0 = facadeTop - 0.02, yM = yU(Math.abs(z)) + 0.05;
+      const pts = [[xFacL, y0, z], [xFacR, y0, z]];
+      const ns = 16;
+      for (let k = 0; k <= ns; k++) { const x = lerp(xFacR, xFacL, k / ns); pts.push([x, Math.max(y0 + 0.02, Math.min(yM, ySide(x))), z]); }
+      polygon(kit.mb('red'), pts, [0, 0, f], null, [0.3, 0, 0, 0]);
     }
   }
   // ---------------- 匾额

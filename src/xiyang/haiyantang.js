@@ -7,7 +7,7 @@ import { box, sweep, surface, lathe, ellipsoid, lerp, fbm3 } from './geom.js';
 import { columnGeometry } from './orders.js';
 import { facade, entablatureProfile, bandProfile, plinthProfile, balustrade, stairs, moulding, wallWithHoles } from './elements.js';
 import { hipRoof } from './roof.js';
-import { pavedSlab, poolBasin, flatPoly, offsetPoly, orient } from './site.js';
+import { pavedSlab, poolBasin, flatPoly, offsetPoly, orient, skirt } from './site.js';
 import { finial, shell, cScroll, cartouche, rosette, garland, raisedPanel, sg } from './ornament.js';
 import { addTopiary } from './topiary.js';
 
@@ -120,46 +120,44 @@ export function buildHaiyantang(o = {}) {
     // 上跑下的实体
     box(B.marble, [Math.min(s * 4.6, s * xM0), 0, 0.3], [Math.max(s * 4.6, s * xM0), yM, 3.9], 0, [0.1, 0, 0.3, 3.05]);
     // 中间平台
-    const x1 = s * (xM0 + 4.2);
+    const x1 = s * (xM0 + 5.0); // r3：中间平台加宽（下跑台阶 4.8 m 宽）
     box(B.marble, [Math.min(s * xM0, x1), 0, 0.3], [Math.max(s * xM0, x1), yM - 0.18, 8.0], 0, [0.1, 0, 0.3, 3.05]);
     box(B.stone, [Math.min(s * xM0, x1) - 0.1, yM - 0.18, 0.2], [Math.max(s * xM0, x1) + 0.1, yM, 8.1], 0.03, [0, 0.5, 0, 5.1]);
   }
-  // 下跑（r2）：弧形大台阶——自中间平台西缘向西下行，并向外侧弯出 60°（ref8 两翼环抱水池的弧形台阶）
-  const lenL = Math.round(yM / rise) * tread;
-  const xL = xM0 + 2.1, Th = Math.PI / 3, Rl = lenL / Th, sw = 1.9;
+  // 下跑（r3）：更宽（4.8 m）更长（20 级 × 0.42 m）的弧形大台阶——自中间平台西缘向西下行并向外弯出 60°，
+  // 两跑的脚落在广场两侧（ref8：两翼环抱扇形水池，阶脚外展到画面 0.2/0.8）
+  const riseL = 0.15, treadL = 0.42;
+  const lenL = Math.round(yM / riseL) * treadL;
+  const xL = xM0 + 2.5, Th = Math.PI / 3, Rl = lenL / Th, sw = 2.4;
   const arcXZ = (s, th, r) => [s * (xL + Rl - r * Math.cos(th)), 8.0 + r * Math.sin(th)];
   const thOf = (x, z) => Math.atan2(z - 8.0, xL + Rl - Math.abs(x));
   const yArc = (x, z) => (z < 8.0 ? yM : yM * (1 - Math.min(1, Math.max(0, thOf(x, z) / Th))));
   {
-    const n = Math.round(yM / rise), hS = yM / n;
+    const n = Math.round(yM / riseL), hS = yM / n;
     for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
       const t0 = (i / n) * Th, t1 = ((i + 1) / n) * Th;
       const q = [arcXZ(s, t0, Rl - sw), arcXZ(s, t0, Rl + sw), arcXZ(s, t1 + 0.004, Rl + sw), arcXZ(s, t1 + 0.004, Rl - sw)];
       const yt = yM - i * hS;
       const mb = B.stone;
       flatPoly(mb, orient(q), yt, [0.05, 0.5, 0, 5.06]);
-      // 踢面（朝下行方向）与两侧
       const [a0, a1, a2, a3] = q;
       for (const [u, v] of [[a3, a2], [a1, a0]]) {
         mb.quadP([u[0], 0, u[1]], [v[0], 0, v[1]], [v[0], yt, v[1]], [u[0], yt, u[1]], [0.1, 0.35, 0.2, 0]);
         mb.quadP([v[0], 0, v[1]], [u[0], 0, u[1]], [u[0], yt, u[1]], [v[0], yt, v[1]], [0.1, 0.35, 0.2, 0]);
       }
-      // 踏步前缘的圆线（踏面出沿）
     }
   }
   // 台阶栏杆：上跑与弧形下跑都做成"跌水栏"——阶梯状实心栏墩，墩顶凿水槽，水自上而下一级级跌落入生肖池
   const yUpper = (x) => yM + (yL - yM) * Math.min(1, Math.max(0, (xM0 - Math.abs(x)) / lenU));
+  const innerArc = (s) => { const r = []; for (let k = 0; k <= 12; k++) r.push(arcXZ(s, (k / 12) * Th, Rl + sw + 0.15)); return r; };
   for (const s of [-1, 1]) {
-    const inner = [], outer = [];
-    for (let k = 0; k <= 10; k++) { const th = (k / 10) * Th; inner.push(arcXZ(s, th, Rl + sw + 0.15)); outer.push(arcXZ(s, th, Rl - sw - 0.15)); }
-    // 上跑：内侧（台阶与平台之间）跌水栏
+    const inner = innerArc(s), outer = [];
+    for (let k = 0; k <= 12; k++) outer.push(arcXZ(s, (k / 12) * Th, Rl - sw - 0.15));
     cascadeRail(B, [[s * 4.6, 4.0], [s * xM0, 4.0]], yUpper, 1.1, jets, '海晏堂生肖池', d);
     balustrade(B, [[s * xM0, 4.0], [s * (xM0 - 0.2), 8.0 - 0.1]], yM, 1.1, { postEvery: 4, solid: true, detail: d });
-    // 下跑：内侧跌水栏（沿弧），外侧实心雕花栏
     cascadeRail(B, [[s * (xM0 - 0.2), 8.0 - 0.1], ...inner], yArc, 1.1, jets, '海晏堂生肖池', d);
-    balustrade(B, [[s * (xM0 + 4.1), 0.4], [s * (xM0 + 4.1), 8.0], ...outer.slice(1)], yArc, 1.1, { postEvery: 2.3, finial: 'urn', finialH: 0.9, solid: true, detail: d });
-    // 弧形台阶下的实心台体外墙（挡住阶下空腔）
-    for (let k = 0; k < 10; k++) {
+    balustrade(B, [[s * (xM0 + 4.9), 0.4], [s * (xM0 + 4.9), 8.0], ...outer.slice(1)], yArc, 1.1, { postEvery: 2.3, finial: 'urn', finialH: 0.9, solid: true, detail: d });
+    for (let k = 0; k < 12; k++) {
       const [x0, z0] = outer[k], [x1, z1] = outer[k + 1];
       const y0 = yArc(x0, z0), y1 = yArc(x1, z1);
       B.marble.quadP([x0, 0, z0], [x1, 0, z1], [x1, y1, z1], [x0, y0, z0], [0.15, 0.2, 0.3, 3.04]);
@@ -168,45 +166,47 @@ export function buildHaiyantang(o = {}) {
   }
   balustrade(B, [[-4.6, 0.4], [-4.6, lz], [4.6, lz], [4.6, 0.4]], yL, 1.1, { postEvery: 3, finial: 'urn', finialH: 1.0, solid: true, detail: d });
 
-  // ------------------------------------------------------------------ 十二生肖水池
-  const pz0 = lz, pz1 = 8.0 + lenL - 0.5, px = xM0 - 0.4;
+  // ------------------------------------------------------------------ 十二生肖水池（r3：扇形）
+  // ref8：池后窄（平台正面下的叠石与大贝壳）、向前张开；两侧斜边是阶梯形的生肖台座（每侧六座，自后向前
+  // 逐级降低），前缘是外凸的卷草浪纹池沿，池前沿正中立花瓶喷泉。
+  const pz0 = lz;
+  const P0 = [5.2, lz + 0.3], P1 = [13.2, 16.2]; // 右侧（+X）台座斜边：后端 → 前端
+  const zFront = (x) => P1[1] + 2.3 * Math.cos((Math.PI / 2) * Math.min(1, Math.abs(x) / P1[0])) ** 0.8;
   // 池后壁（平台正面）：大贝壳喷泉 + 双鱼
   {
     const mb = B.carved;
-    mb.push(); mb.translate(0, 1.4, lz + 0.05); mb.rotateX(-0.25); shell(mb, 2.4, { depth: 1.0, ribs: 15, ang: Math.PI * 0.95, detail: d }); mb.pop();
-    // 贝壳承盘（半碗）
+    mb.push(); mb.translate(0, 1.6, lz + 0.05); mb.rotateX(-0.25); shell(mb, 2.6, { depth: 1.1, ribs: 15, ang: Math.PI * 0.95, detail: d }); mb.pop();
     surface(mb, (u, v, out) => {
-      const a = Math.PI * u, rr = 2.0 * Math.sin((v * Math.PI) / 2);
-      out[0] = Math.cos(a) * rr; out[1] = 1.4 - 0.9 * Math.cos((v * Math.PI) / 2); out[2] = lz + Math.sin(a) * rr * 0.8;
+      const a = Math.PI * u, rr = 2.2 * Math.sin((v * Math.PI) / 2);
+      out[0] = Math.cos(a) * rr; out[1] = 1.6 - 0.9 * Math.cos((v * Math.PI) / 2); out[2] = lz + Math.sin(a) * rr * 0.8;
     }, 20, 6, { aux: (u, v) => [0.2 + 0.4 * Math.abs(Math.sin(u * Math.PI * 12)), 0.2, 0.2, 0] });
     mb.push(); mb.translate(0, yL - 1.6, lz + 0.05); cartouche(mb, 1.8, 1.5, { detail: d }); mb.pop();
     mb.push(); mb.translate(0, yL - 2.9, lz + 0.05); rosette(mb, 0.5, { petals: 10, detail: d }); mb.pop();
-    jets.push({ pos: [0, 3.9, lz + 0.6], dir: [0, 0.3, 1], height: 2.0, kind: 'arc', pool: '海晏堂生肖池' });
-    // 贝壳下的叠石（水中）
+    jets.push({ pos: [0, 4.2, lz + 0.7], dir: [0, 0.3, 1], height: 2.2, kind: 'arc', pool: '海晏堂生肖池' });
+    // 贝壳下的叠石堆（ref8：横贯池后的一大片叠石）
     const rk = B.stone;
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * Math.PI, rr = 1.6 + (i % 3) * 0.7;
-      rk.push(); rk.translate(Math.cos(a) * rr, 0.3, lz + 1.2 + Math.sin(a) * rr * 0.7); rk.rotateY(i * 1.3);
-      rock(rk, 0.7 + (i % 2) * 0.3, 0.5 + (i % 3) * 0.2, 0.6, i * 1.7, d); rk.pop();
+    for (let i = 0; i < 17; i++) {
+      const t = i / 16, x = (t - 0.5) * 10.5 * (0.8 + 0.2 * Math.sin(i * 2.1)), zz = lz + 1.0 + (i % 3) * 0.75 + Math.abs(t - 0.5) * 1.2;
+      rk.push(); rk.translate(x, 0.25, zz); rk.rotateY(i * 1.3);
+      rock(rk, 0.75 + (i % 2) * 0.35, 0.55 + (1 - Math.abs(t - 0.5) * 2) * 0.6 + (i % 3) * 0.15, 0.65, i * 1.7, d); rk.pop();
     }
   }
-  // 池体：后半为矩形（两侧是台座墙），前缘做成卷草曲线
-  const outline = [];
-  outline.push([-px, pz0 + 0.3], [px, pz0 + 0.3]);
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, x = lerp(px, -px, t);
-    const z = pz1 + 1.6 * Math.sin(Math.PI * t) ** 0.5 + 1.1 * Math.sin(Math.PI * t * 3) * Math.sin(Math.PI * t);
-    outline.push([x, z]);
+  // 池体轮廓：后沿 → 右斜边 → 前缘卷草曲线 → 左斜边
+  const outline = [[-P0[0], P0[1]], [P0[0], P0[1]], [P1[0], P1[1]]];
+  for (let i = 1; i < 28; i++) {
+    const t = i / 28, x = lerp(P1[0], -P1[0], t);
+    outline.push([x, zFront(x) + 0.45 * Math.sin(Math.PI * t * 6) * Math.sin(Math.PI * t)]);
   }
+  outline.push([-P1[0], P1[1]]);
   const lvl = poolBasin(B, outline, 0, { rim: 0.55, curbW: 0.5 });
-  // (r2) 池前沿卷草浮雕：沿弧形池壁外侧一列 S/C 形卷草（ref8 池沿的海兽卷浪纹），压顶上间隔放卷草饰
+  // 池前沿卷草浮雕（外侧）
   {
     const cv = B.carved;
     const front = outline.slice(2);
     for (let i = 1; i < front.length - 1; i++) {
       const [x0, z0] = front[i - 1], [x1, z1] = front[i + 1], [x, z] = front[i];
       let nx = z1 - z0, nz = -(x1 - x0); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-      if (nx * (x - 0) + nz * (z - (pz0 + pz1) / 2) < 0) { nx = -nx; nz = -nz; }
+      if (nx * x + nz * (z - 10) < 0) { nx = -nx; nz = -nz; }
       const ang = Math.atan2(nx, nz), seg = Math.hypot(x1 - x0, z1 - z0) * 0.5;
       cv.push(); cv.translate(x + nx * 0.13, 0.08, z + nz * 0.13); cv.rotateY(ang);
       cScroll(cv, [-seg * 0.45, 0.32], [seg * 0.45, 0.14], 0.11, { kind: i % 2 ? 'S' : 'C', side: i % 4 < 2 ? 1 : -1, w: 0.1, t: 0.08 });
@@ -219,41 +219,69 @@ export function buildHaiyantang(o = {}) {
     }
   }
   pools.push({ name: '海晏堂生肖池', outline: offsetPoly(orient(outline), -0.5), level: lvl });
-  // 池两侧的生肖台（六座一排，墙顶台座），面向池中轴
-  const zTop = 1.9;
+  // 生肖台：沿两条斜边，每侧六级阶梯形台座（后高前低），台座外侧一直填到台阶内栏下
   for (const s of [-1, 1]) {
-    const xw = s * (px - 0.9);
-    box(B.marble, [Math.min(xw, s * px) - (s < 0 ? 0.6 : 0), 0, pz0 + 0.4], [Math.max(xw, s * px) + (s > 0 ? 0.6 : 0), zTop - 0.6, pz1 - 0.2], 0, [0.15, 0.2, 0.3, 3.04]);
-    // 墙面镶板
+    const inner = innerArc(s);
+    // 斜边上某 z 处的外侧界：z < 8 时为中间平台内缘，之后为弧形下跑内沿（向里收 0.25 m）
+    const xOut = (z) => {
+      if (z <= 8) return xM0 - 0.25;
+      for (let k = 0; k < inner.length - 1; k++) {
+        const [xa, za] = inner[k], [xb, zb] = inner[k + 1];
+        if (z >= za && z <= zb) return Math.abs(lerp(xa, xb, (z - za) / (zb - za || 1))) - 0.25;
+      }
+      return Math.abs(inner[inner.length - 1][0]) - 0.25;
+    };
+    const dx = P1[0] - P0[0], dz = P1[1] - P0[1], dl = Math.hypot(dx, dz);
+    const nx = -s * dz / dl, nz = dx / dl; // 斜边内法线（朝池心、略朝前）
+    const facing = ((Math.atan2(nx, -nz) * 180) / Math.PI + 360) % 360;
     for (let i = 0; i < 6; i++) {
-      const zc = lerp(pz0 + 1.6, pz1 - 1.4, i / 5);
-      const mb = B.carved;
-      mb.push(); mb.translate(xw - s * 0.62, (zTop - 0.6) / 2 + 0.1, zc); mb.rotateY(s > 0 ? -Math.PI / 2 : Math.PI / 2);
-      raisedPanel(mb, -0.75, -0.45, 0.75, 0.45, { fp: 0.05, rosette: true, detail: 0.5 });
-      mb.pop();
-      // 台座：须弥座式（下枭 + 束腰 + 上枭）
-      box(B.marble, [xw - 0.6, zTop - 0.6, zc - 0.65], [xw + 0.6, zTop - 0.45, zc + 0.65], 0.03, [0.1, 0.4, 0.2, 0]);
-      box(B.marble, [xw - 0.48, zTop - 0.45, zc - 0.52], [xw + 0.48, zTop - 0.15, zc + 0.52], 0.02, [0.3, 0.2, 0.3, 0]);
-      box(B.marble, [xw - 0.58, zTop - 0.15, zc - 0.62], [xw + 0.58, zTop, zc + 0.62], 0.03, [0.1, 0.5, 0.2, 0]);
-      // 生肖序号：南侧（+X）子寅辰午申戌，北侧（-X）丑卯巳未酉亥；自池前（西）向后排列
+      const t0 = i / 6, t1 = (i + 1) / 6;
+      const A = [s * lerp(P0[0], P1[0], t0), lerp(P0[1], P1[1], t0)], Bq = [s * lerp(P0[0], P1[0], t1), lerp(P0[1], P1[1], t1)];
+      const hTop = lerp(2.55, 1.35, i / 5);
+      const poly = orient([A, Bq, [s * Math.max(Math.abs(Bq[0]) + 0.6, xOut(Bq[1])), Bq[1]], [s * Math.max(Math.abs(A[0]) + 0.6, xOut(A[1])), A[1]]]);
+      // 台身 + 压顶（压顶向池内挑出 0.12 m）
+      flatPoly(B.marble, poly, hTop - 0.16, [0.1, 0.3, 0.2, 0]);
+      skirt(B.marble, poly, 0, hTop - 0.16, [0.15, 0.25, 0.3, 3.04]);
+      const cap = orient(offsetPoly(poly, 0.12));
+      flatPoly(B.stone, cap, hTop, [0, 0.5, 0, 0]);
+      skirt(B.stone, cap, hTop - 0.16, hTop, [0.1, 0.5, 0.2, 0]);
+      // 正面（朝池）凸起镶板
+      const mx = (A[0] + Bq[0]) / 2, mz = (A[1] + Bq[1]) / 2, segL = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]);
+      const cv = B.carved;
+      cv.push(); cv.translate(mx, 0, mz); cv.rotateY(Math.atan2(nx, nz));
+      raisedPanel(cv, -segL / 2 + 0.25, 0.75, segL / 2 - 0.25, hTop - 0.4, { fp: 0.05, rosette: true, detail: 0.5 });
+      cv.pop();
+      // 台座（须弥座）+ 生肖：坐在台面靠池一侧
+      const zc = [mx + nx * -0.85 * 1, mz + nz * -0.85];
+      const px2 = mx - nx * 0.85, pz2 = mz - nz * 0.85;
+      void zc;
+      B.push(); B.translate(px2, hTop, pz2); B.rotateY(Math.atan2(nx, nz));
+      box(B.marble, [-0.62, 0, -0.62], [0.62, 0.14, 0.62], 0.03, [0.1, 0.4, 0.2, 0]);
+      box(B.marble, [-0.5, 0.14, -0.5], [0.5, 0.42, 0.5], 0.02, [0.3, 0.2, 0.3, 0]);
+      box(B.marble, [-0.6, 0.42, -0.6], [0.6, 0.56, 0.6], 0.03, [0.1, 0.5, 0.2, 0]);
+      B.pop();
+      // 生肖序号：南侧（+X）子寅辰午申戌，北侧（-X）丑卯巳未酉亥；自池后向前排列
       const k = s > 0 ? i * 2 : i * 2 + 1;
-      zodiac.push({ pos: [xw, zTop, zc], facing: s > 0 ? 270 : 90, size: 1.5, index: k });
-      jets.push({ pos: [xw - s * 0.5, zTop + 1.0, zc], dir: [-s * 0.8, 0.45, 0], height: 1.2, kind: 'arc', pool: '海晏堂生肖池' });
+      const zy = hTop + 0.56;
+      zodiac.push({ pos: [+px2.toFixed(3), zy, +pz2.toFixed(3)], facing, size: 1.6, index: k });
+      // 口中喷水：射向池心（ref8 时辰喷水），弧线落在池中
+      jets.push({ pos: [px2 + nx * 0.45, zy + 1.3, pz2 + nz * 0.45], dir: [nx * 0.85, 0.42, nz * 0.85], height: 1.0, kind: 'arc', pool: '海晏堂生肖池' });
     }
   }
-  // 池前花瓶喷泉
+  // 池前花瓶喷泉（前缘正中，压在池沿上）
+  const pz1 = zFront(0) - 0.6;
   {
-    const z = pz1 + 2.4, mb = B.carved;
+    const z = pz1, mb = B.carved;
     mb.push(); mb.translate(0, 0, z);
     lathe(mb, [[1.1, 0, 0.3, 0, true], [1.1, 0.5], [0.6, 0.7], [0.45, 1.2], [0.9, 1.6], [1.7, 1.85, 0, 0.4], [1.75, 2.0, 0, 0.5, true], [1.5, 2.0, 0.3, 0, true], [1.2, 1.85, 0.5, 0, true], [0.0001, 1.85]].map(([r, y, c, e, s]) => [r, y, c ?? 0, e ?? 0, s]), sg(d, 16, 32), {});
     mb.pop();
-    jets.push({ pos: [0, 2.2, z], dir: [0, 1, 0], height: 3.5, kind: 'tier', pool: '海晏堂生肖池', rim: 1.72, lip: 2.0 });
+    jets.push({ pos: [0, 2.2, z], dir: [0, 1, 0], height: 3.8, kind: 'tier', pool: '海晏堂生肖池', rim: 1.72, lip: 2.0 });
   }
-  // 两侧鱼形 / 海兽喷口（池前缘）
-  for (const s of [-1, 1]) jets.push({ pos: [s * 4.5, 0.75, pz1 + 1.2], dir: [-s * 0.2, 0.6, -0.8], height: 1.5, kind: 'arc', pool: '海晏堂生肖池' });
+  // 两侧海兽喷口（池前缘）
+  for (const s of [-1, 1]) jets.push({ pos: [s * 5.5, 0.75, zFront(s * 5.5) - 0.4], dir: [-s * 0.25, 0.6, -0.8], height: 1.5, kind: 'arc', pool: '海晏堂生肖池' });
   // ------------------------------------------------------------------ 广场两角的雕花大台座
   for (const s of [-1, 1]) {
-    const x = s * 17, z = 22; // r2：内收到池前两侧（ref8 中落在画面 0.08/0.92）
+    const x = s * 21.5, z = 22.5; // r3：随外展的下跑台阶外移（ref8 中落在画面 0.08/0.92）
     B.push(); B.translate(x, 0, z);
     box(B.marble, [-2.6, 0, -2.6], [2.6, 0.6, 2.6], 0.04, [0.2, 0.3, 0.2, 0]);
     box(B.marble, [-2.1, 0.6, -2.1], [2.1, 3.6, 2.1], 0.02, [0.1, 0.2, 0.4, 3.05]);
@@ -262,20 +290,29 @@ export function buildHaiyantang(o = {}) {
       B.push(); B.rotateY(r); B.translate(0, 0, 2.1);
       const mb = B.carved; cartoucheAt(mb, 0, 2.1, 1.9, 2.2, d); B.pop();
     }
-    // 上部收分的雕饰方锥 + 花瓶
-    lathe(B.marble, [[1.6, 4.3, 0.2, 0, true], [1.25, 5.6], [0.8, 6.6, 0, 0.3, true], [0.95, 6.7, 0, 0.5, true], [0.0001, 6.7]], 4, { a0: Math.PI / 4, a1: Math.PI / 4 + Math.PI * 2 });
-    const mb = B.carved; mb.push(); mb.translate(0, 6.7, 0); finial(mb, 3.0, 'urn', { detail: d }); mb.pop();
+    // r3：上部改为两级收分的方座（四面卷草垂花）+ 大花瓶（ref8 广场两角的雕花瓶台；原来的 4 段旋转体着平滑法线后像一口钟）
+    box(B.marble, [-1.55, 4.3, -1.55], [1.55, 5.6, 1.55], 0.03, [0.1, 0.3, 0.3, 0]);
+    box(B.carved, [-1.75, 5.6, -1.75], [1.75, 5.85, 1.75], 0.04, [0.1, 0.5, 0.2, 0]);
+    box(B.marble, [-1.15, 5.85, -1.15], [1.15, 6.5, 1.15], 0.03, [0.1, 0.3, 0.3, 0]);
+    box(B.carved, [-1.3, 6.5, -1.3], [1.3, 6.7, 1.3], 0.04, [0.1, 0.5, 0.2, 0]);
+    for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const m = B.carved; m.push(); m.rotateY(r); m.translate(0, 0, 1.55);
+      garland(m, [-1.1, 5.4], [1.1, 5.4], 0.35, 0.12, { drop: 0.9 });
+      for (const sx of [-1, 1]) cScroll(m, [sx * 1.25, 5.5], [sx * 1.25, 4.45], 0.18, { kind: 'C', side: sx, w: 0.16, t: 0.14 });
+      m.pop();
+    }
+    const mb = B.carved; mb.push(); mb.translate(0, 6.7, 0); finial(mb, 3.2, 'urn', { detail: d }); mb.pop();
     B.pop();
   }
   // 楼前的造型树（台阶两侧）
   let v = 0;
-  for (const s of [-1, 1]) for (const [x, z, h] of [[21.5, 12.5, 3.0], [25, 18, 2.6]]) {
+  for (const s of [-1, 1]) for (const [x, z, h] of [[23.8, 10.5, 3.0], [27, 16.5, 2.6]]) {
     box(B.marble, [s * x - 0.6, 0, z - 0.6], [s * x + 0.6, 0.6, z + 0.6], 0.03, [0.2, 0.4, 0.3, 0]);
     addTopiary(B, v % 2 ? 'tiered' : 'tcone', [s * x, 0.55, z], h, { variant: v++, detail: d });
   }
   // 楼前两侧的孤植大树（ref8 台阶两侧的树），由 vegetation 按挂点种植
   const trees = [];
-  for (const s of [-1, 1]) { trees.push({ pos: [s * 21.5, 0, 4.5], species: 'huai', size: 10.5 }, { pos: [s * 28.5, 0, 9], species: 'pine', size: 9 }); }
+  for (const s of [-1, 1]) { trees.push({ pos: [s * 22.5, 0, 4.0], species: 'huai', size: 10.5 }, { pos: [s * 29.5, 0, 9], species: 'pine', size: 9 }); }
   return { B, jets, pools, zodiac, trees, bbox: { min: [-38, -1, -Dp - 76], max: [38, yEave + 8, 46] } };
 }
 

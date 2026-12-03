@@ -4,7 +4,10 @@
 //   node tools/render-video.mjs --w 640 --h 360 --spp 2 --out out/video_preview     fast motion preview
 //   node tools/render-video.mjs --segments 3,4 ...                                  only some segments
 //   node tools/render-video.mjs --encode-only [--music path.mp3]                    re-encode existing frames
+//   node tools/render-video.mjs --frames 1:0,6:90 --w 960 --h 540 --spp 4             只渲染指定帧（段号从 1 起）验证，不编码
 //
+// macOS（渲染节点）：ffmpeg 自动在 /opt/homebrew/bin、/usr/local/bin 里找（或设 FFMPEG=...）；标题字体按平台
+// 自动选（macOS 宋体 Songti.ttc / 黑体，Linux Noto CJK，Windows 宋体），也可 --font <路径> 指定。
 // Frames: <out>/seg<NN>/f<NNNN>.png (existing frames are skipped → safe to stop and resume).
 // Encode: each segment → lossless-ish intermediate, cross-dissolves (xfade) between segments, fade in/out,
 // optional music (faded in/out, trimmed to picture), H.264 High, yuv420p, BT.709 tags.
@@ -13,6 +16,7 @@ import { CHROME, gpuArgs } from './browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startServer } from './serve.mjs';
 
@@ -34,6 +38,28 @@ const OUT = path.resolve(ROOT, args.out || 'out/video');
 fs.mkdirSync(OUT, { recursive: true });
 const { FPS, XFADE, SEQUENCE } = await import(pathToFileURL(path.join(ROOT, 'src/video/sequence.js')).href);
 const segFilter = args.segments ? String(args.segments).split(',').map(Number) : null; // 1-based
+// --frames "1:0,6:90"：只渲染这些帧（段号 1 起、帧号 0 起），用于验证；此时不编码
+const frameFilter = args.frames ? new Set(String(args.frames).split(',').map((t) => { const [sg, fr] = t.split(':').map(Number); return `${sg - 1}:${fr}`; })) : null;
+
+// ffmpeg：PATH 里没有时（macOS 图形会话、launchd）找 Homebrew 的位置
+const FFMPEG = process.env.FFMPEG || ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p)) || 'ffmpeg';
+// 标题字体：中文标题需要 CJK 字体
+function pickFont() {
+  if (args.font) return args.font;
+  const c = os.platform() === 'darwin'
+    ? ['/System/Library/Fonts/Supplemental/Songti.ttc', '/System/Library/Fonts/STHeiti Medium.ttc', '/System/Library/Fonts/PingFang.ttc', '/Library/Fonts/Arial Unicode.ttf', '/System/Library/Fonts/Supplemental/Arial Unicode.ttf']
+    : os.platform() === 'win32'
+      ? ['C:/Windows/Fonts/simsun.ttc', 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/pala.ttf']
+      : ['/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf'];
+  return c.find((p) => fs.existsSync(p)) || null;
+}
+/** 结束整棵 Chrome 进程树（含 GPU 进程） */
+function killTree(pid) {
+  if (!pid) return;
+  if (os.platform() === 'win32') { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' }); } catch {} return; }
+  try { execFileSync('pkill', ['-9', '-P', String(pid)], { stdio: 'ignore' }); } catch {}
+  try { process.kill(pid, 'SIGKILL'); } catch {}
+}
 
 
 const segDir = (i) => path.join(OUT, `seg${String(i + 1).padStart(2, '0')}`);
@@ -66,10 +92,10 @@ async function renderFrames() {
     const pid = browser.process()?.pid;
     await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     // kill the whole Chrome process tree (GPU process included) so no GPU memory stays allocated
-    if (pid) { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' }); } catch {} }
+    killTree(pid);
     browser = null;
   };
-  process.on('exit', () => { const pid = browser?.process()?.pid; if (pid) { try { execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' }); } catch {} } });
+  process.on('exit', () => killTree(browser?.process()?.pid));
   for (let attempt = 1; ; attempt++) {
     try {
       const left = await renderAttempt(server, (b) => { browser = b; });
@@ -109,7 +135,7 @@ async function renderAttempt(server, setBrowser) {
   const info = await page.evaluate(() => window.__videoInfo());
   console.log(`[video] world ready in ${((Date.now() - t0) / 1000).toFixed(0)} s — ${info.segments.length} segments, ${W}x${H}, ${SPP} spp`);
   const jobs = [];
-  info.segments.forEach((s, i) => { if (segFilter && !segFilter.includes(i + 1)) return; for (let f = 0; f < s.frames; f++) jobs.push([i, f]); });
+  info.segments.forEach((s, i) => { if (segFilter && !segFilter.includes(i + 1)) return; for (let f = 0; f < s.frames; f++) if (!frameFilter || frameFilter.has(`${i}:${f}`)) jobs.push([i, f]); });
   const todo = jobs.filter(([i, f]) => !fs.existsSync(framePath(i, f)));
   console.log(`[video] ${jobs.length} frames, ${jobs.length - todo.length} already done, ${todo.length} to render`);
   let n = 0; const tStart = Date.now();
@@ -145,7 +171,7 @@ async function renderAttempt(server, setBrowser) {
 }
 
 function encode() {
-  const ff = (a) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...a], { stdio: 'inherit' });
+  const ff = (a) => execFileSync(FFMPEG, ['-loglevel', 'error', '-y', ...a], { stdio: 'inherit' });
   const segs = SEQUENCE.map((s, i) => ({ ...s, i, frames: Math.round(s.dur * FPS) })).filter((s) => fs.existsSync(framePath(s.i, s.frames - 1)));
   if (!segs.length) { console.log('[video] no complete segments to encode'); return; }
   // 1) each segment → high-quality intermediate
@@ -169,7 +195,10 @@ function encode() {
   const music = args.music && fs.existsSync(args.music) ? args.music : null;
   // optional title card over black before the picture (--title "ATHENAION" [--subtitle "..."]) and an end
   // card over black after it (--endtitle "...", plus --credit "..." for the music attribution)
-  const FONT = "'C\\:/Windows/Fonts/pala.ttf'";
+  const fontPath = pickFont();
+  if ((args.title || args.endtitle) && !fontPath) console.log('[video] 找不到标题字体（--font 指定）；标题将用 ffmpeg 默认字体');
+  // drawtext 的 fontfile：冒号要转义（Windows 盘符），整体加单引号（macOS 路径里有空格）
+  const FONT = fontPath ? `'${fontPath.replace(/\\/g, '/').replace(/:/g, '\\:')}'` : "''";
   const fadeA = (t0, t1, f) => `'if(lt(t,${t0.toFixed(3)}),0,if(lt(t,${(t0 + f).toFixed(3)}),(t-${t0.toFixed(3)})/${f},if(lt(t,${(t1 - f).toFixed(3)}),1,if(lt(t,${t1.toFixed(3)}),(${t1.toFixed(3)}-t)/${f},0))))'`;
   const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, '’').replace(/:/g, '\\:');
   const spaced = (s) => String(s).split('').join(' ');
@@ -191,7 +220,7 @@ function encode() {
   const pad = PRE || POST ? `tpad=start_duration=${PRE}:stop_duration=${POST}:start_mode=add:stop_mode=add:color=black,` : '';
   // without a title card the picture opens almost immediately (the first frames are the hook)
   filter += `${last}${pad}fade=t=in:st=${PRE.toFixed(3)}:d=${PRE ? 1.2 : 0.35},fade=t=out:st=${(PRE + pictureDur - 1.6).toFixed(3)}:d=1.6${text},format=yuv420p[vout]`;
-  const outFile = path.join(OUT, args.name || `athenaion_${W}x${H}.mp4`);
+  const outFile = path.join(OUT, args.name || `yuanmingyuan_${W}x${H}.mp4`);
   const a = [...inputs];
   if (music) a.push('-i', music);
   // music: --music-start <s> picks the excerpt (0 = the track's own intro, which needs only a tiny fade-in);
@@ -216,4 +245,5 @@ function encode() {
 }
 
 if (!args['encode-only']) await renderFrames();
-encode();
+if (frameFilter) console.log('[video] --frames：只渲染了指定帧，跳过编码');
+else encode();

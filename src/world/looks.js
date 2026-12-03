@@ -7,10 +7,19 @@
 //   sunRel(id, dAz, el)：dAz = 太阳方位 − 镜头朝向。0 = 正逆光（太阳在画面正前方），±180 = 顺光（太阳在身后），
 //   -90 = 光从画面左侧来，+90 = 从右侧来。
 // 物理约束（北京 40°N，5 月下旬）：太阳方位只会在约 60°（日出 ENE）… 180°（正午 S，高度 73°）… 300°（日落 WNW）之间，
-// 所以北向的镜头（1–7、9、10）光可以从左（下午）或右（上午）来，东向的海晏堂（8）只能是右后方的午后光。
+// 高度 35–40° 时方位约 95–105°（上午 9 点）或 255–265°（下午 3 点半）。
 //
 // 调色：LV() 打开自动色调曲线，把 sRGB 亮度分位推向美术圣经目标（p02 5–15，p10 25–40，p50 95–115，
 // p90 195–205，p98 230–242）；不模仿参考图（绢本、铜版画）的颜色。
+//
+// 第 3 轮（lookdev）：
+//   * 四十景图镜头（1–5）：初夏上午的鲜润感——白平衡略暖、黄绿/绿色相带提饱和与明度、青色（水）略收，
+//     阴影染冷蓝（不是暖褐、不死黑）。
+//   * 西洋楼镜头（6–10）：汉白玉要通透温润——主光改为左后方 3/4 光（原来是贴着立面的掠射光，石面只得到
+//     cos≈0.3 的照度，读成水泥灰），天光补光加强、地面反弹更暖；局部对比减弱（去掉"HDR 灰"），
+//     蓝天饱和度收回（原来人眼高度仰看时天空压成深钴蓝）。
+//   * 镜头 11：下午侧光（方位约 200°、高度 30°），西山的南坡受光、北坡背光，山体有明暗。
+//   * 云按镜头摆放（uCloudOffset / uCloudCover），只占画面上缘、避开主体轮廓。
 import { SHOTS } from './shots.js';
 
 /** 镜头朝向（罗盘角） */
@@ -26,36 +35,83 @@ export const sunRel = (id, dAz, el, extra = {}) => ({ azimuth: (heading(id) + dA
 // 自动色调曲线目标（sRGB 亮度分位）
 const LV = (p02, p10, p50, p90, p98, s = 1.0) => ({ uAutoLevels: s, uLevelTarget: [p02, p10, p50, p90, p98] });
 // 初夏上午的阳光：略暖的白（按高度角推出的颜色在 35–45° 几乎是纯白，汉白玉会发灰）
-const SUN_WARM = [1.0, 0.9, 0.76];
+const SUN_WARM = [1.0, 0.92, 0.8];
+// 下午的光：再暖一点（镜头 11、西洋楼）
+const SUN_PM = [1.0, 0.88, 0.72];
 // 俯瞰：空气更通透一些、远处林带分层（低层霾负责近中景层次，远霾负责西山）
 const AERIAL_ATMO = { uHazeLow: [0.00008, 300], uHaze: [0.000012, 1500, 0] };
 
-// 西洋楼：画面多是受光的汉白玉立面 + 天空，全强度的自动曲线会把天空压成暗灰蓝、石面发"HDR"
-const XY_GRADE = { ...LV(8, 30, 108, 202, 238, 0.9), uExposure: 0.78 };
-// 人眼高度仰看的天空占画面近半：云少一些、留出成片的蓝天
-const XY_SKY = { uCloudCover: 0.4 };
-
-export const LOOKS = {
-  // 1 正大光明：北偏东俯瞰。上午光从右侧（东南）来，宫门院落的南立面受光、屋面东坡亮西坡暗
-  1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...LV(9, 32, 104, 200, 236) } },
-  // 2 九州清晏：北偏西俯瞰后湖南岸
-  2: { sun: sunRel(2, 105, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...LV(9, 32, 104, 200, 236) } },
-  // 3 上下天光：向北隔湖
-  3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...LV(9, 32, 104, 200, 236) } },
-  // 4 蓬岛瑶台：福海向北
-  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...LV(9, 32, 104, 200, 236) } },
-  // 5 方壶胜境：向北偏东
-  5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...LV(9, 32, 104, 200, 236) } },
-  // 6 谐奇趣南立面：午后光从左前方掠射（西南），勾出壁柱与窗套
-  6: { sky: XY_SKY, sun: sunRel(6, -110, 40, { color: SUN_WARM }), grade: { ...XY_GRADE } },
-  // 7 万花阵：南侧高处俯瞰，午后光从左侧，迷宫矮墙投下短影
-  7: { sun: sunRel(7, -120, 40, { color: SUN_WARM }), grade: { ...XY_GRADE } },
-  // 8 海晏堂西立面（朝东看）：午后西南光从右后方掠射
-  8: { sky: XY_SKY, sun: sunRel(8, 120, 50, { color: SUN_WARM }), grade: { ...XY_GRADE } },
-  // 9 大水法：从观水法向北，午后光从左前方
-  9: { sky: XY_SKY, sun: sunRel(9, -125, 38, { color: SUN_WARM }), grade: { ...XY_GRADE } },
-  // 10 远瀛观：同轴
-  10: { sky: XY_SKY, sun: sunRel(10, -120, 40, { color: SUN_WARM }), grade: { ...XY_GRADE } },
-  // 11 全园鸟瞰：director r2 改为自东向西俯瞰；正午前后的南光从画面左侧来
-  11: { sun: sunRel(11, -115, 50, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...LV(9, 32, 104, 200, 236) } },
+// 色相带（OkLCh）：红 30、橙 65、黄 90、黄绿 115、绿 145、青 195、蓝 255、紫 315
+// 四十景图镜头：初夏嫩绿（柳、槐偏黄绿，松柏深绿但不发蓝），水色由青收向墨绿
+const CN_GRADE = {
+  ...LV(9, 32, 104, 200, 236),
+  uWhiteBalance: [1.025, 1.0, 0.96],
+  uSaturation: 1.0,
+  uVibrance: 0.16,
+  uShadowTint: [-0.006, 0.0, 0.014],   // 阴影冷蓝（天光），不是暖褐
+  uHighTint: [0.006, 0.006, -0.006],  // 高光只微暖：白石铺地的 R 通道不顶到 255（否则失去纹理、偏黄）
+  uShoulder: [0.76, 0.95],
+  uLift: [0.014, 0.018, 0.028],
+  uHueShift: [0, 3, -3, -4, -7, -4, 0, -8],
+  uHueSat: [0.95, 0.94, 1.0, 1.06, 1.08, 0.9, 1.1, 0.75],
+  uHueLum: [0, 0, 0, -0.02, -0.04, 0, 0, 0],
 };
+
+// 西洋楼：画面多是受光的汉白玉立面 + 天空
+const XY_GRADE = {
+  ...LV(8, 30, 110, 204, 238, 1.0),
+  uExposure: 0.8,
+  uWhiteBalance: [1.035, 1.0, 0.955],
+  uShadowTint: [-0.004, 0.002, 0.012],
+  uHighTint: [0.018, 0.01, -0.006],    // 受光汉白玉偏象牙色
+  uLtmMid: 0.18, uLtmLarge: 0.08, uLtmBase: 0.18, // 局部对比减弱：石面不再"HDR 灰"
+  uHueShift: [0, 4, -2, -4, -6, 0, 0, -8],
+  uHueSat: [0.95, 1.08, 1.03, 1.0, 1.0, 0.95, 1.2, 0.75], // 蓝天：天空本身调亮（uSkyFalloff），饱和度保持
+  uHueLum: [0, 0.01, 0, -0.03, -0.05, 0, 0.02, 0],
+};
+// 人眼高度仰看的天空占画面近半：云少、成团，留出成片的蓝天；地面反弹更暖更亮（铺地是浅色石）
+const XY_SKY = { uCloudCover: 0.42, uCloudFar: [3000, 17000, 0.18], uSkyFalloff: 3.6, uGround: [0.5, 0.42, 0.32], uCirrus: [0.07, 8500, 0.6] };
+const cloudsAt = (x, z, extra = {}) => ({ ...XY_SKY, uCloudOffset: [x, z], ...extra });
+
+// 云的摆放（km）：每个镜头试出来的天气图偏移，让云团落在画面上缘的空处
+export const LOOKS = {
+  // 1 正大光明：北偏西俯瞰。上午光从右侧（东）来，宫门院落的南立面受光、屋面东坡亮西坡暗
+  1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  // 2 九州清晏：北偏西俯瞰后湖南岸
+  2: { sun: sunRel(2, 105, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  // 3 上下天光：向北隔湖
+  3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  // 4 蓬岛瑶台：福海向北
+  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  // 5 方壶胜境：向北偏东
+  5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, grade: { ...CN_GRADE } },
+  // 6 谐奇趣南立面：下午光从左后方 3/4 照来，立面受光、壁柱在右侧留窄影
+  6: { sky: cloudsAt(6, -3), envIntensity: 1.3, sun: sunRel(6, -145, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
+  // 7 万花阵：南侧高处俯瞰，下午光从左侧，迷宫矮墙投下短影
+  7: { envIntensity: 1.2, sun: sunRel(7, -125, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
+  // 8 海晏堂西立面（朝东看）：下午 3 点半的西南偏西光从右后方照到立面（方位约 235°）
+  8: { sky: cloudsAt(6, -3), envIntensity: 1.3, sun: sunRel(8, 145, 38, { color: SUN_PM }), grade: { ...XY_GRADE } },
+  // 9 大水法：从观水法向北，下午光从左后方
+  9: { sky: cloudsAt(-4, 2), envIntensity: 1.3, sun: sunRel(9, -145, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
+  // 10 远瀛观：同轴；太阳偏西（≥ 230°）时左侧树与檐口的影子盖住大半立面，改为午后 2 点的高光（方位约 205°、高度 50°）
+  10: { sky: cloudsAt(-4, 2), envIntensity: 1.3, sun: sunRel(10, -155, 50, { color: SUN_PM }), grade: { ...XY_GRADE, ...LV(9, 30, 122, 212, 240), uLtmBase: 0.05 } },
+  // 11 全园鸟瞰（自东北向西南）：下午侧光，太阳方位 195°、高度 25°（画面左前方，导演建议 200°/30°）——
+  //    西山南坡受光、沟谷背光；方位再往右（≥ 205°）太阳在长春园湖面上的镜面高光会进画面左下角并过曝
+  11: { sun: { azimuth: 195, elevation: 25, color: SUN_PM }, atmo: { ...AERIAL_ATMO, uHazeFar: [0.12, 15000] },
+    sky: { uCloudCover: 0.4, uCloudFar: [4000, 22000, 0.3], uCloudOffset: [6, -3] }, grade: { ...CN_GRADE } },
+};
+
+// 开发用：URL 参数 lookN=<JSON> 临时覆盖镜头 N 的观感（与 LOOKS[N] 逐键合并），一次构建试多组参数。
+// 例：--params 'look4={"grade":{"uLtmBase":0}}'。node 端（无 location）不生效。
+{
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  if (q) for (const s of SHOTS) {
+    const v = q.get('look' + s.id) || q.get('lookall');
+    if (!v) continue;
+    try {
+      const o = JSON.parse(v);
+      const L = (LOOKS[s.id] ||= {});
+      for (const k of Object.keys(o)) L[k] = (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) ? { ...(L[k] || {}), ...o[k] } : o[k];
+    } catch (e) { console.warn('[looks] bad look param', s.id, e.message); }
+  }
+}

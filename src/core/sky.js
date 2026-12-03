@@ -29,6 +29,11 @@ export const SKY = {
   uCloudCover: { value: 0.5 },     // 每个格子有云的概率（约 0.5 → 天空 25–35% 有云）
   uCloudScale: { value: 1.0 },     // 水平尺度倍数（云团大小与间距）
   uCloudOffset: { value: new THREE.Vector2(0, 0) }, // km, shifts the weather pattern (composition per shot)
+  // lookdev r3：远处少云——x..y 米（离机位的水平距离）之间，有云概率乘到 z。人眼高度的镜头（西洋楼）
+  // 把地平线一带的云收掉，云只在画面上缘成团，不在建筑轮廓后面堆成一排排"爆米花"
+  uCloudFar: { value: new THREE.Vector3(5000, 26000, 0.45) },
+  // lookdev r3：碎云（最小一套格网）只作为大云团周围的"卫星"出现：x = 碎云概率倍数，y = 离大云团多远（以大云半径计）就缩没
+  uCloudSat: { value: new THREE.Vector2(0.35, 2.2) },
   // r5: softer, shaded, higher cumulus (bright 4.2 / sigma 0.09 / base 1900 read as flat white paper cut-outs
   // from below, shots 2/6/7): thinner extinction → gradual edges, less multiple-scattering lift → grey bases
   uCloudBright: { value: 2.8 },    // sun-lit cloud brightness (multiple-scattering compensation)
@@ -140,6 +145,8 @@ uniform float uSunSize;
 uniform float uCloudCover;
 uniform float uCloudScale;
 uniform vec2 uCloudOffset;
+uniform vec3 uCloudFar;
+uniform vec2 uCloudSat;
 uniform float uCloudBright;
 uniform float uCloudBase;
 uniform float uCloudThick;
@@ -182,7 +189,7 @@ float cuOne(vec2 p, vec2 id, float alt, float cell, float rot, vec2 off, float s
   float cs = cos(rot), sn = sin(rot);
   vec2 pq = vec2(cs * pc.x + sn * pc.y, -sn * pc.x + cs * pc.y);
   // 离机位越远的格子越少有云：地平线附近不至于铺成一片棉絮（按格中心算，不会切出边）
-  covK *= mix(1.0, 0.45, smoothstep(5000.0, 26000.0, length(pq - gCamQ) * uCloudScale));
+  covK *= mix(1.0, uCloudFar.z, smoothstep(uCloudFar.x, uCloudFar.y, length(pq - gCamQ) * uCloudScale));
   if (cgHash12(id + seed) > covK * cuCover(pq)) return -9.0;
   vec2 hc = cgHash22(id + seed * 1.37 + 11.0);
   float hr = cgHash12(id * 1.91 + seed + 5.3);
@@ -228,7 +235,10 @@ float skyDensity(vec3 p, bool detail, out float sd, out float hn){
   float RA, RB, RC, hA, hB, hC;
   float sA = cuCell(q, alt, 2600.0, 0.0, vec2(0.0), 1.0, vec2(0.2, 0.31), 0.8, 1.0, RA, hA);
   float sB = cuCell(q, alt, 1700.0, 0.61, vec2(530.0, 910.0), 7.0, vec2(0.18, 0.31), 0.85, 0.85, RB, hB);
-  float sC = cuCell(q, alt, 760.0, 1.33, vec2(-210.0, 370.0), 13.0, vec2(0.13, 0.29), 0.75, 0.35, RC, hC);
+  float sC = cuCell(q, alt, 760.0, 1.33, vec2(-210.0, 370.0), 13.0, vec2(0.13, 0.29), 0.75, uCloudSat.x, RC, hC);
+  // 碎云离大云团越远越小（平滑收缩，不切边）：碎云成为大云旁边的卫星，而不是满天均匀的小棉球
+  float sAB = max(sA, sB);
+  sC -= 1.2 * (1.0 - smoothstep(-uCloudSat.y, -0.6, sAB));
   float s = sA, R = RA;
   if (sB > s) { s = sB; R = RB; }
   if (sC > s) { s = sC; R = RC; }

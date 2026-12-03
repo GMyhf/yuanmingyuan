@@ -1,9 +1,10 @@
 // 喷泉铜像材质：铸铜（兽首打磨的红铜色 / 袍身深色包浆 / 鹿犬带铜绿）+ 着色器里的规则錾刻纹。
 // 基于 materials/metal.js 的做法（读 aux：x 凹腔 → 锈暗与 AO，y 凸棱 → 磨亮），另读烘焙的：
-//   eng.xy = 曲面上的錾刻参数 (φ 横过毛流, ψ 沿毛流)，单位米（名义坐标，见 sculpt/zodiac.js bakeEng）；
+//   flw.xyz = 逐顶点毛流方向（名义坐标，见 sculpt/zodiac.js bakeEng）；
 //   aux.z  = 类型 × 32 / 255（0 光面，1 短毛，2 长鬃，3 羽枝，4 皱纹）。
-// 錾刻纹：沿毛流排成一绺一绺的发束（绺内 4~6 道平行发丝，向绺梢收拢，绺梢压在下一绺上），
-// 用屏幕导数做凹凸（无需切线），并按"每像素的发丝数"淡出——近看锐利、远看不闪；凹槽里积暗色。
+// 錾刻纹（v6，稀疏卷积）：在三维抖动格点上撒一绺一绺的发束，每绺沿本像素的毛流排布（绺内 4~8 道平行
+// 发丝，向绺梢收拢，绺梢压在下一绺上），没有全局参数化，所以没有接缝；用屏幕导数做凹凸（无需切线），
+// 按"每像素的发丝数 / 绺宽"分两级淡出——近看锐利、远看不闪；凹槽里积暗色。
 //   import { zodiacBronze } from '../fountain/bronze.js';
 //   const m = zodiacBronze({ color, dark, roughness, wear, patina, engrave: true });
 import * as THREE from 'three';
@@ -11,14 +12,18 @@ import { proceduralMaterial } from '../core/materials.js';
 import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, AO_HEAD, NOISE_TEX_HEAD, aoUniforms } from '../materials/marble.js';
 
 const ENG_VERTEX_HEAD = /* glsl */`
-attribute vec2 eng;
-varying vec3 vEng;
+attribute vec4 flw;
+varying vec3 vFlw;
 varying vec3 vEngP;
+varying float vEngS;
+varying float vEngT;
 `;
-// 曲面参数 + 类型；以模型原点为中心的世界坐标（只用来求屏幕导数，数值小、精度够）
+// 毛流（转到世界朝向）+ 类型；以模型原点为中心的世界坐标（数值小、精度够），模型缩放
 const ENG_VERTEX_PRE = /* glsl */`
-  vEng = vec3(eng, floor(aux.z * 255.0 / 32.0 + 0.5));
+  vFlw = mat3(modelMatrix) * flw.xyz;
+  vEngT = floor(aux.z * 255.0 / 32.0 + 0.5);
   vEngP = (modelMatrix * vec4(transformed, 1.0)).xyz - modelMatrix[3].xyz;
+  vEngS = length(modelMatrix[0].xyz);
 `;
 
 const HEAD = /* glsl */`
@@ -29,49 +34,69 @@ uniform vec3 uDark;     // 锈暗色
 uniform vec4 uMet;      // x 磨损, y 铜绿, z 粗糙度, w 錾刻深度（m）
 uniform vec3 uPatina;
 uniform float uEngDbg;  // 调试：1 显示錾刻高度，2 显示可见度
-varying vec3 vEng;
+varying vec3 vFlw;
 varying vec3 vEngP;
+varying float vEngS;
+varying float vEngT;
 float cgEngH;           // 錾刻高度（0 槽底 … 1 绺面）
 float cgEngK;           // 錾刻可见度（距离淡出后）
-float cgHash1(float n){ return fract(sin(n * 91.7) * 43758.5453); }
-/** 錾刻纹高度场：返回 h，k 为可见度（0..1） */
+vec3 cgEngHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+/**
+ * 錾刻纹高度场（稀疏卷积）：在名义坐标的三维抖动格点上撒"绺"，每绺沿本像素的毛流 f 排布——
+ * 绺根低、绺梢高（梢压在下一绺上），宽度向梢收拢，绺内 nS 道平行发丝；几绺重叠时取最高者。
+ * 只用相对格点的小位移，没有全局参数，所以没有接缝；格点以模型为参照，随像移动。
+ * 返回 h（0 槽底 … 1 绺面），k 为可见度（0..1）。
+ */
 float cgEngrave(vec3 N, out float k) {
   k = 0.0;
-  // 屏幕导数放在任何分支之前（非一致控制流里求导是未定义的）
-  float a = vEng.x, b = vEng.y;
-  float pa = max(abs(dFdx(a)) + abs(dFdy(a)), 1e-7);     // 每像素的参数变化
-  float pb = max(abs(dFdx(b)) + abs(dFdy(b)), 1e-7);
-  float type = vEng.z;
+  vec3 p = vEngP / max(vEngS, 1e-4);
+  float pix = length(fwidth(p));        // 每像素的名义长度（导数放在分支之前）
+  float type = vEngT;
   if (type < 0.5 || type > 4.5) return 1.0;
-  float h, lw, pix;
-  if (type > 3.5) {
-    // 皱纹：横过"毛流"的细横纹，长短不一
-    lw = 0.004; pix = pb;
-    float w = sin(b / lw * 6.2832 + 1.2 * sin(a * 70.0));
-    h = 0.55 + 0.45 * w * (0.5 + 0.5 * sin(a * 110.0 + b * 25.0));
-  } else if (type > 2.5) {
-    // 羽枝：羽片内斜向的平行细纹（人字形）
-    lw = 0.0026; pix = max(pa, pb);
-    float side = sign(fract(a / 0.016) - 0.5);
-    h = 0.5 + 0.5 * cos((a * 0.55 * side + b * 0.83) / lw * 6.2832);
-  } else {
-    float W = type > 1.5 ? 0.016 : 0.009;               // 绺宽
-    float nL = type > 1.5 ? 6.0 : 4.0;                  // 绺内发丝数
-    float Lk = W * (type > 1.5 ? 5.0 : 2.6);            // 绺长
-    float col = floor(a / W);
-    float v = fract(b / Lk + cgHash1(col + type * 17.0));
-    float u = fract(a / W) - 0.5;
-    float wid = 0.5 * (1.0 - 0.42 * v);
-    float inL = 1.0 - smoothstep(wid - 0.07, wid, abs(u));
-    float ph = u / max(wid, 0.05) * nL * 0.5;
-    float strands = 0.5 + 0.5 * cos(6.2832 * ph);
-    lw = W / nL; pix = pa;
-    // 绺面：根低梢高（梢压在下一绺之上），发丝槽
-    h = inL * (0.45 + 0.55 * v) * (0.55 + 0.45 * strands);
+  vec3 f = vFlw - N * dot(vFlw, N);
+  float fl = length(f);
+  f = fl > 1e-3 ? f / fl : normalize(cross(N, vec3(0.0, 0.0, 1.0)) + vec3(1e-4));
+  vec3 a = cross(N, f);
+  float W, L, nS;
+  if (type < 1.5) { W = 0.012; L = 0.034; nS = 4.0; }        // 短毛
+  else if (type < 2.5) { W = 0.018; L = 0.075; nS = 6.0; }   // 长鬃
+  else if (type < 3.5) { W = 0.018; L = 0.026; nS = 8.0; }   // 羽枝
+  else { W = 0.028; L = 0.012; nS = 1.0; }                   // 皱纹
+  float C = max(W, L) * 0.55;
+  vec3 cell = floor(p / C);
+  float top = -1.0, tx = 0.0, tt = 0.0, tu = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int l = -1; l <= 1; l++) {
+    vec3 cc = cell + vec3(float(i), float(j), float(l));
+    vec3 hh = cgEngHash(cc + type * 17.0);
+    vec3 d = p - (cc + hh) * C;
+    float u = dot(d, a), v = dot(d, f);
+    // 每绺略有偏转与长短（不像复制粘贴）
+    float rot = (hh.z - 0.5) * 0.24;
+    float u2 = u * cos(rot) - v * sin(rot), v2 = u * sin(rot) + v * cos(rot);
+    float Lk = L * (0.75 + 0.5 * hh.x);
+    float t = v2 / Lk + 0.5;
+    if (t < 0.0 || t > 1.0) continue;
+    float wid = 0.5 * W * (1.0 - 0.55 * t * t) * (0.8 + 0.4 * hh.y);
+    float x = u2 / wid;
+    if (abs(x) > 1.0) continue;
+    float hl = type > 3.5 ? (1.0 - x * x) * exp(-pow((t - 0.5) * 3.5, 2.0)) : (0.35 + 0.65 * t) * sqrt(1.0 - x * x);
+    if (hl > top) { top = hl; tx = x; tt = t; tu = u2; }
   }
-  // 可见度：一根发丝 < ~2.5 像素时淡出
-  k = 1.0 - smoothstep(0.25, 0.5, pix / lw);
-  return h;
+  // 可见度：绺的轮廓 < ~3 像素淡出；发丝 < ~2.5 像素淡出
+  float kL = 1.0 - smoothstep(0.12, 0.35, pix / W);
+  float kS = 1.0 - smoothstep(0.3, 0.6, pix * nS / W);
+  k = kL;
+  if (type > 3.5) return 1.0 - max(top, 0.0) * 0.9;           // 皱纹：一道道短刻线
+  if (top < 0.0) return 0.0;                                  // 绺间的槽
+  float st;
+  if (type > 2.5) st = 0.5 + 0.5 * cos(6.2832 * (abs(tx) * 0.6 + tt * 0.9) * nS * 0.5);   // 羽枝：人字形斜纹
+  else st = 0.5 + 0.5 * cos(6.2832 * (tx * 0.5 + 0.5) * nS);
+  if (type > 2.5) st = min(st, smoothstep(0.04, 0.12, abs(tx)) * 0.6 + 0.4);  // 羽轴
+  return top * mix(1.0, 0.5 + 0.5 * st, kS);
 }
 `;
 
@@ -86,7 +111,7 @@ const COLOR = /* glsl */`
   cgEngH = cgEngrave(cgN, cgEngK);
   // 錾刻槽里积暗（远处淡出后仍保留一点"毛面发暗"的平均效果）
   float groove = (1.0 - cgEngH);
-  float engDark = mix(0.18, groove * 0.55, cgEngK) * step(0.5, vEng.z) * step(vEng.z, 4.5);
+  float engDark = mix(0.12, groove * 0.5, cgEngK) * step(0.5, vEngT) * step(vEngT, 4.5);
   float tar = clamp(cav * 0.85 + engDark + smoothstep(0.55, 0.8, cgN4(p * 0.9 + 4.0).z) * uMet.x * 0.6, 0.0, 1.0);
   c = mix(c, uDark, tar);
   c = mix(c, uBase * 1.1, edge * 0.5);

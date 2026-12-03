@@ -76,8 +76,8 @@ export function archCorridor(ptsWorld3, spec, ctx) {
   return ARCH.buildCorridor(ptsWorld3, {
     width: spec.d ?? 2.6, height: spec.colH ?? 2.7, bay: 3.0, tiles: tilesOf(spec), painting: 'suzhi',
     columnColor: spec.columnColor ?? 'red', seats: 'both', floorH: spec.plinth ?? 0.35, rng: ctx.rng, detail: ctx.detail, lod: ctx.lod,
-    // 爬山廊：arch-cn 若支持阶梯（叠落）廊则按台阶分段，否则沿坡斜置
-    ...(spec.stepped ? { stepped: true } : {}),
+    // 爬山廊：坡陡的段用 arch-cn 跌落廊（每间水平、逐间跌落，柱脚落到低侧），否则沿坡斜置
+    ...(spec.stepped ? { climb: 'step', foundation: 0.6 } : {}),
   });
 }
 

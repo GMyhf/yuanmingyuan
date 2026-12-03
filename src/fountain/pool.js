@@ -1,4 +1,5 @@
 // 喷泉池水面：按 pool.outline 三角化的水平面，受光 MeshStandard（天空反射 + 太阳高光 + 阴影 + 大气）。
+// 漫射项 = 透过浅水看到的池底（按光程吸收 + 焦散），pool.depth 缺省 0.7 m。
 // 法线：微风细纹 + 每个落水点的同心涟漪（沿半径向外传播、衰减），落水点经 uniform 数组传入。
 //   const mesh = poolSurface(pool, impacts, engine);   // impacts: [[x, z, 强度(0..1), 半径(m)], ...]
 import * as THREE from 'three';
@@ -8,17 +9,17 @@ const MAXI = 48;
 const POOL_T = { uTime: { value: 0 } };
 export function setPoolTime(t) { POOL_T.uTime.value = t; }
 
-export function poolMaterial(engine, impacts = [], origin = [0, 0]) {
+export function poolMaterial(engine, impacts = [], origin = [0, 0], depth = 0.7) {
   const arr = [];
   // 只取最强的 MAXI 个落水点
   const imp = impacts.slice().sort((a, b) => b[2] - a[2]).slice(0, MAXI);
   for (let i = 0; i < MAXI; i++) arr.push(imp[i] ? new THREE.Vector4(imp[i][0] - origin[0], imp[i][1] - origin[1], imp[i][2], imp[i][3]) : new THREE.Vector4(0, 0, 0, 1));
   const mat = proceduralMaterial({
     name: 'fountainPool',
-    uniforms: { uTime: POOL_T.uTime, uImp: { value: arr }, uImpN: { value: imp.length }, uOrigin: { value: new THREE.Vector2(...origin) } },
+    uniforms: { uTime: POOL_T.uTime, uDepth: { value: depth }, uImp: { value: arr }, uImpN: { value: imp.length }, uOrigin: { value: new THREE.Vector2(...origin) } },
     params: { color: 0xffffff, roughness: 0.04, metalness: 0 },
     head: /* glsl */`
-      uniform float uTime; uniform vec4 uImp[${MAXI}]; uniform int uImpN; uniform vec2 uOrigin;  // 局部坐标原点（避免大世界坐标下噪声精度不足）
+      uniform float uTime; uniform float uDepth; uniform vec4 uImp[${MAXI}]; uniform int uImpN; uniform vec2 uOrigin;  // 局部坐标原点（避免大世界坐标下噪声精度不足）
       // 水面高度场的梯度（解析）：两层微风细纹 + 落水点涟漪
       vec2 cgPoolGrad(vec2 p){
         vec2 g = vec2(0.0);
@@ -46,8 +47,20 @@ export function poolMaterial(engine, impacts = [], origin = [0, 0]) {
         return g;
       }`,
     color: /* glsl */`
-      // 池水：清而深，池底石色透出一点（近岸更浅）
-      diffuseColor.rgb = vec3(0.02, 0.036, 0.036) * (0.85 + 0.3 * cgVfbm2((cgP.xz - uOrigin) * 0.3, 2));`,
+      // 池水：浅（约 0.6~0.9 m）而清，透出池底的石色——按水深的光程做选择性吸收（红光先被吃掉 → 青绿），
+      // 池底有随波纹游动的焦散亮纹（只在受光处可见：漫射项本身受阴影）。视线越斜，光程越长、越暗。
+      vec2 pl = cgP.xz - uOrigin;
+      float mu = max(abs(cgV.y), 0.08);
+      float path = uDepth * (1.0 + 1.0 / mu);                       // 下去 + 斜着上来
+      vec3 Tr = exp(-vec3(0.5, 0.17, 0.22) * path);              // 偏黄绿的池水（不是泳池的青蓝）
+      vec3 bottom = vec3(0.27, 0.26, 0.22) * (0.8 + 0.4 * cgVfbm2(pl * 0.45, 2));   // 池底石面，有沉积斑驳
+      // 焦散：两层平移的噪声取"脊"，相乘得到网状亮纹
+      vec2 cq = pl * 2.3;
+      float c1 = 1.0 - abs(cgVnoise2(cq + vec2(uTime * 0.23, uTime * 0.11)) * 2.0 - 1.0);
+      float c2 = 1.0 - abs(cgVnoise2(cq * 1.37 - vec2(uTime * 0.17, -uTime * 0.2) + 7.3) * 2.0 - 1.0);
+      float caus = pow(c1 * c2, 5.0) * 1.3;
+      float Fr = 0.02 + 0.98 * pow(1.0 - mu, 5.0);                   // 斜看时更多是反射，透过的池底更暗
+      diffuseColor.rgb = (bottom * Tr * (0.8 + caus) * 0.5 + vec3(0.004, 0.01, 0.011)) * (1.0 - Fr);`,
     normal: /* glsl */`
       vec2 gr = cgPoolGrad(cgP.xz - uOrigin);
       cgBump = vec3(-gr.x, 0.0, -gr.y);`,
@@ -67,7 +80,7 @@ export function poolSurface(pool, impacts, engine) {
   let cx = 0, cz = 0;
   for (const [x, z] of ol) { cx += x; cz += z; }
   const origin = [Math.round(cx / ol.length), Math.round(cz / ol.length)];
-  const mesh = new THREE.Mesh(geo, poolMaterial(engine, impacts, origin));
+  const mesh = new THREE.Mesh(geo, poolMaterial(engine, impacts, origin, pool.depth ?? 0.7));
   mesh.name = 'fountainPool:' + (pool.name || '');
   mesh.castShadow = false; mesh.receiveShadow = true;
   mesh.userData.castShadow = false;

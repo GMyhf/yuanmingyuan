@@ -8,6 +8,7 @@
 // 重型雕塑网格经 loadOrBuild 缓存：`node tools/bake.mjs fountains`（在渲染节点上执行）。
 import * as THREE from 'three';
 import { zodiacBronze } from '../fountain/bronze.js';
+import { marbleMaterial } from '../materials/marble.js';
 import { zodiacGeometries, ZODIAC, ZODIAC_CN, ZODIAC_TOP } from '../sculpt/zodiac.js';
 import { animalGeometry } from '../sculpt/animals.js';
 import { solveJet, buildStreams, setStreamTime, setPixelScale } from '../fountain/jets.js';
@@ -48,13 +49,39 @@ function shotDist(p) {
   return d;
 }
 
+// LOD 切换距离（m，按 1.6 m 坐像；更大的像按比例放远）。LOD0 只在镜头 NEAR0 以内加载。
+const LOD_DIST = [0, 9, 32];
+const LOD_FAR = 420;
+function lodLevels(pos, sc, hi) {
+  const d = shotDist(pos) / sc;
+  if (d < (hi ? 12 : 9)) return [0, 1, 2];
+  if (d < 60) return [1, 2];
+  return [2];
+}
+
+/** 石雕袍身：烘焙的 aux.w（錾刻用的 255）对汉白玉材质是"砌缝"标记，换成 0；aux.z 给一点雨渍源 */
+const _stoneBodies = new WeakMap();
+function stoneBody(geo) {
+  if (_stoneBodies.has(geo)) return _stoneBodies.get(geo);
+  const g = geo.clone();
+  const a = geo.attributes.aux;
+  if (a) {
+    const arr = new Uint8Array(a.array);
+    for (let i = 0; i < arr.length; i += 4) { arr[i] *= 0.6; arr[i + 2] = arr[i] * 0.6; arr[i + 3] = 0; }   // 凹腔减弱：锐利的袖口不描黑边
+    g.setAttribute('aux', new THREE.BufferAttribute(arr, 4, true));
+  }
+  _stoneBodies.set(geo, g);
+  return g;
+}
+
 let MATS = null;
 function mats(engine) {
   const dbg = Number(engine?.params?.get('engDebug') || 0);
-  // 铜像：头为新铸打磨的红铜色（略亮），身体铜色更深、略有包浆；鹿犬为铸铜，带少量铜绿
+  // 兽首：新铸打磨的红铜（偏暗、低饱和，凹处积黑）；袍身石雕；鹿犬为铸铜，带少量铜绿
   MATS ||= {
-    head: zodiacBronze({ name: 'zodiacHead', color: new THREE.Color(0.46, 0.23, 0.11), dark: new THREE.Color(0.07, 0.035, 0.018), roughness: 0.33, wear: 0.6, patina: 0.03, engrave: 0.00035, debug: dbg }),
-    body: zodiacBronze({ name: 'zodiacBody', color: new THREE.Color(0.34, 0.18, 0.085), dark: new THREE.Color(0.06, 0.032, 0.016), roughness: 0.4, wear: 0.7, patina: 0.08, engrave: 0 }),
+    head: zodiacBronze({ name: 'zodiacHead', color: new THREE.Color(0.40, 0.235, 0.125), dark: new THREE.Color(0.05, 0.03, 0.018), roughness: 0.36, wear: 0.6, patina: 0.03, engrave: 0.00022, debug: dbg }),
+    // 袍身为石雕（史载兽首铜铸、人身石雕）：汉白玉雕刻件，衣褶缝里积灰
+    body: marbleMaterial({ variant: 'hanbaiyuCarved', seed: 7.3, overrides: { streaks: 0.2, chips: 0.1 } }),
     animal: zodiacBronze({ name: 'fountainAnimal', color: new THREE.Color(0.5, 0.3, 0.15), dark: new THREE.Color(0.12, 0.08, 0.04), roughness: 0.5, wear: 0.7, patina: 0.22, engrave: 0.0003 }),
   };
   return MATS;
@@ -88,39 +115,48 @@ export async function buildFountains(engine, S, opts = {}) {
   const autoJets = [];
 
   // ---------------------------------------------------------------- 十二生肖
+  // 距离 LOD（THREE.LOD，渲染器按相机距离自动切换）：
+  //   LOD0（近景，仅当某个镜头 / 测试视角在 NEAR0 以内才加载）→ LOD1（中景）→ LOD2（远景 ~2 万三角形）→ 超出 FAR 隐藏
   const zGeo = new Map();
   const getZ = async (i, lod) => { const k = i + '|' + lod; if (!zGeo.has(k)) zGeo.set(k, await zodiacGeometries(i, lod)); return zGeo.get(k); };
   for (const z of S.zodiac || []) {
     const idx = ((z.index ?? 0) % 12 + 12) % 12;
-    const lod = opts.lod ?? (shotDist(z.pos) < (hi ? 45 : 25) ? 0 : 1);
-    const G = await getZ(idx, lod);
-    const o = new THREE.Group();
+    const sc = (z.size ?? 1.6) / 1.6;
+    const lvls = opts.lod != null ? [opts.lod] : lodLevels(z.pos, sc, hi);
+    const o = new THREE.LOD();
     o.name = 'zodiac:' + ZODIAC_CN[idx];
-    const head = new THREE.Mesh(G.head, M.head), body = new THREE.Mesh(G.body, M.body);
-    o.add(head, body);
+    let G0 = null;
+    for (const l of lvls) {
+      const G = await getZ(idx, l);
+      G0 ||= G;
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(G.head, M.head), new THREE.Mesh(stoneBody(G.body), M.body));
+      o.addLevel(g, LOD_DIST[l] * sc * (opts.lod != null ? 0 : 1));
+    }
+    if (opts.lod == null) o.addLevel(new THREE.Object3D(), LOD_FAR * sc);
     place(o, z.pos, z.facing, (z.size ?? 1.6) / ZODIAC_H);
     group.add(o);
     stats.zodiac++;
-    stats.tris += (G.head.index.count + G.body.index.count) / 3;
+    stats.tris += (G0.head.index.count + G0.body.index.count) / 3;
+    const G = G0;
     // 口中喷水：没有就补一股
     const mouth = toWorld(o, G.spout);
     // xiyanglou 给的喷口若在像前 1 m 内，挪到真实的嘴部（水从口中吐出，而不是悬空冒出）
     let near = false;
     for (let k = 0; k < jetSlots.length; k++) {
       const j = jetSlots[k];
-      if (Math.hypot(j.pos[0] - mouth[0], j.pos[1] - mouth[1], j.pos[2] - mouth[2]) < 1.0) { jetSlots[k] = { ...j, pos: mouth, radius: j.radius ?? 0.012 * (z.size ?? 1.6) / 1.6 }; near = true; }
+      if (Math.hypot(j.pos[0] - mouth[0], j.pos[1] - mouth[1], j.pos[2] - mouth[2]) < 1.0) { jetSlots[k] = { ...j, pos: mouth, radius: j.radius ?? 0.016 * sc }; near = true; }
     }
     if (!near && z.spout !== false) {
       const d = dirWorld(o, G.spoutDir);
       // 射向前方池中：目标 = 正前方 1.4 倍像高处（不超过池心）的水面
       const hd = Math.hypot(d[0], d[2]) || 1;
-      const sc = (z.size ?? 1.6) / 1.6;
       const pool = pools.find((p) => p.name === z.pool);
       const lvl = pool ? pool.level : z.pos[1] - 0.4;
       let reach = 2.2 * sc;
       if (pool) { const c = poolCentroid(pool); reach = Math.min(reach, Math.max(0.6, Math.hypot(c[0] - mouth[0], c[2] - mouth[2]))); }
       const aim = aimAt(mouth, [mouth[0] + (d[0] / hd) * reach, lvl, mouth[2] + (d[2] / hd) * reach], 0.5);
-      autoJets.push({ pos: mouth, dir: aim ? aim.dir : [d[0] / hd * 0.87, 0.5, d[2] / hd * 0.87], speed: aim ? aim.speed : 3.0, height: 0.15, kind: 'arc', pool: z.pool, radius: 0.011 * sc });
+      autoJets.push({ pos: mouth, dir: aim ? aim.dir : [d[0] / hd * 0.87, 0.5, d[2] / hd * 0.87], speed: aim ? aim.speed : 3.0, height: 0.15, kind: 'arc', pool: z.pool, radius: 0.016 * sc });
     }
   }
 
@@ -129,11 +165,19 @@ export async function buildFountains(engine, S, opts = {}) {
   let hv = 0;
   for (const [kind, s] of animals) {
     const variant = kind === 'hound' ? (s.variant ?? hv++) % 3 : 0;
-    const lod = opts.lod ?? (shotDist(s.pos) < (hi ? 45 : 25) ? 0 : 1);
-    const A = await animalGeometry(kind, variant, lod);
-    const m = new THREE.Mesh(A.geo, M.animal);
+    const H0 = kind === 'deer' ? DEER_H : HOUND_H;
+    const sc = (s.size ?? H0) / H0 * (kind === 'deer' ? 1.2 : 0.6);   // LOD 距离按像的大小缩放（生肖 1.6 m 为 1）
+    const lvls = opts.lod != null ? [opts.lod] : lodLevels(s.pos, sc, hi);
+    const m = new THREE.LOD();
     m.name = kind;
-    place(m, s.pos, s.facing, (s.size ?? (kind === 'deer' ? DEER_H : HOUND_H)) / (kind === 'deer' ? DEER_H : HOUND_H));
+    let A = null;
+    for (const l of lvls) {
+      const Al = await animalGeometry(kind, variant, l);
+      A ||= Al;
+      m.addLevel(new THREE.Mesh(Al.geo, M.animal), LOD_DIST[l] * sc * (opts.lod != null ? 0 : 1));
+    }
+    if (opts.lod == null) m.addLevel(new THREE.Object3D(), LOD_FAR * sc);
+    place(m, s.pos, s.facing, (s.size ?? H0) / H0);
     group.add(m);
     stats.animals++;
     stats.tris += A.geo.index.count / 3;
@@ -256,14 +300,14 @@ export async function test(engine) {
   return {
     views: [
       { pos: [0, 1.7, 7.5], target: [0, 1.3, 0], fov: 55, sun: { azimuth: 150, elevation: 35 } },          // 十二生肖一排
-      { pos: [-2.4, 1.75, 2.2], target: [-3.45, 1.55, 0], fov: 36, sun: { azimuth: 150, elevation: 35 } },   // 近景：虎、兔、龙
+      { pos: [-2.4, 1.75, 2.2], target: [-3.45, 1.55, 0], fov: 36, sun: { azimuth: 250, elevation: 30 } },   // 近景：虎、兔、龙（侧光看衣褶）
       { pos: [16, 2.2, 13], target: [16, 2.2, 2], fov: 50, sun: { azimuth: 210, elevation: 35 } },           // 喷泉组
       { pos: [-18, 2.0, 12.5], target: [-18, 0.9, 3.5], fov: 45, sun: { azimuth: 210, elevation: 35 } },     // 逐鹿
       { pos: [4.0, 1.75, 2.2], target: [3.45, 1.55, 0], fov: 36, sun: { azimuth: 150, elevation: 35 } },     // 近景：马羊猴
       { pos: [16, 2.4, 8.5], target: [16, 2.6, 2], fov: 42, sun: { azimuth: 210, elevation: 35 } },          // 竖直高喷近景
       { pos: [19.5, 1.4, 7.5], target: [18.8, 1.0, 4.6], fov: 40, sun: { azimuth: 210, elevation: 35 } },    // 叠落水帘近景
       { pos: [-3.7, 1.86, 0.95], target: [-4.03, 1.76, 0.0], fov: 30, sun: { azimuth: 150, elevation: 35 } },   // 7 特写：虎首（錾刻毛纹）
-      { pos: [2.2, 1.5, 3.2], target: [1.2, 1.15, 0.0], fov: 34, sun: { azimuth: 150, elevation: 35 } },       // 8 中景：马、羊坐像
+      { pos: [2.2, 1.5, 3.2], target: [1.2, 1.15, 0.0], fov: 34, sun: { azimuth: 250, elevation: 30 } },       // 8 中景：马、羊坐像（侧光）
     ],
   };
 }

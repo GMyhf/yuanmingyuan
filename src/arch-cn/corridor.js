@@ -48,7 +48,7 @@ export function buildCorridor(points, o = {}) {
   const shapes = o.windowShapes || SHIJIN_SHAPES;
   let shapeIdx = Math.floor(rng.random() * shapes.length);
   const ovh = 0.6;
-  const climb = o.climb || 'slope';
+  const climb = o.climb || (o.stepped ? 'step' : 'slope'); // stepped: true = climb 'step'（fuhai 第 2 轮已在传）
   const bh = 0.2;
   const hz = w / 2 + ovh;
 

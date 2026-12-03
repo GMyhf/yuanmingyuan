@@ -5,9 +5,10 @@
 // 东小岛"瀛海仙山"：重檐六角亭、湖石、垂柳，经平桥相连。
 import * as L from '../../world/layout.js';
 import { Site } from './ctx.js';
-import { revetment, roundRect, fillPoly, offsetPoly, terrace, balustrade, stairs, flatBridge, zigzagBridge, densify } from './masonry.js';
+import { revetment, roundRect, fillPoly, offsetPoly, terrace, balustrade, stairs, flatBridge, zigzagBridge, densify, pointInPoly, signedArea, railStairs, splitAt } from './masonry.js';
 import { TILE, WALL, TIMBER } from './mats.js';
 import { boxAt } from './roof.js';
+import { waterSDF } from '../../world/heightfield.js';
 
 const GREEN = { tile: TILE.green, trim: TILE.yellow };   // 主体：绿琉璃黄剪边（正殿、宫门、畅襟楼）
 const GREEN2 = { tile: TILE.green, trim: TILE.green };   // 前排配房：纯绿琉璃（ref4 前排屋面为橄榄绿）
@@ -63,61 +64,112 @@ export function buildPengdao(engine, kit) {
   const S = new Site(engine, kit, [ix, iz], 0, '蓬岛瑶台');
   const Y = 1.6;                 // 驳岸顶 / 甬路
   const YC = 1.78;               // 院落铺地
-  const hx = r + 1.6, hz = r * 0.9 + 1.6;
-  const outline = roundRect(ix, iz, hx, hz, 13.5, 5);
-  islandEdge(S, outline, Y, { center: [ix, iz] });
+  const YG = 1.1;                // 东部园地（自然岸）草地（略低于院落台内草地 1.18，免得重叠处闪烁）
+  // 第 3 轮按 ref4：大岛西、中部为规整驳岸的院落台（x −44.6 … 14.6），东半部是自然岸的垂柳园地。
+  const hz = r * 0.9 + 1.6;      // 南北半深（驳岸外皮）
+  const fx0 = -44.6, fx1 = 14.6; // 院落台东西界（局部）
+  const fcx = (fx0 + fx1) / 2, fhx = (fx1 - fx0) / 2;
+  const outline = roundRect(ix + fcx, iz, fhx, hz, 9, 4);
+  islandEdge(S, outline, Y, { center: [ix + fcx, iz] });
   S.surface(outline.map(([x, z]) => [x - ix, z - iz]), Y);
   S.fpPoly(outline.map(([x, z]) => [x - ix, z - iz]), 'fuhai-island', 6);
+  // ---- 东部园地：外缘贴着地形岛岸（圆角矩形 42 × 37.8，r 12）略向外、带起伏；草坡入水，湖石散置
+  const lobe = naturalLobe(ix, iz, r, engine.rng('pengdao-lobe'));
+  fillPoly(kit, lobe, YG, 1);
+  // 岸：虎皮乱石护坡（大收分、低压面），外缘再由 shoreDress 压黄石、太湖石成组
+  revetment(kit, lobe.filter(([x]) => x - ix > 3.5), YG + 0.06, { open: true, center: [ix + 20, iz], style: 1, yBot: -1.4, batter: 0.42, capH: 0.1, capW: 0.35, step: 2.0 });
+  S.surfaces.push({ poly: lobe, y: YG });
+  S.fpPoly(lobe.map(([x, z]) => [x - ix, z - iz]), 'fuhai-island', 6);
+  engine.footprints.addPath([...lobe.filter(([x]) => x - ix > 8)], 2.2, 'fuhai-revet');
+  stairs(kit, ...S.w(fx1, 2), Math.PI / 2, 3.2, Y, YG, { cheeks: true });
 
   // ---------------- 院落台（低台基，方砖铺地）
-  const court = [[-36, -33], [31, -33], [31, 34.5], [-36, 34.5]];
+  const court = [[-41, -33], [11, -33], [11, 34.5], [-41, 34.5]];
   terrace(kit, S.wp(court), YC, 1.0, { xumi: false, paveKind: 0, paveAng: 0.7854, rim: 0.45 });
   S.surface(court, YC);
+  const GX = -11;                // 宫门、码头中线（ref4 踏跺在前排偏左）
 
   // ---------------- 前排：宫门 + 配房 + 转角房
-  S.hall(0, YC, 29, 180, { name: '蓬岛瑶台', w: 13, d: 7.5, bays: 5, roof: 'xieshan', ...GREEN, plinth: 0.55, front: 'lattice', back: 'lattice', side: 'wall', colH: 3.6, beasts: 3, lanterns: true });
-  for (const sx of [-1, 1]) {
-    S.hall(sx * 16.8, YC, 29.5, 180, { w: 18.5, d: 6.5, bays: 5, roof: 'juanpeng', ...GREEN2, plinth: 0.4, steps: false, front: 'window', back: 'window', side: 'wall', colH: 3.1, plaque: false });
-    S.hall(sx * 30.5, YC, 27.5, 180, { w: 7.5, d: 10, bays: 3, roof: 'xieshan', ...GREEN2, plinth: 0.45, steps: false, front: 'window', back: 'wall', side: 'window', colH: 3.2, plaque: false });
-  }
+  S.hall(GX, YC, 29, 180, { name: '蓬岛瑶台', w: 13, d: 7.5, bays: 5, roof: 'xieshan', ...GREEN, plinth: 0.55, front: 'lattice', back: 'lattice', side: 'wall', colH: 3.6, beasts: 3, lanterns: true });
+  S.hall(-25.5, YC, 29.5, 180, { w: 16, d: 6.5, bays: 5, roof: 'juanpeng', ...GREEN2, plinth: 0.4, steps: false, front: 'window', back: 'window', side: 'wall', colH: 3.1, plaque: false });
+  S.hall(-37.25, YC, 27.5, 180, { w: 7.5, d: 10, bays: 3, roof: 'xieshan', ...GREEN2, plinth: 0.45, steps: false, front: 'window', back: 'wall', side: 'window', colH: 3.2, plaque: false });
+  S.hall(2.75, YC, 29.5, 180, { w: 14.5, d: 6.5, bays: 5, roof: 'juanpeng', ...GREEN2, plinth: 0.4, steps: false, front: 'window', back: 'window', side: 'wall', colH: 3.1, plaque: false });
   // ---------------- 正殿（七间，前廊）
-  S.hall(0, YC, -5, 180, { name: '蓬岛瑶台正殿', w: 24, d: 12, bays: 7, roof: 'xieshan', ...GREEN, plinth: 1.1, porch: true, front: 'lattice', back: 'window', side: 'wall', colH: 4.1, beasts: 5, lanterns: true });
-  // 后殿（卷棚）与后院两厢
-  S.hall(0, YC, -26, 180, { w: 25, d: 8, bays: 7, roof: 'juanpeng', ...GREY, plinth: 0.5, front: 'window', back: 'wall', side: 'wall', colH: 3.3, plaque: false });
-  S.hall(-27, YC, -22, 90, { w: 9, d: 6.5, bays: 3, roof: 'juanpeng', ...GREY, plinth: 0.4, front: 'window', back: 'wall', side: 'wall', colH: 3.0, plaque: false });
-  // ---------------- 东配楼（二层，面西）
-  S.hall(23.5, YC, 10, 270, { name: '畅襟楼', w: 15, d: 8.5, bays: 5, stories: 2, roof: 'xieshan', ...GREEN, plinth: 0.5, front: 'lattice', back: 'window', side: 'wall', wall: WALL.brick, colH: 3.3, setback: 0.5 });
-  S.hall(22, YC, -16, 270, { w: 9, d: 7, bays: 3, roof: 'juanpeng', ...GREY, plinth: 0.4, front: 'window', back: 'wall', side: 'wall', colH: 3.0, plaque: false });
+  S.hall(-15, YC, -5, 180, { name: '镜中阁', w: 22, d: 12, bays: 7, roof: 'xieshan', ...GREEN, plinth: 1.1, porch: true, front: 'lattice', back: 'window', side: 'wall', colH: 4.1, beasts: 5, lanterns: true });
+  // 后殿（卷棚）与后院西厢
+  S.hall(-15, YC, -26, 180, { w: 23, d: 8, bays: 7, roof: 'juanpeng', ...GREY, plinth: 0.5, front: 'window', back: 'wall', side: 'wall', colH: 3.3 });
+  S.hall(-35.5, YC, -24, 90, { w: 9, d: 6.5, bays: 3, roof: 'juanpeng', ...GREY, plinth: 0.4, front: 'window', back: 'wall', side: 'wall', colH: 3.0, plaque: false });
+  // ---------------- 东配楼（二层，面西；东面临柳园）
+  S.hall(5, YC, 8, 270, { name: '畅襟楼', w: 15, d: 8.5, bays: 5, stories: 2, roof: 'xieshan', ...GREEN, plinth: 0.5, front: 'lattice', back: 'window', side: 'wall', wall: WALL.brick, colH: 3.3, setback: 0.5 });
+  S.hall(5, YC, -16, 270, { w: 9, d: 7, bays: 3, roof: 'juanpeng', ...GREY, plinth: 0.4, front: 'window', back: 'wall', side: 'wall', colH: 3.0, plaque: false });
   // ---------------- 西侧高台露台（红栏杆）+ 小方亭
   const YT = 3.3;
-  const ter = [[-35.2, -13], [-18.5, -13], [-18.5, 19], [-35.2, 19]];
+  const ter = [[-41, -13], [-29, -13], [-29, 19], [-41, 19]];
   terrace(kit, S.wp(ter), YT, YC - 0.2, { xumi: true, paveKind: 0, rim: 0.5 });
   S.surface(ter, YT);
-  const terW = S.wp([[-34.9, -12.7], [-18.8, -12.7], [-18.8, 0.5], [-18.8, 4.5], [-18.8, 18.7], [-34.9, 18.7]]);
+  const terW = S.wp([[-40.7, -12.7], [-29.3, -12.7], [-29.3, 0.5], [-29.3, 4.5], [-29.3, 18.7], [-40.7, 18.7]]);
   balustrade(kit, [...terW], YT, { closed: true, wood: true, h: 0.95, skipSeg: (i) => i === 2 });
-  stairs(kit, ...S.w(-18.5, 2.5), Math.PI / 2, 3.6, YT, YC, { cheeks: true });
-  S.hall(-27, YT, 8, 180, { w: 5, d: 5, bays: 1, roof: 'cuanjian', sides: 4, ...GREEN, plinth: 0.3, front: 'open', back: 'open', side: 'open', rail: true, colH: 3.0, steps: false, plaque: false });
+  stairs(kit, ...S.w(-29, 2.5), Math.PI / 2, 3.6, YT, YC, { cheeks: true });
+  S.hall(-35, YT, 8, 180, { name: '自得亭', w: 5, d: 5, bays: 1, roof: 'cuanjian', sides: 4, ...GREEN, plinth: 0.3, front: 'open', back: 'open', side: 'open', rail: true, colH: 3.0, steps: false, plaque: false });
   // ---------------- 抄手游廊（宫门两侧 → 正殿两侧）
-  S.gallery([-15.2, 24.6], [-15.2, 3.6], YC, { ...GREY });
-  S.gallery([15.2, 24.6], [15.2, 16.5], YC, { ...GREY });
-  S.gallery([15.2, 3.6], [15.2, -1.5], YC, { ...GREY });
+  S.gallery([-21.6, 24.6], [-21.6, 3.6], YC, { ...GREY });
+  S.gallery([-2.2, 24.6], [-2.2, 3.6], YC, { ...GREY });
 
-  // ---------------- 南面码头：宫门前踏跺直下水面
-  stairs(kit, ...S.w(0, hz - 0.2), 0, 6, Y, 0.05, { cheeks: true });
-  // 院落台前到驳岸的过渡台阶
-  stairs(kit, ...S.w(0, 34.5), 0, 6, YC, Y, { cheeks: false });
-  S.slot('boat', 6, 0, hz + 6, { facing: 90, size: 9, kind: 'pleasure' });
-  S.slot('boat', -9, 0, hz + 9, { facing: 70, size: 7, kind: 'skiff' });
+  // ---------------- 南面码头（第 3 轮放大）：宫门前汉白玉月台伸入水中，正面大踏跺、两侧小踏跺，垂带栏杆
+  stairs(kit, ...S.w(GX, 34.5), 0, 6, YC, Y, { cheeks: false });
+  {
+    const PZ0 = hz - 0.3, PZ1 = hz + 6.5, PW = 9;
+    const P = [[GX - PW, PZ0], [GX + PW, PZ0], [GX + PW, PZ1], [GX - PW, PZ1]];
+    terrace(kit, S.wp(P), Y, -1.6, { xumi: true, paveKind: 0, rim: 0.5 });
+    S.surface(P, Y);
+    S.fpPoly(P, 'fuhai-terrace', 3);
+    engine.footprints.addRect(...S.w(GX, (PZ0 + PZ1) / 2 + 3), PW + 2, 7, 0, 'pier');
+    const ring = S.wp([[GX - PW + 0.3, PZ0 + 0.4], [GX - PW + 0.3, PZ1 - 0.3], [GX + PW - 0.3, PZ1 - 0.3], [GX + PW - 0.3, PZ0 + 0.4]]);
+    balustrade(kit, splitAt(ring, [[S.w(GX, PZ1 - 0.3), 5.4], [S.w(GX - PW + 0.3, (PZ0 + PZ1) / 2 + 0.6), 2.0], [S.w(GX + PW + -0.3, (PZ0 + PZ1) / 2 + 0.6), 2.0]]), Y, { segments: true });
+    railStairs(kit, ...S.w(GX, PZ1), 0, 9.6, Y, 0.05);
+    railStairs(kit, ...S.w(GX - PW, (PZ0 + PZ1) / 2 + 0.6), -Math.PI / 2, 3.0, Y, 0.05);
+    railStairs(kit, ...S.w(GX + PW, (PZ0 + PZ1) / 2 + 0.6), Math.PI / 2, 3.0, Y, 0.05);
+    // 系船石桩
+    for (const sx of [-1, 1]) for (const dz of [1.6, 4.6]) {
+      const [X, Z] = S.w(GX + sx * (PW + 0.35), PZ0 + dz);
+      const mb = kit.b('marble'); mb.push(); mb.translate(X, 0, Z); boxAt(mb, 0, 0.55, 0, 0.36, 1.1, 0.36, [0.1, 0.5, 0.3, 0]); mb.pop();
+    }
+    S.slot('lantern', GX - 4.2, Y, PZ0 + 1.2, { kind: 'stone', size: 1.6 });
+    S.slot('lantern', GX + 4.2, Y, PZ0 + 1.2, { kind: 'stone', size: 1.6 });
+    // 码头泊船：画舫靠东侧、两只小舟靠西侧与前方
+    S.slot('boat', GX + PW + 7, 0, PZ0 + 3.5, { facing: 0, size: 11, kind: 'pleasure' });
+    S.slot('boat', GX - PW - 4.5, 0, PZ0 + 4, { facing: 175, size: 6.5, kind: 'skiff' });
+    S.slot('boat', GX - 6, 0, PZ1 + 9, { facing: 100, size: 6, kind: 'skiff' });
+  }
 
   // ---------------- 院内点景
-  for (const [x, z, k] of [[-8, 16, 'pine'], [8, 16, 'pine'], [-11, 7, 'peach'], [11, 6, 'cypress']]) S.courtTree(x, YC, z, k, k === 'pine' ? 9 : 6);
-  S.slot('urn', -4.5, YC, 10, { kind: 'incense', size: 1.6 }); S.slot('urn', 4.5, YC, 10, { kind: 'incense', size: 1.6 });
-  S.slot('rock', -6, YC, 20.5, { kind: 'peak', size: 2.8 });
-  // 东端垂柳、湖石；西北角老松
-  for (const [x, z, k, h] of [[38, -26, 'willow', 11], [39, -12, 'willow', 10], [38, 2, 'willow', 12], [38.5, 17, 'willow', 10], [37, 31, 'willow', 9],
-    [-39, -30, 'pine', 10], [-40, 26, 'willow', 9], [-12, -36, 'pine', 8], [12, -36.5, 'willow', 9]]) S.slot('specimen_tree', x, Y - 0.42, z, { tag: k, species: k, size: h });
-  for (const [x, z, h] of [[36, -34, 2.2], [-39.5, 33, 1.8], [36.5, 34.5, 1.5], [-39, -18, 1.6]]) S.slot('rock', x, Y - 0.42, z, { kind: 'group', size: h });
-  shoreDress(engine, S, outline, Y - 0.42, [ix, iz], [[ix, iz + hz, 7], [ix - 28, iz - hz, 4], [ix + hx, iz + 16, 4]], 'pengdao-shore');
+  for (const [x, z, k] of [[-19, 16, 'pine'], [-3, 16, 'pine'], [-22, 7, 'peach'], [-7.5, 6, 'cypress']]) S.courtTree(x, YC, z, k, k === 'pine' ? 9 : 6);
+  S.slot('urn', GX - 4.5, YC, 10, { kind: 'incense', size: 1.6 }); S.slot('urn', GX + 4.5, YC, 10, { kind: 'incense', size: 1.6 });
+  S.slot('rock', GX, YC, 20.5, { kind: 'peak', size: 2.8 });
+  // 西北角老松、西南垂柳
+  for (const [x, z, k, h] of [[-43, -31, 'pine', 10], [-44, 25, 'willow', 9], [-25, -36.5, 'pine', 8], [-2, -36.8, 'willow', 9]]) S.slot('specimen_tree', x, Y - 0.42, z, { tag: k, species: k, size: h });
+  for (const [x, z, h] of [[-43.5, 33, 1.8], [-43, -18, 1.6]]) S.slot('rock', x, Y - 0.42, z, { kind: 'group', size: h });
+  shoreDress(engine, S, outline.filter(([x]) => x - ix < fx1 - 4), Y - 0.42, [ix + fcx, iz], [[ix + GX, iz + hz, 11], [ix - 28, iz - hz, 4], [ix + fx1, iz + 2, 4]], 'pengdao-shore', 1, true);
+  // ---- 东部柳园（ref4 右半：成片垂柳、杂以桃杏，岸边湖石）
+  {
+    const rng = engine.rng('pengdao-willows');
+    const trees = [];
+    const inner = offsetPoly(lobe, -1.8);
+    // 抖动网格（间距约 6.5 m），随机去掉约四分之一，留出几处草地空当
+    for (let gx = 17.5; gx < 44; gx += 6.5) for (let gz = -35; gz < 36; gz += 6.2) {
+      const x = gx + rng.range(-2, 2) + ((gz / 6.2) & 1) * 3.2, z = gz + rng.range(-2, 2);
+      if (rng.chance(0.24)) continue;
+      if (!pointInPoly(ix + x, iz + z, inner)) continue;
+      if (Math.hypot(x - 42, z - 16) < 5) continue; // 平桥桥头
+      trees.push([x, z]);
+    }
+    trees.forEach(([x, z], i) => {
+      const k = i % 6 === 5 ? 'peach' : i % 9 === 4 ? 'locust' : 'willow';
+      S.slot('specimen_tree', x, YG, z, { tag: k, species: k, size: k === 'peach' ? rng.range(4.5, 6) : rng.range(10, 13.5) });
+    });
+    for (const [x, z, h] of [[28, -6, 2.4], [24, 20, 1.8], [33, -24, 2.0]]) S.slot('rock', x, YG, z, { kind: 'group', size: h });
+    shoreDress(engine, S, lobe.filter(([x]) => x - ix > 15), YG, [ix + 26, iz], [[ix + 42, iz + 16, 4.5]], 'pengdao-lobe-shore', 1.6, true);
+  }
 
   // ============ 西北小岛：北岛玉宇
   const [nx, nz, nr] = L.PENGDAO_YAOTAI.islands[1];
@@ -154,7 +206,10 @@ export function buildPengdao(engine, kit) {
 
   // 曲桥：大岛北岸 → 小岛南岸
   const bA = S.w(-28, -hz + 0.2), bE = [nx + 4, nz + nr + 1.4];
-  zigzagBridge(kit, [bA, [bA[0] - 1, bA[1] - 4.5], [bA[0] - 10, bA[1] - 5.5], [bA[0] - 11.5, bA[1] - 10], [bE[0], bE[1]]], 1.25, 2.4, { wood: true });
+  const zz = [bA, [bA[0] - 1, bA[1] - 4.5], [bA[0] - 10, bA[1] - 5.5], [bA[0] - 11.5, bA[1] - 10], [bE[0], bE[1]]];
+  // 第 3 轮：岛间桥改用 arch-cn 曲桥（镂空卍字彩色木栏杆，arch r2 新增），不可用时退回自家石作
+  if (S.arch) S.archAdd((ctx) => S.arch.ARCH.buildBridge({ type: 'zigzag', points: zz, width: 2.4, deckY: 1.25 - Y, rail: 'wood', railPattern: 'wan', detail: ctx.detail, lod: ctx.lod, rng: ctx.rng }), [0, Y, 0], 180);
+  else zigzagBridge(kit, zz, 1.25, 2.4, { wood: true });
   engine.footprints.addPath([bA, [bA[0] - 1, bA[1] - 4.5], [bA[0] - 10, bA[1] - 5.5], [bA[0] - 11.5, bA[1] - 10], bE], 1.6, 'fuhai-bridge');
 
   // ============ 东小岛：瀛海仙山
@@ -175,20 +230,30 @@ export function buildPengdao(engine, kit) {
   E.slot('boat', 16, 0, 6, { facing: 0, size: 6, kind: 'skiff' });
   shoreDress(engine, E, eOut, Y - 0.42, [ex, ez], [[ex - er - 1.2, ez, 4]], 'pengdao-e-shore', 0.6);
   // 平桥：大岛东岸 → 东小岛西岸
-  const eA = S.w(hx - 0.3, 16), eB = [ex - er - 1.2, ez];
-  flatBridge(kit, eA, eB, 1.45, 2.6, { wood: true, span: 4 });
+  const eA = S.w(42, 16), eB = [ex - er - 1.2, ez];
+  if (S.arch) S.archAdd((ctx) => S.arch.ARCH.buildBridge({ type: 'zigzag', points: [eA, eB], width: 2.6, deckY: 1.45 - Y, rail: 'wood', railPattern: 'wan', detail: ctx.detail, lod: ctx.lod, rng: ctx.rng }), [0, Y, 0], 180);
+  else flatBridge(kit, eA, eB, 1.45, 2.6, { wood: true, span: 4 });
+  stairs(kit, eA[0] + 0.2, eA[1], -Math.PI / 2, 2.4, 1.45, YG, { cheeks: false });
   engine.footprints.addPath([eA, eB], 1.8, 'fuhai-bridge');
 
+  // ---- 福海湖面游船（ref4 未画，导演第 3 轮要求）：龙舟一、画舫二、小舟数只，只放在深水处
+  for (const [x, z, f, sz, k] of [[842, -176, 100, 15, 'dragon'], [748, -18, 35, 11, 'pleasure'], [935, 30, 260, 10, 'pleasure'],
+    [905, -128, 205, 6, 'skiff'], [705, -112, 150, 6, 'skiff'], [880, -250, 80, 6.5, 'skiff'], [700, 60, 20, 6, 'skiff']]) {
+    if (waterSDF(x, z) > -10) continue;
+    (engine.slots.boat ||= []).push({ pos: [x, 0, z], facing: f, size: sz, kind: k, tag: 'boat', site: '福海' });
+  }
   return [S, N, E];
 }
 
 /**
- * 岛岸点缀：沿驳岸内侧草地放湖石（lump）、灌木与花树（ref4 岛缘湖石、花木不规整）。
- * outlineW 世界坐标岸线；keep = [[x, z, r]] 留空处（踏跺、桥头）；density 0..1
+ * 岛岸点缀：沿岸线内侧放湖石（lump）、灌木与花树（ref4 岛缘湖石、花木不规整）。
+ * outlineW 世界坐标岸线；keep = [[x, z, r]] 留空处（踏跺、桥头）；density 0..2；
+ * open = 开放折线；natural = 自然岸（湖石压在水边半入水、垂柳更多）
  */
-function shoreDress(engine, site, outlineW, y, center, keep, label, density = 1) {
+function shoreDress(engine, site, outlineW, y, center, keep, label, density = 1, open = false) {
   const rng = engine.rng(label);
-  const pts = densify(outlineW, 6.5 / density, true);
+  const natural = open && density > 1.2;
+  const pts = densify(outlineW, 6.5 / density, !open);
   for (let i = 0; i < pts.length; i++) {
     const [px, pz] = pts[i];
     if (keep.some(([x, z, r]) => Math.hypot(px - x, pz - z) < r)) continue;
@@ -196,6 +261,20 @@ function shoreDress(engine, site, outlineW, y, center, keep, label, density = 1)
     const ux = dx / l, uz = dz / l;
     const t = rng.random();
     const S = engine.slots;
+    if (natural) {
+      // 自然岸：水边湖石成组（半入水），其后灌木、桃；垂柳由柳园统一布置
+      const d = rng.range(-0.6, 1.2);
+      const yel = rng.chance(0.6);
+      (S.rock ||= []).push({ pos: [px + ux * d, 0.35 + d * 0.3, pz + uz * d], tag: 'rock', kind: yel ? 'yellow' : 'lump', size: yel ? rng.range(1.0, 1.7) : rng.range(0.9, 1.9), facing: rng.range(0, 360), site: site.name });
+      if (t < 0.45) {
+        const d2 = rng.range(2.4, 4.0);
+        (S.specimen_tree ||= []).push({ pos: [px + ux * d2, y, pz + uz * d2], tag: 'shrub', species: 'shrub', size: rng.range(1.3, 2.2), site: site.name });
+      } else if (t < 0.6) {
+        const d2 = rng.range(3.0, 4.5);
+        (S.specimen_tree ||= []).push({ pos: [px + ux * d2, y, pz + uz * d2], tag: 'peach', species: 'peach', size: rng.range(4, 5.5), site: site.name });
+      }
+      continue;
+    }
     if (t < 0.45) {
       const d = rng.range(3.2, 4.2);
       (S.rock ||= []).push({ pos: [px + ux * d, y, pz + uz * d], tag: 'rock', kind: 'lump', size: rng.range(0.7, 1.5), facing: rng.range(0, 360), site: site.name });
@@ -206,6 +285,57 @@ function shoreDress(engine, site, outlineW, y, center, keep, label, density = 1)
       const d = rng.range(4.0, 5.0);
       const k = rng.chance(0.5) ? 'peach' : 'willow';
       (S.specimen_tree ||= []).push({ pos: [px + ux * d, y, pz + uz * d], tag: k, species: k, size: k === 'peach' ? rng.range(4, 5.5) : rng.range(8, 11), site: site.name });
+    }
+  }
+}
+
+/**
+ * 大岛东部自然岸园地轮廓（世界坐标）：沿地形岛岸（圆角矩形 r × 0.9r，圆角 12）的东半部略向外，
+ * 加确定性起伏；西界为局部 x = 3 的直线（压在院落台驳岸之下）。顺序：北界西端 → 东 → 南界西端。
+ */
+function naturalLobe(ix, iz, r, rng) {
+  const hx = r + 0.7, hz = r * 0.9 + 0.6, rc = 12;
+  const raw = [];
+  // 北边（z = −hz）自西向东
+  for (let x = 3; x < hx - rc; x += 3) raw.push([x, -hz]);
+  for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + (i / 6) * Math.PI / 2; raw.push([hx - rc + Math.cos(a) * rc, -hz + rc + Math.sin(a) * rc]); }
+  for (let z = -hz + rc + 3; z < hz - rc; z += 3) raw.push([hx, z]);
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * Math.PI / 2; raw.push([hx - rc + Math.cos(a) * rc, hz - rc + Math.sin(a) * rc]); }
+  for (let x = hx - rc - 3; x > 3; x -= 3) raw.push([x, hz]);
+  raw.push([3, hz]);
+  const ph = rng.range(0, 6.28);
+  const out = raw.map(([x, z], i) => {
+    // 外法线（近似：相对园地中心）
+    const cx = x - (hx - rc) * 0.5, l = Math.hypot(cx, z) || 1;
+    const w = x < 10 ? 0 : 1.1 * Math.sin(i * 0.55 + ph) + 0.7 * Math.sin(i * 1.37 + ph * 2) + rng.range(-0.3, 0.3);
+    return [ix + x + (cx / l) * w, iz + z + (z / l) * w];
+  });
+  return out;
+}
+
+/** 自然岸草坡：从园地外缘（yTop）向外 2.6 m 斜落到水下；pred(局部点) 为真的边才做 */
+export function bankSkirt(kit, polyW, yTop, pred) {
+  const mb = kit.b('ground');
+  const n = polyW.length;
+  const s = signedArea(polyW) > 0 ? 1 : -1;
+  for (let i = 0; i < n - 1; i++) {
+    const a = polyW[i], b = polyW[i + 1];
+    if (!pred(a) || !pred(b)) continue;
+    const pa = polyW[Math.max(0, i - 1)], pb = polyW[Math.min(n - 1, i + 2)];
+    const nrm = (p, q) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1; return [(-dz / l) * -s, (dx / l) * -s]; };
+    const na = nrm(pa, b), nb = nrm(a, pb);
+    const A0 = [a[0], yTop, a[1]], B0 = [b[0], yTop, b[1]];
+    const A1 = [a[0] + na[0] * 1.2, yTop - 0.35, a[1] + na[1] * 1.2], B1 = [b[0] + nb[0] * 1.2, yTop - 0.35, b[1] + nb[1] * 1.2];
+    const A2 = [a[0] + na[0] * 2.8, -1.0, a[1] + na[1] * 2.8], B2 = [b[0] + nb[0] * 2.8, -1.0, b[1] + nb[1] * 2.8];
+    for (const [P, Q, R, T, k] of [[A0, B0, B1, A1, 1], [A1, B1, B2, A2, 1]]) {
+      const base = mb.count;
+      const nx = (na[0] + nb[0]) * 0.35, nz = (na[1] + nb[1]) * 0.35;
+      for (const v of [P, Q, R, T]) mb.v(v[0], v[1], v[2], nx, 0.8, nz, [v[0], v[2], 0, k]);
+      // 法线朝上偏外：按叉积定绕序
+      const ux = Q[0] - P[0], uy = Q[1] - P[1], uz = Q[2] - P[2], vx = T[0] - P[0], vy = T[1] - P[1], vz = T[2] - P[2];
+      const cy = uz * vx - ux * vz;
+      if (cy > 0) mb.q(base, base + 1, base + 2, base + 3); else mb.q(base, base + 3, base + 2, base + 1);
+      void uy; void vy;
     }
   }
 }

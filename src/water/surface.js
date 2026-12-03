@@ -429,9 +429,11 @@ export const POOL_SHARED = { ocean: null, time: { value: 0 } };
  * @param {number} [o.depth=0.8] 水深（米），控制池底被染色的程度
  * @param {number} [o.calm=0.35] 波纹大小（0 = 镜面；喷泉附近可调大）
  * @param {Engine} [o.engine]
+ * @param {number[]} [o.tint]    r3：体散射色（线性 RGB，如墨绿 [0.008, 0.03, 0.022]），给院内小池调深色；缺省沿用湖水
+ * @param {number[]} [o.absorb]  r3：吸收系数（每米，RGB），越大越浑、越深色
  * @returns {THREE.Group} 含 surface（受光）+ absorb（乘法染池底）；group.userData.uniforms 可调
  */
-export async function createPoolWater({ geometry, shape, level = 0, depth = 0.8, calm = 0.35, engine = null } = {}) {
+export async function createPoolWater({ geometry, shape, level = 0, depth = 0.8, calm = 0.35, engine = null, tint = null, absorb = null } = {}) {
   if (!POOL_SHARED.ocean) {
     const { OceanTile } = await import('./ocean.js');
     POOL_SHARED.ocean = new OceanTile({ n: 128, size: 12, wind: 3.0, windDir: 0.9, seed: 5 });
@@ -451,10 +453,12 @@ export async function createPoolWater({ geometry, shape, level = 0, depth = 0.8,
   const { common, uniforms } = baseUniforms({ level, poolDepth: Math.max(0.05, depth), ocean: POOL_SHARED.ocean, time: POOL_SHARED.time, engine });
   uniforms.uWaveAmp.value.multiplyScalar(calm / 0.35);
   uniforms.uCalm.value = 0.35;
-  const { surface, absorb } = pairMeshes(geo, uniforms, common);
+  if (tint) { uniforms.uScatter.value.fromArray(tint); uniforms.uScatter2.value.fromArray(tint); }
+  if (absorb) uniforms.uAbsorb.value.fromArray(absorb);
+  const { surface, absorb: absorbMesh } = pairMeshes(geo, uniforms, common);
   const g = new THREE.Group();
   g.name = 'poolWater';
-  g.add(absorb, surface);
+  g.add(absorbMesh, surface);
   g.userData.uniforms = uniforms;
   return g;
 }

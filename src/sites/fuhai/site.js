@@ -25,6 +25,12 @@ export const TEST_VIEWS = [
   { pos: [880, 9, -318], target: [918, 6, -372], fov: 55 },                // 14 方壶前台楼阁近景（平座、腰檐）
   { pos: [896, 13, -402], target: [902, 10, -434], fov: 55 },              // 15 中台院落与琼华楼
   { pos: [882, 7, -366], target: [858, 7, -392], fov: 55 },                // 16 前台西楼与楼廊衔接
+  { pos: [918, 12, -318], target: [898, 4, -343], fov: 50 },              // 17 水中中亭两级台与垂带栏杆踏跺（第 3 轮）
+  { pos: [874, 11, -354], target: [858, 7, -392], fov: 50 },              // 18 前排月台与临水台面
+  { pos: [838, 9, -356], target: [812, 3, -380], fov: 55 },               // 19 西拱桥东端码头
+  { pos: [812, 24, -356], target: [785, 4, -400], fov: 50 },              // 20 西岸沿岸堤与爬山廊
+  { pos: [812, 20, 10], target: [810, 2, -22], fov: 50 },                 // 21 蓬岛南面码头
+  { pos: [878, 9, -22], target: [860, 2, -44], fov: 55 },                 // 22 蓬岛东部柳园自然岸与平桥
 ];
 
 export async function buildFuhai(engine) {
@@ -35,6 +41,8 @@ export async function buildFuhai(engine) {
     try { arch = await import('./arch.js'); } catch (e) { console.warn('[fuhai] arch-cn 不可用，使用临时建筑：', String(e).slice(0, 120)); }
   }
   engine.registry.fuhaiArch = arch;
+  // 远景 LOD 版本（?fhFar=0 关闭）
+  engine.registry.fuhaiFarLOD = !!arch && engine.params.get('fhFar') !== '0';
   const timing = {};
   let t = performance.now();
   const kp = new Kit('pengdao');
@@ -53,16 +61,48 @@ export async function buildFuhai(engine) {
   timing.shore = Math.round(performance.now() - t);
 
   let tris = 0, meshes = 0;
-  for (const k of kits) { const g = k.finish(engine); tris += k.tris; meshes += g.children.length; }
-  // arch-cn 建筑按分区合并（每区十来个 draw call）
+  const trisBy = {};
+  for (const k of kits) { const g = k.finish(engine); tris += k.tris; trisBy[k.name] = k.tris; meshes += g.children.length; }
+  // arch-cn 建筑按分区合并（每区十来个 draw call）。第 3 轮：近景版 / 远景版 / 共用 三组，
+  // 相机离分区中心超过 FAR_D 时只显示远景版（鸟瞰镜头 11 等），近处只显示近景版。
   if (arch) {
-    const byKit = new Map();
-    for (const s of sites) { if (!s.groups.length) continue; const key = s.kit.name; if (!byKit.has(key)) byKit.set(key, []); byKit.get(key).push(...s.groups); }
-    for (const [name, groups] of byKit) {
-      const merged = arch.ARCH.mergeByMaterial(groups, { name: 'fuhai-arch-' + name });
-      engine.add(merged);
-      merged.traverse((m) => { if (m.isMesh) { meshes++; const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); } });
+    const FAR_D = 900;
+    const zones = new Map();
+    for (const s of sites) {
+      const key = s.kit.name;
+      if (!zones.has(key)) zones.set(key, { near: [], far: [], both: [], c: [0, 0], n: 0 });
+      const zn = zones.get(key);
+      for (const g of s.groups) (g.userData.fhBoth ? zn.both : zn.near).push(g);
+      zn.far.push(...s.farGroups);
+      zn.c[0] += s.o[0]; zn.c[1] += s.o[1]; zn.n++;
     }
+    const toggles = [];
+    for (const [name, zn] of zones) {
+      const c = [zn.c[0] / zn.n, zn.c[1] / zn.n];
+      const sets = {};
+      for (const k of ['near', 'far', 'both']) {
+        if (!zn[k].length) continue;
+        const merged = arch.ARCH.mergeByMaterial(zn[k], { name: `fuhai-arch-${name}-${k}` });
+        engine.add(merged);
+        sets[k] = merged;
+        merged.traverse((m) => { if (m.isMesh) { meshes++; const g = m.geometry; const t = (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); if (k !== 'far') tris += t; trisBy[`arch-${name}-${k}`] = (trisBy[`arch-${name}-${k}`] || 0) + t; } });
+      }
+      // 分区半径：沿岸景点分散，按各点到相机的最近距离判断
+      const pts = sites.filter((s) => s.kit.name === name).map((s) => s.o);
+      if (sets.near && sets.far) toggles.push({ sets, pts, c });
+    }
+    const apply = (cam) => {
+      for (const t of toggles) {
+        let d = Infinity;
+        for (const p of t.pts) d = Math.min(d, Math.hypot(cam.x - p[0], cam.y, cam.z - p[1]));
+        const near = d < FAR_D;
+        if (t.sets.near.visible !== near) { t.sets.near.visible = near; t.sets.far.visible = !near; }
+      }
+    };
+    for (const t of toggles) t.sets.far.visible = false;
+    engine.onShot(() => apply(engine.camera.position));
+    let last = -1;
+    engine.onUpdate((tm) => { if (tm - last > 0.25 || tm < last) { last = tm; apply(engine.camera.position); } });
   }
   engine.registry.fuhai = {
     islands: L.PENGDAO_YAOTAI.islands,
@@ -71,6 +111,7 @@ export async function buildFuhai(engine) {
     sites: sites.map((s) => ({ name: s.name, origin: s.o })),
     timing,
   };
-  console.log(`[fuhai] timing ${JSON.stringify(timing)}`);
+  for (const k in trisBy) trisBy[k] = Math.round(trisBy[k] / 1e3) + 'k';
+  console.log(`[fuhai] timing ${JSON.stringify(timing)} tris ${JSON.stringify(trisBy)}`);
   return { tris, meshes };
 }

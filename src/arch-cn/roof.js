@@ -9,10 +9,16 @@
 // 部件材质键：tile（瓦/脊）、red（望板）、painted（椽头、博风、山花）。
 import * as THREE from 'three';
 import { atlasRect } from '../materials/painted.js';
-import { beastMesh, wenMesh, BEAST_ORDER } from './beasts.js';
+import { beastMesh, wenMesh, taoshouMesh, BEAST_ORDER } from './beasts.js';
 import { sweep, extrudeXY, lathe, clamp, lerp, norm, cross, sub, add, mul, hexa, polygon, quadAway } from './geom.js';
 
 const PI = Math.PI;
+// 滴水轮廓（局部 x ∈ [-1,1] 横向，y ∈ [0,1] 自上而下）：右上 → 如意头尖 → 左上，闭合回右上
+const DISHUI = (() => {
+  const R = [[1, 0], [1, 0.32], [0.9, 0.52], [0.74, 0.6], [0.62, 0.72], [0.44, 0.76], [0.3, 0.86], [0.14, 0.9], [0, 1]];
+  const L = R.slice(0, -1).reverse().map(([x, y]) => [-x, y]);
+  return [...R, ...L, [1, 0]];
+})();
 
 /**
  * 生成屋顶并写入 kit。
@@ -94,7 +100,8 @@ export function buildRoof(kit, R) {
     }
     if (hipped) {
       for (const rot of [PI / 2, -PI / 2]) {
-        const end = type === 'wudian' ? Math.min(Rr, hx) : dHip - (type === 'xieshan' ? 0 : 0);
+        // 歇山：撒头坡一直铺到山花板脚下（x = gableX），博脊贴山花；伸进正坡出际之下的部分被正坡遮住
+        const end = type === 'wudian' ? Math.min(Rr, hx) : type === 'xieshan' ? Math.min(Rr, hx - gx - 0.02) : dHip;
         slopes.push({ kind: 'side', rot, eave: hx, lim: (d) => Math.max(0, hz - d), hip: (d) => hz - d, dEnd: () => end, cdir: (s) => [s * diag[1], diag[0]], Lc, dh, lifted: true });
       }
     }
@@ -248,11 +255,12 @@ export function buildRoof(kit, R) {
             const e = isEdge(S, u, end);
             const segs = Math.max(6, tubeSeg * 2);
             const cb = tile.count;
-            tile.v(...add(c0, mul(F.n, tr * 0.45)), ...down, i + 0.5, 0, [0, 0, e, 3]);
+            // uv = 瓦当面局部单位圆坐标，aux.y = 1 标记勾头：着色器据此画出边轮、连珠与当心（浮雕法线）
+            tile.v(...add(c0, mul(F.n, tr * 0.45)), ...down, 0, 0, [0, 1, e, 3]);
             for (let q = 0; q <= segs; q++) {
               const ph = (q / segs) * PI * 2;
               const p = add(add(c0, mul(F.n, tr * 0.45)), add(mul(F.tu, Math.cos(ph) * tr * 1.12), mul(F.n, Math.sin(ph) * tr * 1.12)));
-              tile.v(...p, ...down, i + 0.5, 0, [0, 0, e, 3]);
+              tile.v(...p, ...down, Math.cos(ph), Math.sin(ph), [0, 1, e, 3]);
             }
             const sgn = (S.jp && end > S.eave) ? 1 : -1;
             for (let q = 0; q < segs; q++) { if (sgn < 0) tile.t(cb, cb + q + 1, cb + q + 2); else tile.t(cb, cb + q + 2, cb + q + 1); }
@@ -265,15 +273,18 @@ export function buildRoof(kit, R) {
             for (const dEave of S.jp ? [0, 2 * S.eave] : [0]) {
               const F = frame(S, uc, dEave);
               const down = dEave > 0 ? F.td : mul(F.td, -1);
-              const w = sp * 0.45, hgt = tr * 1.9;
+              // 如意形滴水：上缘平直，两侧下收成三曲如意头；uv = 局部 (横向 -1..1, 自上而下 0..1)，aux.y = 2 标记滴水
+              const w = sp * 0.46, hgt = tr * 1.55;
               const c0 = add(F.p, mul(down, 0.01));
-              const pl = add(c0, mul(F.tu, -w)), pr = add(c0, mul(F.tu, w));
-              const pb = add(add(c0, [0, -hgt, 0]), mul(down, 0.02));
-              const pbl = add(pb, mul(F.tu, -w * 0.45)), pbr = add(pb, mul(F.tu, w * 0.45));
               const e = isEdge(S, uc, 0);
-              const ax = [0.2, 0, e, 3];
-              if (dEave > 0) { tile.quad(pl, pr, pbr, pbl, null, ax); tile.tri(pbl, pbr, add(pb, [0, -hgt * 0.35, 0]), null, ax); }
-              else { tile.quad(pr, pl, pbl, pbr, null, ax); tile.tri(pbr, pbl, add(pb, [0, -hgt * 0.35, 0]), null, ax); }
+              const ax = [0.2, 2, e, 3];
+              const nrm = norm(add(mul(down, 1), [0, -0.25, 0]));
+              const P2 = (x, y) => add(add(c0, mul(F.tu, x * w)), add([0, -y * hgt, 0], mul(down, 0.025 * y)));
+              const cb = tile.count;
+              tile.v(...P2(0, 0.45), ...nrm, 0, 0.45, ax);
+              for (const [x, y] of DISHUI) tile.v(...P2(x, y), ...nrm, x, y, ax);
+              const nn = DISHUI.length;
+              for (let q = 0; q < nn - 1; q++) { if (dEave > 0) tile.t(cb, cb + 1 + q, cb + 2 + q); else tile.t(cb, cb + 2 + q, cb + 1 + q); }
             }
           }
         }
@@ -446,9 +457,18 @@ export function buildRoof(kit, R) {
           beast(tile, add(path[kB], [0, hh - 0.05, 0]), [dir[0], 0, dir[2]], [0, 1, 0], hh * 1.3, ridgeAux, true, false, bq);
         }
         // 套兽（角梁头）：painted 金/绿
-        const F0 = frame(S, sg * S.hip(Math.min(dA, 2 * S.eave - dA)) - sg * 0.001, dA);
-        const tip = add(sub(F0.p, mul(F0.n, T + 0.06)), mul(ext, 0.04));
-        cornerBeam(painted, tip, ext, clamp(sp * 0.8, 0.12, 0.26));
+        // 翼角：老角梁 + 仔角梁（随起翘上弯）+ 套兽 + 风铎
+        const bw = clamp(sp * 0.8, 0.12, 0.26);
+        const dirIn = S.jp && dA > S.eave ? -1 : 1;
+        const under = [];
+        const nU = far ? 2 : 6;
+        for (let k = 0; k <= nU; k++) {
+          const d = dA + dirIn * 1.9 * Math.pow(k / nU, 1.3);
+          const dd = S.jp && d > S.eave ? 2 * S.eave - d : d;
+          const F = frame(S, sg * S.hip(dd) - sg * 0.001, d);
+          under.push(sub(F.p, mul(F.n, T + bw * 0.62 + 0.015)));
+        }
+        cornerAssembly(kit, under, ext, bw, ridgeAux, far ? -1 : det >= 0.9 ? 1 : 0, !far && det > 0.3);
       }
     }
   }
@@ -515,8 +535,9 @@ export function buildRoof(kit, R) {
         if (Sx.jp) return height(Sx, Sx.eave - z) - T - 0.03;
         return height(Sx, Sx.eave - Math.abs(z)) - T - 0.03;
       };
+      const hx2g = Math.min(Rr, R.hx - gx - 0.02); // 撒头坡顶（山花脚）的 d
       const zA = type === 'xieshan' ? S.eave - dS : (R.gableZ ?? S.eave - 0.8);
-      const yBot = type === 'xieshan' ? yUnder(zA) - 0.3 : (R.yWallTop ?? yUnder(zA) - 0.3);
+      const yBot = type === 'xieshan' ? yE + prof(hx2g) + 0.02 : (R.yWallTop ?? yUnder(zA) - 0.3);
       const n = 18;
       const pts = [[sg * gx, yBot, zA]];
       for (let k = 0; k <= n; k++) { const z = lerp(zA, -zA, k / n); pts.push([sg * gx, Math.max(yBot + 0.01, yUnder(z)), z]); }
@@ -629,22 +650,71 @@ function beast(mb, p, dir, up, h, aux, big = false, immortal = false, q = -1, ki
   void up;
 }
 
-// ------------------------------------------------------------------ 角梁头 + 套兽
-function cornerBeam(mb, tip, dir, w) {
-  const d = norm([dir[0], 0, dir[2]]);
-  const r = atlasRect('swatch', 'greenG', 3);
-  const uv = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+// ------------------------------------------------------------------ 翼角：老角梁、仔角梁、套兽、风铎
+/**
+ * under：沿戗脊投影、贴在望板之下的仔角梁中线（自檐角向内）；ext：角部水平外伸方向；w：角梁宽。
+ * q：-1 远景（只出一根方梁）/ 0 低精度兽头 / 1 高精度；bell：是否挂风铎。
+ */
+function cornerAssembly(kit, under, ext, w, aux, q, bell) {
+  const painted = kit.mb('painted'), tile = kit.mb('tile');
+  const d = norm([ext[0], 0, ext[2]]);
   const side = norm(cross(d, [0, 1, 0]));
-  const back = sub(tip, mul(d, 1.0));
-  const c = (p, a, b) => add(add(p, mul(side, a)), [0, b, 0]);
-  const h = w * 1.2;
-  const A = [c(back, -w / 2, -h / 2 - 0.12), c(back, w / 2, -h / 2 - 0.12), c(back, w / 2, h / 2 - 0.12), c(back, -w / 2, h / 2 - 0.12)];
-  const B = [c(tip, -w / 2, -h / 2), c(tip, w / 2, -h / 2), c(tip, w / 2, h / 2), c(tip, -w / 2, h / 2)];
-  hexa(mb, A, B, () => uv);
-  // 套兽（金）：角梁头上的小兽头
-  const g = atlasRect('swatch', 'gold', 3);
-  const uvg = [[g[0], g[1]], [g[2], g[1]], [g[2], g[3]], [g[0], g[3]]];
-  const t2 = add(tip, mul(d, w * 0.7));
-  const Cc = [c(t2, -w * 0.45, -h * 0.5), c(t2, w * 0.45, -h * 0.5), c(t2, w * 0.45, h * 0.4), c(t2, -w * 0.45, h * 0.4)];
-  hexa(mb, B, Cc, () => uvg);
+  const h = w * 1.25;
+  const g = atlasRect('swatch', 'greenG', 3), bl = atlasRect('swatch', 'blueG', 3);
+  const uvc = (r) => () => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+  // 仔角梁：沿 under（自内向外），梁头再外伸 0.55w 并微微上挑
+  const tip0 = under[0];
+  const t0 = norm(sub(under[0], under[1]));
+  const tip = add(tip0, add(mul(t0, w * 0.55), [0, w * 0.12, 0]));
+  const path = [tip, ...under];
+  const sect = (p, t, ww, hh) => {
+    const s2 = norm(cross(t, [0, 1, 0])), u2 = norm(cross(s2, t));
+    return [add(add(p, mul(s2, -ww / 2)), mul(u2, -hh / 2)), add(add(p, mul(s2, ww / 2)), mul(u2, -hh / 2)), add(add(p, mul(s2, ww / 2)), mul(u2, hh / 2)), add(add(p, mul(s2, -ww / 2)), mul(u2, hh / 2))];
+  };
+  for (let k = 0; k < path.length - 1; k++) {
+    const a = path[k], b = path[k + 1];
+    const t = norm(sub(a, b));
+    hexa(painted, sect(a, t, w, h), sect(b, t, w, h), uvc(g), undefined, k > 0 && k < path.length - 2);
+  }
+  // 老角梁：在仔角梁之下、梁头缩进 0.35 m，直梁，梁头"霸王拳"做成下抹斜的端面
+  if (q >= 0) {
+    const n = path.length;
+    const a = add(path[2], [0, -h * 1.02, 0]), b = add(path[n - 1], [0, -h * 1.02 - 0.12, 0]);
+    const t = norm(sub(a, b));
+    const A = sect(a, t, w * 1.05, h), B = sect(b, t, w * 1.05, h);
+    A[0] = add(A[0], mul(t, -h * 0.45)); A[1] = add(A[1], mul(t, -h * 0.45)); // 下抹斜
+    hexa(painted, A, B, uvc(bl));
+  }
+  // 套兽：套在仔角梁头上，兽面朝外略向下
+  const s = w * 1.9;
+  if (q >= 0) {
+    const fwd = norm(add(t0, [0, -0.25, 0]));
+    const sd2 = norm(cross(fwd, [0, 1, 0])), up = norm(cross(sd2, fwd));
+    const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...sd2).negate(), new THREE.Vector3(...up), new THREE.Vector3(...fwd)).setPosition(...add(tip, mul(fwd, s * 0.22)));
+    tile.push(); tile.apply(m); tile.scale(s, s, s);
+    const b0 = tile.count;
+    tile.merge(taoshouMesh(q));
+    for (let i = b0; i < tile.count; i++) tile.A.a.set(aux, i * 4);
+    tile.pop();
+  } else {
+    const t2 = add(tip, mul(d, w * 0.7));
+    hexa(tile, sect(tip, t0, w * 1.1, h * 1.1), sect(t2, t0, w * 0.9, h * 0.9), null, aux);
+  }
+  // 风铎：仔角梁头下的铜铃（钩 + 铃身 + 风摆）
+  if (bell) {
+    const br = kit.mb('bronze');
+    const hb = clamp(w * 1.15, 0.16, 0.3);
+    const p = add(add(tip, mul(t0, -w * 1.3)), [0, -h * 0.55, 0]);
+    br.push(); br.translate(p[0], p[1], p[2]);
+    // 吊钩
+    lathe(br, [[0.006, -hb * 0.32], [0.012, -hb * 0.3], [0.012, 0], [0.006, 0.01]], 5, { aux: [0, 0.6, 0, 0] });
+    // 铃身（钟形）
+    br.translate(0, -hb * 0.32, 0);
+    lathe(br, [[0.001, 0], [hb * 0.12, -hb * 0.02], [hb * 0.17, -hb * 0.1], [hb * 0.19, -hb * 0.3], [hb * 0.24, -hb * 0.52], [hb * 0.23, -hb * 0.56], [hb * 0.2, -hb * 0.55]].map(([r, y]) => [r, y]).reverse(), q > 0 ? 12 : 7, { aux: [0.1, 0.7, 0, 0] });
+    // 铃舌 + 风摆（薄片，云头形）
+    lathe(br, [[0.006, -hb * 0.95], [0.006, -hb * 0.3]], 4, { aux: [0, 0.6, 0, 0] });
+    br.translate(0, -hb * 1.18, 0); br.rotateY(Math.atan2(side[0], side[2]));
+    extrudeXY(br, [[-hb * 0.12, hb * 0.22], [hb * 0.12, hb * 0.22], [hb * 0.16, 0], [hb * 0.08, -hb * 0.18], [0, -hb * 0.24], [-hb * 0.08, -hb * 0.18], [-hb * 0.16, 0]], [], -0.004, 0.004, { aux: [0.1, 0.7, 0, 0] });
+    br.pop();
+  }
 }

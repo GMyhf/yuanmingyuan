@@ -63,7 +63,8 @@ export function polyPavilion(B, o) {
     if (st.cols) {
       const D = st.colD ?? 0.55;
       const colH = st.h - 0.05;
-      const { geometry } = columnGeometry({ order: st.order === 'ionic' ? 'ionic' : 'corinthian', height: colH, diameter: D, detail: d * 0.8 });
+      // r3：成对角柱多达 32 根，柱头叶片细节系数 0.8 → 0.6（preview 下每根 24k → 15k 三角形，楼厅只在中远景出现）
+      const { geometry } = columnGeometry({ order: st.order === 'ionic' ? 'ionic' : 'corinthian', height: colH, diameter: D, detail: d * 0.6 });
       for (let k = 0; k < n; k++) {
         const [vx, vz] = verts[k];
         const l = Math.hypot(vx, vz);

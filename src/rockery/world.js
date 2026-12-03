@@ -203,7 +203,10 @@ export function buildWorldRockery(engine, batch) {
 
   // ---------------- 2. 峰石林（四十景图里土山前的石峰群：正大光明殿后寿山、方壶胜境西岗）
   const PEAK_SITES = [
-    { c: [62, 386], n: 8, h: [4.0, 8.5], spread: [24, 8] },    // 寿山东段南坡（ref1 殿后右侧的石峰林）
+    // r3：殿后石峰林前移到殿后正中偏东的寿山南坡、加高到 7–14 m（ref1 石峰高出殿顶），镜头 1 里从殿顶后升起；
+    // clear：峰前到台地北缘的空地也登记 'rockery'，植被让开，石峰不被树挡
+    { c: [6, 410], n: 11, h: [7.0, 14.0], spread: [24, 7], clear: [6, 426, 34, 18] },
+    { c: [66, 388], n: 4, h: [4.0, 8.0], spread: [12, 6] },    // 寿山东段（r2 的峰石林，缩为陪衬）
     { c: [-58, 388], n: 3, h: [2.5, 4.5], spread: [10, 5] },   // 寿山西段
     { c: [752, -322], n: 6, h: [3.5, 7.0], spread: [16, 9] },  // 方壶胜境西侧土岗（ref5 左侧）
     { c: [-6, -120 - 40], n: 3, h: [2.4, 3.8], spread: [12, 4] }, // 上下天光楼后
@@ -221,6 +224,7 @@ export function buildWorldRockery(engine, batch) {
     info.peaks += placed;
     // 峰石林前留出空地（植被避让），让石峰从树丛前露出来（ref1：殿后石峰在林前）
     if (placed) fpr.addRect(site.c[0], site.c[1], site.spread[0] + 3, site.spread[1] + 3, 0, 'rockery');
+    if (placed && site.clear) fpr.addRect(site.clear[0], site.clear[1], site.clear[2], site.clear[3], 0, 'rockery');
   });
 
   // ---------------- 3. 岸线：青石驳岸 + 湖岸点石
@@ -297,18 +301,19 @@ export function buildWorldRockery(engine, batch) {
     // 坎脚高：取坎前 3 m 处的实际地面（坎前平台；坎面法线全段一致，坎后的点也落回坎前）
     const fx = mid.nx * 3.0, fz = mid.nz * 3.0;
     const tiers = Math.max(3, Math.min(6, Math.ceil(sc.H / 1.15) + 1));
+    // r3：坎面/山面黄石登记为 'rockface'（植被只让开树干，油松可以长在石壁上方，ref3 的松石相映）
     reg(yellowBand(batch, rng, line, {
       ground: (x, z) => heightAt(x + fx, z + fz), lod: () => lodB, tiers, trim: 0.5, height: [1.2, 1.9],
       cave: rng.chance(0.5) ? rng.range(0.3, 0.7) : null,
       // 下层探出坎脚（盖住地形坎面的斜坡），逐层随坎面收进 → 近乎直立的石壁
       setback: (t, r) => -1.35 + t * r.range(0.12, 0.24) + r.range(-0.2, 0.2),
-    }));
+    }), 'rockface');
     // 坎顶一两块压顶石、坎脚几块散落的落石
     for (let k = 0; k < 3; k++) {
       const p = line[rng.int(2, line.length - 3)];
       reg(shoreCluster(batch, rng, p.x + p.nx * rng.range(1.5, 4), p.z + p.nz * rng.range(1.5, 4), { ground, toWater: () => [p.nx, p.nz], lod: () => lodB, kind: 'mix', scale: rng.range(0.7, 1.1) }));
     }
-    fpr.addPath(line.map((p) => [p.x, p.z]), 2.2, 'rockery');
+    fpr.addPath(line.map((p) => [p.x, p.z]), 2.2, 'rockface');
     info.bands++;
   });
   const nearScarp = (x, z) => scarps.some((sc) => { const m = sc.pts[sc.pts.length >> 1]; return Math.hypot(x - m.x, z - m.z) < sc.pts.length * 0.6 + 18; });
@@ -326,14 +331,8 @@ export function buildWorldRockery(engine, batch) {
       const d = Math.hypot(s.pos[0] - cx, s.pos[2] - cz);
       if (camDist(cx, hh, cz, [s]) < bestD && d < bestD) { bestD = d; th0 = Math.atan2(s.pos[0] - cx, -(s.pos[2] - cz)); }
     }
-    if (th0 === null) {
-      let bw = 1e9;
-      for (let k = 0; k < 12; k++) {
-        const a = k / 12 * Math.PI * 2, w = waterSDF(cx + Math.sin(a) * r * st * 1.4, cz - Math.cos(a) * r * st * 1.4);
-        if (w < bw) { bw = w; th0 = a; }
-      }
-      if (rng.chance(0.4)) return; // 看不见的山只做一部分
-    }
+    // r3：近镜头看不见的山不做石面（鸟瞰里只是几个像素；省下的三角形给新加高的近景土山）
+    if (th0 === null) return;
     th0 += rng.range(-0.35, 0.35);
     const rMax = r * Math.max(1, st) * 1.7;
     const frac = rng.range(0.16, 0.3);
@@ -341,12 +340,12 @@ export function buildWorldRockery(engine, batch) {
     if (line.length < 8) return;
     if (nearScarp(line[line.length >> 1].x, line[line.length >> 1].z)) return; // 已有陡坎峭壁
     const lodB = lod(line[line.length >> 1].x, line[line.length >> 1].z);
-    reg(yellowBand(batch, rng, line, { ground, lod: () => lodB, tiers: rng.int(2, 3), cave: rng.chance(0.4) ? rng.range(0.3, 0.7) : null, height: [1.0, 2.0] }));
+    reg(yellowBand(batch, rng, line, { ground, lod: () => lodB, tiers: rng.int(2, 3), cave: rng.chance(0.4) ? rng.range(0.3, 0.7) : null, height: [1.0, 2.0] }), 'rockface');
     info.bands++;
     // 上部一小段石面（山顶附近的露头）
     if (rng.chance(0.6)) {
       const l2 = contourLine(engine, cx, cz, th0 + rng.range(-0.5, 0.5), hh * rng.range(0.55, 0.7), rMax, rng.range(10, 18));
-      if (l2.length >= 5) { reg(yellowBand(batch, rng, l2, { ground, lod: () => lodB, tiers: rng.int(1, 2), height: [0.8, 1.5] })); info.bands++; }
+      if (l2.length >= 5) { reg(yellowBand(batch, rng, l2, { ground, lod: () => lodB, tiers: rng.int(1, 2), height: [0.8, 1.5] }), 'rockface'); info.bands++; }
     }
     // 蹬道：从石面一端外侧上山
     const side = rng.sign();

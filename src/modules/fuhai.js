@@ -3,6 +3,8 @@
 // 导出：build(engine)、test(engine)。
 // 发布：engine.registry.fuhai = { islands, surfaceAt(x,z), sites }；slots：lantern / plaque / urn / statue / boat / rock / specimen_tree。
 // 第 2 轮：两层楼阁改用 arch-cn storeys:2；西岸拱桥（arch1）+ 爬山廊（arch-cn 游廊三元组折线）；蓬岛岛岸点缀、北岛高台；沿岸景点近景 LOD。
+// 第 3 轮：蓬岛大岛东半部改为自然岸柳园、南码头放大、湖面游船；方壶拱桥移到前台一线 + 西岸沿岸堤与跌落廊、
+//   屋面按 ref5 配色、水中亭两级台与垂带栏杆踏跺、前排月台；arch-cn 建筑近景 / 远景双版本按相机距离切换。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

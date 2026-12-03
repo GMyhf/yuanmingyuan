@@ -6,6 +6,7 @@ export const MODULE_ORDER = [
   'water',        // 水面：后湖、前湖、福海、河道、方河；平面反射；荷叶荷花、芦苇
   'jiuzhou',      // 正大光明、九州清晏、后湖九岛院落、上下天光（使用 src/arch-cn/）
   'fuhai',        // 蓬岛瑶台、方壶胜境、福海沿岸（使用 src/arch-cn/）
+  'changchun',    // 长春园、绮春园建筑群（含经堂、海岳开襟、法慧寺琉璃塔、敷春堂、正觉寺…；镜头 11 中远景，第 3 轮）
   'xiyanglou',    // 西洋楼：谐奇趣、黄花阵、养雀笼、方外观、海晏堂、远瀛观、大水法、观水法、线法山
   'rockery',      // 太湖石/黄石假山、驳岸叠石（避让建筑 footprints）
   'fountains',    // 十二生肖兽首铜像、逐鹿铜像、喷泉水柱与水雾（读取 xiyanglou 的 slots）

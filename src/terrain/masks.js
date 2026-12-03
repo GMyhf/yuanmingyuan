@@ -3,7 +3,7 @@
 //  - revetments：需要青石驳岸的区段（三维点，y = 岸顶地坪高）；
 //  - trails：湖滨土路（自然缓坡岸后退约 7 m 的等值线，避开台地、土山与驳岸）；
 //  - 掩膜纹理数据（园区范围，约 1.5 m/像素）：R = 水体 SDF，G = 驳岸，B = 到土路的距离，A = 台地。
-import { waterGrid, waterSDF, revetAt, padSD, hillsAt, groundAt, gardenSD } from '../world/heightfield.js';
+import { waterGrid, waterSDF, revetAt, padSD, hillsAt, groundAt, gardenSD, revetTop } from '../world/heightfield.js';
 import { Simplex, smoothstep } from '../core/noise.js';
 import { marchingSquares, simplify, polyLength } from './contours.js';
 
@@ -35,7 +35,7 @@ export function buildShores() {
     for (let i = 0; i < pts.length; i++) {
       if (revet[i] > 0.5) {
         const [x, z] = pts[i];
-        run.push([+x.toFixed(2), +groundAt(x, z).toFixed(3), +z.toFixed(2)]);
+        run.push([+x.toFixed(2), +revetTop(groundAt(x, z)).toFixed(3), +z.toFixed(2)]); // r3：岸顶限高
       } else flush();
     }
     flush();

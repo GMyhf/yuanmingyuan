@@ -17,7 +17,7 @@ export async function build(engine) {
 const WORLD_VIEWS = [
   { pos: [-62, 42, 560], target: [0, 5, 478], fov: 45 },     // 0 正大光明殿与出入贤良门
   { pos: [75, 38, 268], target: [5, 4, 185], fov: 45 },      // 1 九州清晏三进
-  { pos: [-28, 20, -40], target: [0, 6, -112], fov: 45 },    // 2 上下天光
+  { pos: [-22, 9, -76], target: [0, 4, -106], fov: 50 },     // 2 上下天光：水上楼阁与平台
   { pos: [60, 40, 660], target: [0, 4, 600], fov: 45 },      // 3 大宫门
   { pos: [-150, 30, 60], target: [-175, 3, 0], fov: 45 },    // 4 坦坦荡荡
   { pos: [80, 35, 60], target: [125, 3, 120], fov: 50 },     // 5 镂月开云
@@ -29,6 +29,8 @@ const WORLD_VIEWS = [
   { pos: [62, 3.2, 214.5], target: [57.5, 1.6, 196], fov: 55 }, // 11 东路四合院内（人眼）：甬路、树池、散水
   { pos: [12, 4.5, 571], target: [0, 1.0, 556], fov: 55 },   // 12 金水河御桥近景
   { pos: [-160, 6.5, 17], target: [-168, 0.5, 2], fov: 55 },  // 13 坦坦荡荡金鱼池近景
+  { pos: [-28, 5, -82], target: [-42, 1.5, -98], fov: 50 },   // 14 上下天光曲桥与方亭（桥下木柱）
+  { pos: [-40, 14, 520], target: [-28, 2, 482], fov: 50 },    // 15 正大光明西配殿与中院古松
 ];
 async function worldTest(engine) {
   for (const o of engine.scene.children) if (o.name === 'testGround') o.visible = false;
@@ -40,7 +42,7 @@ async function worldTest(engine) {
   return { views: WORLD_VIEWS };
 }
 
-// 模块测试：构建真实地形、水面与本模块（以及 extra= 指定的模块），返回各景区近景机位（--view 0..10）
+// 模块测试：构建真实地形、水面与本模块（以及 extra= 指定的模块），返回各景区近景机位（--view 0..15）
 export async function test(engine) {
   return worldTest(engine);
 }

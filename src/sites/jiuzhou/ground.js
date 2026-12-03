@@ -5,11 +5,12 @@
 // 归属：jiuzhou。
 import * as THREE from 'three';
 import * as ARCH from '../../arch-cn/index.js';
-import { box, cylinder, lathe, extrudeXY } from '../../arch-cn/geom.js';
+import { box, cylinder, lathe, extrudeXY, beamBetween } from '../../arch-cn/geom.js';
 
 const PI = Math.PI;
 const AUX_PAVE = (dirt = 0) => [dirt, 0.2, 0.1, 1];
 const AUX_STONE = [0.06, 0.7, 0.3, 0];
+const beamBetweenY = (mb, a, b, w, h, aux) => beamBetween(mb, a, b, w, h, { aux });
 
 /** 四边形，按期望朝向 want 自动选择绕序 */
 function quadN(mb, a, b, c, d, want, aux = AUX_STONE) {
@@ -353,8 +354,8 @@ export class Ground {
    * 石板平桥（御河桥）：沿局部 z 从 z0 到 z1，中心 x，宽 w；桥面微拱（camber），条石桥面 + 两侧仰天石，
    * 桥墩（分水尖）落到水下 yBot。两端桥面与地坪 y0 平接。
    */
-  slabBridge(x, z0, z1, { w = 8, y0 = 0.08, camber = 0.35, yBot = -2.2, piers = 2 } = {}) {
-    const st = this.kit.mb('bluestone');
+  slabBridge(x, z0, z1, { w = 8, y0 = 0.08, camber = 0.35, yBot = -2.2, piers = 2, deck = 'bluestone', rail = false } = {}) {
+    const st = this.kit.mb(deck);
     const mm = this.kit.mb('marble');
     const L = z1 - z0;
     const yA = (z) => y0 + camber * (1 - ((2 * (z - z0)) / L - 1) ** 2);
@@ -383,6 +384,16 @@ export class Ground {
       st.push(); st.translate(0, 0, zc); st.rotateX(-PI / 2);
       extrudeXY(st, prof.map(([u, v]) => [x + u, v]), [], yBot, y0 - 0.45, { aux: [0.2, 0.5, 0.8, 0] });
       st.pop();
+    }
+    if (rail) {
+      // 汉白玉望柱栏板（随桥面拱度），两端抱鼓石由栏杆自带
+      const nR = 6;
+      for (const sx of [-1, 1]) {
+        const pts = [];
+        for (let i = 0; i <= nR; i++) { const z = z0 + 0.35 + ((L - 0.7) * i) / nR; pts.push([x + sx * (w / 2 - 0.17), yA(z) + 0.12, z]); }
+        ARCH.balustrade(this.kit, pts, { matKey: 'marble', detail: this.det, height: 0.95, postSp: 1.6, drum: true, endPosts: true });
+      }
+      return;
     }
     // 桥头抱鼓石（仰天石两端）
     for (const [zz, dir] of [[z0, -1], [z1, 1]]) for (const sx of [-1, 1]) this.drumStone(mm, x + sx * (w / 2 - 0.15), y0 + 0.12, zz, dir);
@@ -451,9 +462,118 @@ export class Ground {
     });
   }
 
+  // ------------------------------------------------------------------ 水上木构（ref3 上下天光：楼前平台、曲桥、桥亭台）
+  /**
+   * 折线两侧的斜接偏移线（局部 xz）：返回 [A, B]，A 在行进方向左侧（+n），B 在右侧（-n）。
+   * 斜接长度限制在 2.5 倍，避免锐角处尖刺。
+   */
+  offsetLines(pts, hw) {
+    const n = pts.length;
+    const dir = [];
+    for (let i = 0; i < n - 1; i++) { const dx = pts[i + 1][0] - pts[i][0], dz = pts[i + 1][1] - pts[i][1]; const l = Math.hypot(dx, dz) || 1; dir.push([dx / l, dz / l]); }
+    const A = [], B = [];
+    for (let i = 0; i < n; i++) {
+      const d0 = dir[Math.max(0, i - 1)], d1 = dir[Math.min(n - 2, i)];
+      const n0 = [-d0[1], d0[0]], n1 = [-d1[1], d1[0]];
+      let mx = n0[0] + n1[0], mz = n0[1] + n1[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+      const k = Math.min(2.5, 1 / Math.max(0.4, mx * n1[0] + mz * n1[1]));
+      A.push([pts[i][0] + mx * hw * k, pts[i][1] + mz * hw * k]);
+      B.push([pts[i][0] - mx * hw * k, pts[i][1] - mz * hw * k]);
+    }
+    return [A, B];
+  }
+  /** 水中木柱：柱础（青石，略高出水面）+ 朱红圆柱，柱头到 yTop */
+  stiltPost(x, z, yTop, yW, r = 0.11) {
+    const seg = this.det >= 0.9 ? 8 : 6;
+    const rd = this.kit.mb('red'), st = this.kit.mb('bluestone');
+    rd.push(); rd.translate(x, 0, z); cylinder(rd, r, r * 0.92, yW + 0.12, yTop, seg, { aux: [0.25, 0.5, 0, 0] }); rd.pop();
+    st.push(); st.translate(x, 0, z); cylinder(st, r * 1.7, r * 1.5, yW - 0.9, yW + 0.14, seg, { capTop: true, aux: [0.35, 0.4, 0.8, 0] }); st.pop();
+  }
+  /**
+   * 水上曲桥（ref3）：沿局部折线 pts [[x,z]…]，桥面 deckY（青石板，斜接转角），两侧白色檐板（滴水板），
+   * 每隔 postSp 一对朱红木柱入水（柱头横枋托桥面），两侧镂空彩色花栏杆（rail = woodRailing 参数，false 不做）。
+   */
+  stiltBridge(pts, { w = 2.6, deckY = 0, yW = -1.2, postSp = 2.9, rail = {}, fascia = 0.42 } = {}) {
+    const st = this.kit.mb('bluestone'), mm = this.kit.mb('marble'), rd = this.kit.mb('red');
+    const [A, B] = this.offsetLines(pts, w / 2);
+    const [Ao, Bo] = this.offsetLines(pts, w / 2 + 0.04);
+    const [Ai, Bi] = this.offsetLines(pts, w / 2 - 0.32);
+    const [Ar, Br] = this.offsetLines(pts, w / 2 - 0.1);
+    const aux = [0.05, 0.85, 0.3, 0];
+    for (let i = 0; i < pts.length - 1; i++) {
+      // 桥面石板：分块（每块约 1.6 m）
+      const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      const nS = Math.max(1, Math.round(L / 1.6));
+      for (let k = 0; k < nS; k++) {
+        const t0 = k / nS, t1 = (k + 1) / nS;
+        const P = (S, t) => [S[i][0] + (S[i + 1][0] - S[i][0]) * t, deckY, S[i][1] + (S[i + 1][1] - S[i][1]) * t];
+        const a = P(A, t0), b = P(A, t1), c = P(B, t1), d = P(B, t0);
+        quadN(st, a, b, c, d, [0, 1, 0], [0.04 + 0.05 * this.r(), 0.85, 0.3, 0]);
+      }
+      // 白色檐板（两侧，略外挑；上沿高出桥面 3 cm 作牙子）
+      for (const S of [Ao, Bo]) beamBetweenY(mm, [S[i][0], deckY + 0.03 - fascia / 2, S[i][1]], [S[i + 1][0], deckY + 0.03 - fascia / 2, S[i + 1][1]], 0.1, fascia, aux);
+      // 桥面底板（自下可见）
+      quadN(st, [A[i][0], deckY - fascia + 0.03, A[i][1]], [A[i + 1][0], deckY - fascia + 0.03, A[i + 1][1]], [B[i + 1][0], deckY - fascia + 0.03, B[i + 1][1]], [B[i][0], deckY - fascia + 0.03, B[i][1]], [0, -1, 0], [0.3, 0.4, 0.6, 0]);
+      // 木柱 + 柱头横枋
+      const nP = Math.max(1, Math.round(L / postSp));
+      for (let k = 0; k <= nP; k++) {
+        if (k === 0 && i > 0) continue;
+        const t = k / nP;
+        const pa = [Ai[i][0] + (Ai[i + 1][0] - Ai[i][0]) * t, Ai[i][1] + (Ai[i + 1][1] - Ai[i][1]) * t];
+        const pb = [Bi[i][0] + (Bi[i + 1][0] - Bi[i][0]) * t, Bi[i][1] + (Bi[i + 1][1] - Bi[i][1]) * t];
+        const yTop = deckY - fascia + 0.03;
+        this.stiltPost(pa[0], pa[1], yTop, yW); this.stiltPost(pb[0], pb[1], yTop, yW);
+        beamBetweenY(rd, [pa[0], yTop - 0.11, pa[1]], [pb[0], yTop - 0.11, pb[1]], 0.16, 0.22, [0.2, 0.5, 0, 0]);
+        // 近水面一道穿插枋（ref3 桥下的横撑）
+        beamBetweenY(rd, [pa[0], yW + 0.55, pa[1]], [pb[0], yW + 0.55, pb[1]], 0.1, 0.12, [0.3, 0.5, 0, 0]);
+      }
+    }
+    if (rail) for (const S of [Ar, Br]) this.railing(S.map(([x, z]) => [x, deckY + 0.03, z]), rail);
+  }
+  /**
+   * 木踏梯（ref3 楼前下水梯）：局部 (x, z) 为梯顶前沿，向 +z 逐级下降到水边小码头（青石台，顶 yW + 0.22）。
+   * 踏板木色、两侧朱红斜梁 + 镂空木栏杆。
+   */
+  woodStair(x, z, { w = 3.0, top = 0, yW = -1.2, rail = {} } = {}) {
+    const yL = yW + 0.22;
+    const n = Math.max(2, Math.round((top - yL) / 0.17)), rise = (top - yL) / n, run = 0.3;
+    const wd = this.kit.mb('wood'), rd = this.kit.mb('red');
+    for (let i = 0; i < n; i++) {
+      const yt = top - (i + 1) * rise;
+      box(wd, [x - w / 2 + 0.12, yt - 0.06, z + i * run], [x + w / 2 - 0.12, yt, z + (i + 1) * run + 0.04], { aux: [0.15, 0.6, 0.2, 0] });
+    }
+    const L = n * run;
+    for (const sx of [-1, 1]) beamBetweenY(rd, [x + sx * (w / 2 - 0.06), top - 0.18, z], [x + sx * (w / 2 - 0.06), yL - 0.02, z + L], 0.12, 0.3, [0.2, 0.5, 0, 0]);
+    // 水边小码头
+    this.plinth(x, z + L + 0.8, w / 2 + 0.4, 0.8, { y0: yW - 1.2, y1: yL });
+    if (rail) for (const sx of [-1, 1]) this.railing([[x + sx * (w / 2 - 0.06), top, z - 0.02], [x + sx * (w / 2 - 0.06), yL, z + L]], { height: 0.8, postSp: 1.0, ...rail });
+  }
+  /** 水上方台（楼前平台、桥亭台）：局部矩形，桥面 deckY；四边白色檐板，柱网 postSp 入水 */
+  stiltDeck(x, z, hx, hz, { deckY = 0, yW = -1.2, postSp = 2.6, fascia = 0.42, skipPost = null } = {}) {
+    const st = this.kit.mb('bluestone'), mm = this.kit.mb('marble'), rd = this.kit.mb('red');
+    // 面：方砖（paving 按局部米制 uv 对齐）
+    this.court(x, z, hx, hz, { y: deckY, kind: 'paving', curb: false, skirt: 0, dirt: 0.06 });
+    const aux = [0.05, 0.85, 0.3, 0];
+    const c = [[x - hx - 0.04, z - hz - 0.04], [x + hx + 0.04, z - hz - 0.04], [x + hx + 0.04, z + hz + 0.04], [x - hx - 0.04, z + hz + 0.04]];
+    for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; beamBetweenY(mm, [a[0], deckY + 0.03 - fascia / 2, a[1]], [b[0], deckY + 0.03 - fascia / 2, b[1]], 0.1, fascia, aux); }
+    quadN(st, [x - hx, deckY - fascia + 0.03, z - hz], [x + hx, deckY - fascia + 0.03, z - hz], [x + hx, deckY - fascia + 0.03, z + hz], [x - hx, deckY - fascia + 0.03, z + hz], [0, -1, 0], [0.3, 0.4, 0.6, 0]);
+    const nx = Math.max(1, Math.round((2 * hx - 0.6) / postSp)), nz = Math.max(1, Math.round((2 * hz - 0.6) / postSp));
+    const yTop = deckY - fascia + 0.03;
+    for (let i = 0; i <= nx; i++) {
+      const px = x - hx + 0.3 + ((2 * hx - 0.6) * i) / nx;
+      for (let j = 0; j <= nz; j++) {
+        const pz = z - hz + 0.3 + ((2 * hz - 0.6) * j) / nz;
+        if (skipPost && skipPost(px, pz)) continue;
+        this.stiltPost(px, pz, yTop, yW, 0.13);
+      }
+      // 横枋（沿 z）
+      beamBetweenY(rd, [px, yTop - 0.11, z - hz + 0.3], [px, yTop - 0.11, z + hz - 0.3], 0.16, 0.22, [0.2, 0.5, 0, 0]);
+    }
+  }
+
   /** arch-cn 木栏杆（镂空彩色棂格）沿局部折线 */
   railing(pts, o = {}) {
-    ARCH.woodRailing(this.kit, pts, { height: 0.95, postSp: 1.5, pattern: 'wan', style: 'xunzhang', frame: 'red', lattice: 'green', detail: this.det, ...o });
+    ARCH.woodRailing(this.kit, pts, { height: 0.95, postSp: 1.5, pattern: 'wan', style: 'xunzhang', frame: 'red', lattice: 'green', detail: this.det, lod: this.lod, ...o });
   }
 
   /** 生成 Group（景区局部 → 世界：位置/旋转由调用方给） */

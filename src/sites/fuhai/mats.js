@@ -106,10 +106,11 @@ export function ground() {
         col = mix(col, vec3(0.33, 0.32, 0.30), j * 0.7);
         col = mix(col, col * vec3(0.8, 0.9, 0.75), smoothstep(0.55, 0.8, n) * 0.4); // 苔痕
       } else if (kind < 1.5) {
-        vec3 grass = mix(vec3(0.055, 0.085, 0.03), vec3(0.10, 0.12, 0.045), n);
-        grass = mix(grass, vec3(0.13, 0.12, 0.06), smoothstep(0.6, 0.9, n2) * 0.5);
-        vec3 soil = vec3(0.15, 0.12, 0.085);
-        col = mix(grass, soil, smoothstep(0.62, 0.8, cgVfbm2(cgP.xz * 0.9 + 3.0, 3)) * 0.7);
+        // 第 3 轮：向地形草地靠拢（更绿、更暗、少露土），免得堤、岛上草地与周围地形接缝处色差明显
+        vec3 grass = mix(vec3(0.042, 0.078, 0.026), vec3(0.082, 0.118, 0.04), n);
+        grass = mix(grass, vec3(0.11, 0.11, 0.05), smoothstep(0.6, 0.9, n2) * 0.4);
+        vec3 soil = vec3(0.12, 0.10, 0.07);
+        col = mix(grass, soil, smoothstep(0.66, 0.85, cgVfbm2(cgP.xz * 0.9 + 3.0, 3)) * 0.4);
       } else if (kind < 2.5) {
         vec2 p = vec2(vCgAux.x / 1.1, vCgAux.y / 0.55);
         p.x += cgHash11(floor(p.y)) * 0.7;

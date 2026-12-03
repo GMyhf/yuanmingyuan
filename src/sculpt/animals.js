@@ -10,7 +10,7 @@ import { loadOrBuild } from '../core/cache.js';
 import { bakeAux, bakeEng, partOf as P, partE as E, partER as ER, partC as C, partBX as BX, partT as T, earPart, eyeParts } from './zodiac.js';
 import { sd, smin, smax, clamp, sstep, vnoise3, Group, bezier, rotX, rotY, mmul, mv, mT, norm, sub, add, scale, cross, dot, len, hash1 } from './sdf.js';
 
-export const ANIMAL_VERSION = 3;
+export const ANIMAL_VERSION = 4;   // v4：毛流改为逐顶点方向（flw）；新增 lod 2
 
 /**
  * 一条腿：pts = 关节点（自上而下），radii = 各点半径，knobs = 关节骨突 [点序号, 半径, 偏移]。
@@ -214,7 +214,7 @@ export function buildAnimalGeometry(kind, variant = 0, lod = 0, detail = 1) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   const A = animalSdf(kind, variant);
   const f = 1 / Math.sqrt(Math.max(0.05, detail));
-  const cell = (kind === 'deer' ? [0.0045, 0.011] : [0.0035, 0.009])[lod] * f;
+  const cell = (kind === 'deer' ? [0.0045, 0.011, 0.018] : [0.0035, 0.009, 0.016])[lod] * f;   // lod 2 = 远景
   const geo = meshSDF(A.sdf, { min: A.bounds.min.map((v) => v - cell * 2), max: A.bounds.max.map((v) => v + cell * 2), cell, smooth: 1, smoothFactor: 0.4, project: 1, bandScale: 1.6 });
   bakeAux(geo, A.sdf, { aoDist: 0.06, cavDist: 0.006 });
   bakeEng(geo, A.flow);

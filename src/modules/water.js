@@ -48,7 +48,7 @@ export async function build(engine) {
   // ---- 波纹纹理、平面反射、水面
   const ocean = new OceanTile({ n: 256, size: 18, wind: 3.2, windDir: 0.9, seed: 11 });
   POOL_SHARED.ocean = ocean;
-  const reflection = new PlanarReflection(engine, { level, scale: q.name === 'preview' ? 0.6 : 0.85 });
+  const reflection = new PlanarReflection(engine, { level, scale: q.name === 'preview' ? 0.8 : 0.85 }); // r3：preview 0.6→0.8，镜头 4、5 的倒影不再成马赛克
   const water = createWaterSurface(engine, { geo, maps, ocean, reflection, level, time: POOL_SHARED.time, lotus: plants.mask });
   engine.add(water.group, { castShadow: false, receiveShadow: true });
 

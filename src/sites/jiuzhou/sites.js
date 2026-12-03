@@ -13,8 +13,23 @@ import { Ground } from './ground.js';
 import { box } from '../../arch-cn/geom.js';
 import { SHOTS } from '../../world/shots.js';
 
-// 近景镜头（1–3）的机位：离所有近景机位都远的建筑用 arch-cn 的远景 LOD
-const NEAR_CAMS = SHOTS.filter((s) => s.id <= 3).map((s) => s.pos);
+// 近景镜头（1–3）的机位与视锥：只有离某个近景机位 < 320 m 且落在其水平视锥（半角 + 18° 余量）内的建筑
+// 才用近景 LOD；其余（远处、或在机位身后/画外）用 arch-cn 的远景 LOD。
+const NEAR_CAMS = SHOTS.filter((s) => s.id <= 3).map((s) => {
+  const dx = s.target[0] - s.pos[0], dz = s.target[2] - s.pos[2], l = Math.hypot(dx, dz) || 1;
+  const half = Math.atan(Math.tan(((s.fov || 45) * Math.PI) / 360) * (1672 / 941)) + 18 * Math.PI / 180;
+  return { p: s.pos, d: [dx / l, dz / l], cos: Math.cos(half) };
+});
+
+/** 世界点 (wx, wz) 的 LOD 参数 */
+function lodFor(wx, wz, det) {
+  for (const c of NEAR_CAMS) {
+    const ex = wx - c.p[0], ez = wz - c.p[2], d = Math.hypot(ex, ez);
+    if (d > 320) continue;
+    if (d < 45 || (ex * c.d[0] + ez * c.d[1]) / d > c.cos) return { lod: 'near', detail: det };
+  }
+  return { lod: 'far', detail: Math.min(det, 0.4) };
+}
 
 const ROT = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 };
 const D2R = Math.PI / 180;
@@ -41,6 +56,9 @@ class Site {
     this.level = (hs.length ? hs[Math.floor(hs.length * 0.6)] : L.GROUND) + 0.04;
     this.G.frame(origin[0], this.level, origin[1], this.rotY);
     this.gd = new Ground(this);
+    // 地面小品（栏杆、石栏、木柱）的细节按景区中心的 LOD
+    const LS = this.lodAt(origin[0], origin[1]);
+    this.gd.det = LS.detail; this.gd.lod = LS.lod;
   }
   /** 景区局部坐标下生成的 Group → 放到景区坐标系 */
   local(grp) { grp.position.set(this.origin[0], this.level, this.origin[1]); grp.rotation.y = this.rotY; grp.updateMatrixWorld(true); return grp; }
@@ -76,11 +94,7 @@ class Site {
 
   // ---------------------------------------------------------------- 建筑（arch-cn）
   /** 世界位置处的 LOD 参数 */
-  lodAt(wx, wz) {
-    let d = 1e9;
-    for (const p of NEAR_CAMS) d = Math.min(d, Math.hypot(wx - p[0], wz - p[2]));
-    return d > 320 ? { lod: 'far', detail: Math.min(this.det, 0.4) } : { lod: 'near', detail: this.det };
-  }
+  lodAt(wx, wz) { return lodFor(wx, wz, this.det); }
   /** 把 arch-cn Group 放在局部 (x, y, z)、局部朝向 face 处；登记占地；只发布允许的挂点 */
   place(grp, x, y, z, face = 'S', { slots = ['plaque'], footprint = true } = {}) {
     const G = this.G;
@@ -148,13 +162,15 @@ class Site {
   wall(pts, o = {}) {
     const style = o.style === 'rubble' ? 'tiger' : o.style || 'white';
     const P = o.closed ? pts.concat([pts[0]]) : pts;
-    const grp = ARCH.buildWall(this.wpts(P), { style, height: o.h, thickness: o.t, detail: this.det, rng: this.rngFor('wall' + P[0]) });
+    const [wx, wz] = this.w(P[0][0], P[0][1]);
+    const grp = ARCH.buildWall(this.wpts(P), { style, height: o.h, thickness: o.t, detail: this.lodAt(wx, wz).detail, rng: this.rngFor('wall' + P[0]) });
     grp.name = 'wall';
     ARCH.footprintTo(this.engine, grp);
     this.groups.push(grp);
   }
   gate(x, z, face, o = {}) {
-    const grp = ARCH.buildGate({ type: 'chuihua', width: (o.w ?? 2.4) + 0.8, height: Math.max(3.0, (o.wallH ?? 3.0) + 0.1), rng: this.rngFor('gate' + x + z), detail: this.det });
+    const [wx, wz] = this.w(x, z);
+    const grp = ARCH.buildGate({ type: 'chuihua', width: (o.w ?? 2.4) + 0.8, height: Math.max(3.0, (o.wallH ?? 3.0) + 0.1), rng: this.rngFor('gate' + x + z), ...this.lodAt(wx, wz) });
     grp.name = 'gate';
     this.place(grp, x, 0, z, face, { slots: [] });
   }
@@ -287,7 +303,7 @@ function jinshui(S, zGate) {
     let cur = [];
     for (const p of rail) { if (cur.length && Math.hypot(p[0] - cur[cur.length - 1][0], p[2] - cur[cur.length - 1][2]) > 2.5) { segs.push(cur); cur = []; } cur.push(p); }
     if (cur.length) segs.push(cur);
-    for (const sg of segs) if (sg.length > 1) G.woodRail(sg, { color: 'red', pattern: 'slats', H: 0.9, sp: 1.8 });
+    for (const sg of segs) if (sg.length > 1) G.woodRail(sg, { color: 'red', pattern: 'slats', H: 1.05, sp: 1.6 });
     S.fpPath(line, 0.6, 'wall');
   }
   // 河道占地（water 据此剔除宫门区御河里的芦苇菖蒲：石砌御河不长水草）
@@ -296,7 +312,7 @@ function jinshui(S, zGate) {
     if (a && b) S.fpPath([[x, (a[0] + a[1]) / 2], [x + 6, (b[0] + b[1]) / 2]], Math.max(a[1] - a[0], b[1] - b[0]) / 2 + 0.6, 'river');
   }
   // 中轴石板御河桥（微拱、仰天石、分水尖桥墩、桥头抱鼓石）
-  G.slabBridge(0, zn - 1.2, zs + 1.2, { w: bw, y0: railY, camber: 0.3, yBot: yW - 1.2, piers: 2 });
+  G.slabBridge(0, zn - 1.6, zs + 1.6, { w: bw, y0: railY, camber: 0.45, yBot: yW - 1.2, piers: 2, rail: true });
   S.fpPath([[0, zn - 2], [0, zs + 2]], bw / 2 + 0.5, 'bridge');
   // 西段小平桥（通西值房）
   if (west) {
@@ -323,12 +339,22 @@ function zhengda(engine, M) {
     S.slot('urn', sx * 7.5, hall.platH, hall.plat[1] - 1.2, { size: 1.4, tag: 'tripod' });
     S.slot('urn', sx * 13, hall.platH, hall.plat[1] - 1.0, { size: 1.0, tag: 'crane' });
   }
-  // 殿前院落：方砖地 + 中轴甬路 + 两侧古松
+  // 殿前院落（ref1：院子窄、两侧有树）：东西配殿夹出中院，中院海墁 + 中轴御路 + 树池古松；
+  // 配殿外侧到院墙是草地，成排白皮松、侧柏。
   const zc0 = hall.plat[1] + 4.0, zGate = 74;
-  // 海墁：从殿身中线铺到出入贤良门，东西到院墙（墙在 ±46）
-  S.pave(0, (0 + zGate - 4.5) / 2, 45.2, (zGate - 4.5) / 2, { mode: 3, y: 0.04 });
+  const CW = 25.5; // 中院半宽（到配殿前檐踏跺）
+  S.pave(0, (0 + zGate - 4.5) / 2, CW, (zGate - 4.5) / 2, { mode: 3, y: 0.04 });
   S.path(0, zc0 - 3.6, 0, zGate - 4, 6.5, { y: 0.1 });
-  for (const sx of [-1, 1]) for (const z of [26, 46]) S.tree(sx * 24, z, 'pine', { size: 1.2, pit: true });
+  for (const sx of [-1, 1]) {
+    // 东西配殿（五开间卷棚歇山，面向中院）
+    S.bld(sx * 31.5, 38, sx < 0 ? 'E' : 'W', { name: sx < 0 ? '西配殿' : '东配殿', n: 5, mb: 3.6, dec: 0.94, d: 7.6, colH: 3.6, platH: 0.7, porch: 1.4, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true });
+    // 中院古松（树池），配殿前一对铜鼎式香炉
+    for (const z of [24, 46, 61]) S.tree(sx * 15.5, z, 'pine', { size: 1.35, pit: true });
+    S.slot('urn', sx * 22.5, 0.05, 38, { size: 0.9, tag: 'censer', face: sx < 0 ? 90 : -90 });
+    // 配殿外侧草地：白皮松、侧柏成排（不铺地）
+    const row = [[40.5, 8, 'baipi'], [40.5, 25, 'bai'], [41, 33, 'baipi'], [41, 45, 'bai'], [40.5, 57, 'baipi'], [33, 58, 'bai'], [40, 66, 'bai'], [32, 67, 'baipi']];
+    for (const [x, z, sp] of row) S.slot('specimen_tree', sx * x, 0.05, z, { size: sp === 'bai' ? 1.0 : 1.1, species: sp });
+  }
   // 东西两侧的横向甬路（通两山游廊 / 值房、勤政亲贤）
   S.path(-44, zc0 + 2, -3.4, zc0 + 2, 2.4, { y: 0.09 });
   S.path(3.4, zc0 + 2, 44, zc0 + 2, 2.4, { y: 0.09 });
@@ -431,7 +457,10 @@ function jiuzhouQingyan(engine, M) {
   S.path(0, 17, 0, 31, 3.6);
   S.path(0, -21, 0, -2, 3.6);
   for (const sx of [-1, 1]) {
-    S.slot('urn', sx * 6, h2.platH, h2.plat[1] - 1, { size: 1.0, tag: 'tripod' });
+    // 奉三无私殿前院心一对铜鼎（落在院内铺地上，踏跺前 1.6 m）
+    S.slot('urn', sx * 5, 0.06, 8 + h2.plat[1] + 1.6, { size: 1.0, tag: 'tripod' });
+    // 圆明园殿（九州清晏岛正门殿，面南临前湖码头）踏跺两侧石狮：主殿
+    S.slot('lion', sx * 4.6, 0.06, 40 + h1.plat[1] + 0.9, { size: 1.1, tag: 'lion', main: true, building: '圆明园' });
     S.tree(sx * 14, 24, 'pine', { pit: true });
     S.tree(sx * 15, -12, 'pine', { pit: true });
     S.slot('lantern', sx * 3.5, 0.1, -12, { size: 0.8, tag: 'stone_lantern' });
@@ -482,61 +511,82 @@ function shangxia(engine, M) {
   let zs = SX.center[1] - 30;
   while (zs < SX.center[1] + 40 && waterSDF(SX.center[0], zs) > 0) zs += 0.5;
   const S = new Site(engine, M, '上下天光', [SX.center[0], zs - 9], 180, [30, 20]);
-  // 临水楼阁：两层，下层敞廊，上层四面平座白栏杆，歇山灰瓦，绿柱
-  const T = S.bld(0, 0, 'S', {
-    name: '上下天光',
-    lower: { n: 5, mb: 3.4, dec: 0.92, d: 12, colH: 4.0, platH: 0.9, porch: 2.0, front: 'doors', back: 'windows', sideWalls: 'wall', colColor: C.green, steps: 'none', panelColor: C.green },
-    upper: { n: 5, mb: 3.4, dec: 0.92, d: 12, colH: 3.3, porch: 1.6, front: 'windows', back: 'windows', roof: 'xieshan', colColor: C.green, panelColor: C.green, sideWindows: true },
-    balcony: 1.2, railStyle: 'xunzhang', railPattern: 'gui', railColors: { frame: 'marble', lattice: 'green', accent: 'marble' },
-  }, 'tower');
-  // 前出水上月台（码头）：青石砌筑、方砖面，三面木栏杆（正中留口），踏跺下水
+  // ref3：楼阁压在水边——后半在岸上，前半与楼前平台一起架在水中木柱上（下层敞廊临水），
+  // 平台两侧接曲桥：青石板桥面、白色檐板、朱红木柱入水、镂空彩色花栏；左方亭、右六角亭，两翼约 ±56 m 回岸。
   const gd = S.gd;
   const yW = L.WATER_LEVEL - S.level;
-  // 月台面与曲桥桥面平（ref3：楼前低平的临水平台，正中一道下水踏跺）
-  const deckY = 1.25 + yW + 0.05;
-  const dz0 = 7, dz1 = 13;
-  gd.plinth(0, (dz0 + dz1) / 2, 9.6, (dz1 - dz0) / 2, { y0: yW - 1.5, y1: deckY });
-  gd.court(0, (dz0 + dz1) / 2, 9.35, (dz1 - dz0) / 2 - 0.25, { y: deckY + 0.01, kind: 'paving', curb: false, skirt: 0, dirt: 0.08 });
-  const railO = { frame: 'green', lattice: 'red', accent: 'gold', pattern: 'wan', style: 'hua', height: 0.85 };
-  gd.railing([[-2.2, deckY, dz1 - 0.2], [-9.4, deckY, dz1 - 0.2]], railO);
-  gd.railing([[2.2, deckY, dz1 - 0.2], [9.4, deckY, dz1 - 0.2]], railO);
-  gd.steps(0, dz1 + 0.05 + Math.round((deckY - yW + 0.25) / 0.15) * 0.32, 0, { w: 3.6, top: deckY, bottom: yW - 0.25 });
-  S.fpRect(0, (dz0 + dz1) / 2 + 2, 9.6, (dz1 - dz0) / 2 + 2, 'pier');
-  // 楼前台基 → 月台的踏跺
-  gd.steps(0, T.plat[1] - 0.15, Math.PI, { w: 4.2, top: 0.9, bottom: deckY });
-  // 曲桥：自月台两侧伸出，沿湖岸（凸岸）折行于水上，左端方亭、右端六角亭，两端回岸。
-  // arch-cn 曲桥（石板桥面、桥墩）+ 镂空彩色木栏杆（绿框红棂，ref3）
   const landZ = (x) => { // 自湖心向岸（局部 -z）扫描，返回第一处陆地的局部 z
     for (let z = 60; z > -20; z -= 0.5) if (S.water(x, z) >= 0) return z;
     return null;
   };
   const zOff = (x) => { const v = [landZ(x - 2), landZ(x), landZ(x + 2)].filter((q) => q !== null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : 9; };
-  const by = 1.25 + yW; // 桥面高出水面 1.25 m
-  const zc = zOff(0);
-  const bridgeO = { type: 'zigzag', width: 2.8, deckY: by, waterY: yW, material: 'bluestone', rail: 'wood', railPattern: 'wan', railStyle: 'hua', railFrame: 'green', railLattice: 'red', railAccent: 'gold', detail: S.det };
+  const by = Math.max(1.25 + yW, 0.02); // 桥面、平台面：高出水面约 1.25 m（≈ 岸上地坪）
+  const zc = zOff(0);                  // 楼前岸线
+  const tz = zc + 1.0;                 // 楼心：约一半压在水上
+  const T = S.bld(0, tz, 'S', {
+    name: '上下天光', apron: false,
+    lower: { n: 5, mb: 3.4, dec: 0.92, d: 11, colH: 4.0, platH: 0.16, porch: 1.9, front: 'doors', back: 'windows', sideWalls: 'windows', colColor: C.green, steps: 'none', panelColor: C.green },
+    upper: { n: 5, mb: 3.4, dec: 0.92, d: 11, colH: 3.3, front: 'windows', back: 'windows', roof: 'xieshan', colColor: C.green, panelColor: C.green, sideWindows: true },
+    waist: false, setback: 0, upperGallery: 1.2,
+    balcony: 0.9, railStyle: 'xunzhang', railPattern: 'gui', railColors: { frame: 'marble', lattice: 'green', accent: 'marble' },
+  }, 'tower');
+  // 楼前（及楼身临水部分）木构平台
+  const dHW = T.plat[0] + 0.7;
+  const dz0 = zc - 2.5, dz1 = tz + T.plat[1] + 3.2;
+  gd.stiltDeck(0, (dz0 + dz1) / 2, dHW, (dz1 - dz0) / 2, { deckY: by, yW, postSp: 2.7 });
+  S.fpRect(0, (dz0 + dz1) / 2, dHW + 0.5, (dz1 - dz0) / 2 + 0.5, 'pier');
+  const railO = { frame: 'red', lattice: 'gold', accent: 'green', pattern: 'wan', style: 'hua', height: 0.85, cell: 0.24, postSp: 1.7 };
+  const zB = dz1 - 1.9;               // 曲桥接平台的位置（平台两侧、近前沿）
+  const bw = 2.6;
+  // 平台栏杆：前沿正中留口（下水踏跺），两侧接桥处留口
+  const re = 0.12;
   for (const sx of [-1, 1]) {
-    const pat = [[14, 5], [18, 10], [25, 10], [29, 6], [35, 6], [39, 11], [46, 11]];
-    const base = (x) => Math.max(zc, zOff(sx * x));
-    const P = [[sx * 9.4, 10.5]];
-    for (const [x, o] of pat) P.push([sx * x, base(x) + o]);
-    const node = P[P.length - 1];
-    const px = node[0] + sx * 4.5, pz = node[1];
-    const tail = [[px + sx * 3.4, pz], [sx * 62, base(62) + 6]];
-    const zl = zOff(sx * 68);
-    tail.push([sx * 68, Math.min(base(62) + 6, zl + 4)]);
-    tail.push([sx * 68, zl - 1.5]);
-    for (const pts of [P.concat([[px - sx * 3.4, pz]]), [[px + sx * 3.4, pz]].concat(tail.slice(1))]) {
-      const br = ARCH.buildBridge({ ...bridgeO, points: pts, rng: S.rngFor('qq' + sx + pts.length) });
-      S.groups.push(S.local(br));
+    gd.railing([[sx * 1.9, by, dz1 - re], [sx * (dHW - re), by, dz1 - re], [sx * (dHW - re), by, zB + bw / 2 + 0.05]], railO);
+    gd.railing([[sx * (dHW - re), by, zB - bw / 2 - 0.05], [sx * (dHW - re), by, zc + 0.5]], railO);
+  }
+  gd.woodStair(0, dz1 + 0.04, { w: 3.4, top: by, yW, rail: railO });
+  S.fpRect(0, dz1 + 2.2, 2.2, 2.4, 'pier');
+  // 曲桥：平台 → 桥亭 → 回岸
+  const bridgeO = { w: bw, deckY: by, yW, rail: railO };
+  const zig = (x0, x1, z0, nd, d = 2.6, a = 2.7) => { // 自 |x0| 到 |x1| 的折线：nd 个斜段（交替向岸 / 向湖），直段等长
+    const sx = Math.sign(x1 - x0), span = Math.abs(x1 - x0);
+    const s = (span - nd * d) / (nd + 1);
+    const P = [[x0, z0]]; let x = x0, z = z0;
+    for (let k = 0; k <= nd; k++) {
+      x += sx * s; P.push([x, z]);
+      if (k < nd) { x += sx * d; z += (k % 2 === 0 ? -a : a); P.push([x, Math.max(z, zOff(x) + 2.2)]); }
     }
-    S.fpPath(P.concat(tail), 2, 'bridge');
-    // 亭台：石墩平台（自水下砌起）
-    gd.plinth(px, pz, 3.6, 3.6, { y0: yW - 1.5, y1: by + 0.05 });
-    S.fpRect(px, pz, 3.8, 3.8, 'pier');
+    return P;
+  };
+  const pavs = [{ sx: -1, x: -40, n: 4 }, { sx: 1, x: 33, n: 2 }];
+  for (const { sx, x: px, n } of pavs) {
+    const pz = Math.max(zB, zOff(px) + 5);
+    const ph = 3.8;
+    const P = zig(sx * dHW, px - sx * ph, zB, n);
+    P[P.length - 1][1] = pz;
+    // 尾段：亭 → 回岸
+    let tail;
+    if (sx < 0) {
+      // 西尾：折向西南再向西，平接西岛东岸（x ≈ -64）
+      let xl = -60; while (xl > -76 && S.water(xl, pz + 2.6) < 0) xl -= 0.5;
+      tail = [[px - ph, pz], [-47, pz], [-50, pz + 2.6], [xl - 1.0, pz + 2.6]];
+    } else {
+      // 东尾：斜向东北回岸
+      const xl = 51, zl = zOff(xl);
+      tail = [[px + ph, pz], [40, pz], [43.5, pz - 3], [47, pz - 3], [xl, zl - 1.0]];
+    }
+    for (const pts of [P, tail]) {
+      gd.stiltBridge(pts, bridgeO);
+      S.fpPath(pts, bw / 2 + 0.4, 'bridge');
+    }
+    // 桥亭台（水上木构平台）+ 栏杆（东西接桥处留口）
+    gd.stiltDeck(px, pz, ph, ph, { deckY: by, yW, postSp: 2.5 });
+    S.fpRect(px, pz, ph + 0.4, ph + 0.4, 'pier');
+    for (const sz of [-1, 1]) gd.railing([[px - ph + re, by, pz + sz * (bw / 2 + 0.05)], [px - ph + re, by, pz + sz * (ph - re)], [px + ph - re, by, pz + sz * (ph - re)], [px + ph - re, by, pz + sz * (bw / 2 + 0.05)]], railO);
     const pv = sx < 0
-      ? pavCN({ name: '桥亭', sides: 4, R: 2.4, roof: 'xieshan', noPlatform: true }, { rng: S.rngFor('qiaoting' + sx), detail: S.det })
-      : pavCN({ name: '桥亭', sides: 6, R: 2.3, noPlatform: true }, { rng: S.rngFor('qiaoting' + sx), detail: S.det });
-    S.place(pv, px, by + 0.06, pz, 'S', { slots: [] });
+      ? pavCN({ name: '桥亭', sides: 4, R: 2.5, roof: 'xieshan', noPlatform: true, colH: 3.0 }, { rng: S.rngFor('qiaoting' + sx), detail: S.det })
+      : pavCN({ name: '桥亭', sides: 6, R: 2.3, noPlatform: true, colH: 3.0 }, { rng: S.rngFor('qiaoting' + sx), detail: S.det });
+    S.place(pv, px, by + 0.02, pz, 'S', { slots: [] });
     S.count++;
   }
   // 右岸临水小轩（ref3 右）：只在岸上有地时建
@@ -567,13 +617,13 @@ const MAIN_BB = (() => {
   const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
   return [Math.min(...xs) - 12, Math.min(...zs) - 14, Math.max(...xs) + 12, Math.max(...zs) + 15];
 })();
-function islandSite(engine, M, id, r, heading, extent) {
+function islandSite(engine, M, id, heading, extent) {
   // 自适应：在岛心附近找"离水最远"的陆地点作为院落中心（地形岸线调整后仍能落在岛上）。
   // waterSDF 在岛内并非欧氏距离，这里用 2 m 栅格的水点求真实最近距离。
-  // 岛心按 layout.NINE_ISLANDS 读取（导演可改 bearing / r）；参数 r 仅在 layout 未给 center 时作后备
+  // 搜索起点 = layout.NINE_ISLANDS 的 center（导演改 bearing / r 后自动跟随；layout 未给 center 时按 r 185 推算）
   const s = L.NINE_ISLANDS.find((q) => q.id === id);
   const a = s.bearing * D2R;
-  const c0 = s.center ? s.center.slice() : [Math.sin(a) * r, -Math.cos(a) * r];
+  const c0 = s.center ? s.center.slice() : [Math.sin(a) * (s.r ?? 185), -Math.cos(a) * (s.r ?? 185)];
   // 坦坦荡荡：terrain 按同一算法挖了金鱼池（heightfield.tantanPond），院落中心直接取池心 −(0, 2)，保证池壁与池坑对齐
   if (id === 8 && typeof HF.tantanPond === 'function') {
     const P = HF.tantanPond();
@@ -602,7 +652,7 @@ function islandSite(engine, M, id, r, heading, extent) {
 
 function loueyue(engine, M) {
   // 镂月开云：纪恩堂（二色琉璃瓦）、牡丹台层台、御兰芬
-  const S = islandSite(engine, M, 2, 172, 180, [32, 32]);
+  const S = islandSite(engine, M, 2, 180, [32, 32]);
   S.bld(0, -6, 'S', { name: '纪恩堂', n: 5, mb: 3.8, d: 9, colH: 3.8, platH: 1.0, porch: 1.6, front: 'mixed', roof: 'xieshan', tile: C.tileYellow, glazed: true, ridgeColor: C.tileGreen, dougong: true, beasts: 3, gableColor: C.redDark });
   S.bld(0, -25, 'S', { name: '御兰芬', n: 5, mb: 3.4, d: 7, colH: 3.3, platH: 0.6, front: 'mixed', roof: 'yingshan', juan: true });
   for (const sx of [-1, 1]) S.bld(sx * 14.5, -12, sx < 0 ? 'E' : 'W', { n: 3, mb: 3.0, d: 5.6, colH: 3.1, platH: 0.5, front: 'mixed', roof: 'yingshan', juan: true, plaque: false });
@@ -625,7 +675,7 @@ function loueyue(engine, M) {
 
 function tianran(engine, M) {
   // 天然图画：朗吟阁（临湖二层楼，面西）、竹薖楼、五福堂；竹丛
-  const S = islandSite(engine, M, 3, 165, 270, [32, 32]);
+  const S = islandSite(engine, M, 3, 270, [32, 32]);
   S.bld(0, 14, 'S', { name: '朗吟阁', lower: { n: 3, mb: 3.6, d: 8, colH: 3.6, platH: 0.8, porch: 1.4, front: 'mixed', back: 'windows' }, upper: { n: 3, mb: 3.6, d: 8, colH: 3.0, front: 'windows', back: 'windows', roof: 'xieshan', juan: true, sideWindows: true }, balcony: 1.1 }, 'tower');
   S.bld(-14, -12, 'S', { name: '竹薖楼', lower: { n: 5, mb: 3.4, d: 8, colH: 3.4, platH: 0.6, porch: 1.2, front: 'mixed', back: 'windows' }, upper: { n: 5, mb: 3.4, d: 8, colH: 2.9, front: 'windows', back: 'windows', roof: 'yingshan', juan: true }, balcony: 0.8 }, 'tower');
   S.bld(16, -10, 'S', { name: '五福堂', n: 5, mb: 3.6, d: 8, colH: 3.5, platH: 0.6, porch: 1.3, front: 'mixed', roof: 'xieshan', juan: true });
@@ -640,7 +690,7 @@ function tianran(engine, M) {
 
 function bitong(engine, M) {
   // 碧桐书院：前后三进，围墙，院中梧桐
-  const S = islandSite(engine, M, 4, 168, 180, [26, 30]);
+  const S = islandSite(engine, M, 4, 180, [26, 30]);
   S.bld(0, 22, 'S', { name: '碧桐书院', n: 3, mb: 3.8, d: 6.5, colH: 3.4, platH: 0.6, front: 'gate', back: 'gate', roof: 'yingshan', juan: true, steps: 'both' });
   S.bld(0, 2, 'S', { name: '碧桐书院正殿', n: 5, mb: 3.8, d: 9, colH: 3.7, platH: 0.7, porch: 1.5, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true });
   S.bld(0, -18, 'S', { name: '后殿', n: 5, mb: 3.5, d: 7.5, colH: 3.4, platH: 0.6, porch: 1.3, front: 'mixed', roof: 'yingshan', juan: true });
@@ -659,7 +709,7 @@ function bitong(engine, M) {
 
 function ciyun(engine, M) {
   // 慈云普护：前殿、慈云普护殿、自鸣钟楼（六角三层）、龙王殿
-  const S = islandSite(engine, M, 5, 168, 180, [30, 30]);
+  const S = islandSite(engine, M, 5, 180, [30, 30]);
   S.bld(0, 18, 'S', { name: '慈云普护', n: 3, mb: 4.0, d: 7, colH: 3.6, platH: 0.7, front: 'mixed', back: 'mixed', roof: 'xieshan', juan: true, steps: 'both' });
   S.bld(0, -6, 'S', { name: '欢喜佛场', n: 5, mb: 3.8, d: 9, colH: 3.8, platH: 0.9, porch: 1.5, front: 'mixed', roof: 'xieshan', dougong: true, beasts: 3 });
   S.bld(20, 2, 'W', { name: '龙王殿', n: 3, mb: 3.6, d: 7, colH: 3.4, platH: 0.6, front: 'mixed', roof: 'xieshan', juan: true });
@@ -674,7 +724,7 @@ function ciyun(engine, M) {
 
 function xinghua(engine, M) {
   // 杏花春馆：村舍式 —— 土墙小屋、矮石墙、井亭、菜圃、杏林
-  const S = islandSite(engine, M, 7, 168, 180, [32, 30]);
+  const S = islandSite(engine, M, 7, 180, [32, 30]);
   const rng = engine.rng('xinghua');
   S.bld(0, -14, 'S', { name: '杏花春馆', n: 5, mb: 3.4, d: 7, colH: 3.3, platH: 0.5, porch: 1.2, front: 'mixed', roof: 'yingshan', juan: true, colColor: C.wood.map((v) => v * 2) });
   const cottages = [[-18, -2, 'E'], [-14, 14, 'S'], [16, 6, 'W'], [20, -14, 'S'], [4, 18, 'S']];
@@ -692,7 +742,7 @@ function xinghua(engine, M) {
 
 function tantan(engine, M) {
   // 坦坦荡荡：金鱼池 —— 石砌方池，池中知鱼亭，北素心堂，三面游廊
-  const S = islandSite(engine, M, 8, 168, 180, [30, 32]);
+  const S = islandSite(engine, M, 8, 180, [30, 32]);
   const gd = S.gd;
   const pw = 13, pd = 9, pz = 2;
   // 池底：terrain 挖到 tantanPond().floor；没有池坑时（旧地形）池底取 -1.3
@@ -738,7 +788,7 @@ function tantan(engine, M) {
 
 function rugu(engine, M) {
   // 茹古涵今：方院，中央韶景轩（方殿），北茂育斋（楼），两侧回廊
-  const S = islandSite(engine, M, 9, 170, 180, [21, 22]);
+  const S = islandSite(engine, M, 9, 180, [21, 22]);
   S.bld(0, 1, 'S', { name: '韶景轩', n: 3, mb: 4.2, dec: 0.95, d: 12, depthN: 4, colH: 3.9, platH: 0.9, porch: 1.5, backPorch: 1.5, front: 'mixed', back: 'mixed', roof: 'xieshan', steps: 'both', sideWindows: true });
   S.bld(0, -15, 'S', { name: '茂育斋', lower: { n: 5, mb: 3.0, d: 6.5, colH: 3.2, platH: 0.5, front: 'mixed', back: 'windows' }, upper: { n: 5, mb: 3.0, d: 6.5, colH: 2.8, front: 'windows', back: 'windows', roof: 'yingshan', juan: true }, balcony: 0.7 }, 'tower');
   S.bld(0, 17, 'S', { name: '茹古涵今', n: 3, mb: 3.6, d: 5.6, colH: 3.2, platH: 0.5, front: 'gate', back: 'gate', roof: 'yingshan', juan: true, steps: 'both' });
@@ -783,12 +833,12 @@ function bridgeAcross(engine, M, G, a, b, kind = 'arch', groups = []) {
   const y0 = Math.max(Math.min(ya, yb), L.WATER_LEVEL + 0.6);
   G.frame(cx, y0, cz, ang);
   if (kind === 'arch' && wlen < 24) {
-    const grp = ARCH.buildBridge({ type: 'arch1', span: L2, width: 4.2, waterY: L.WATER_LEVEL - y0, material: 'marble', detail: engine.quality.detail, rng: engine.rng('br' + cx) });
+    const grp = ARCH.buildBridge({ type: 'arch1', span: L2, width: 4.2, waterY: L.WATER_LEVEL - y0, material: 'marble', ...lodFor(cx, cz, engine.quality.detail), rng: engine.rng('br' + cx) });
     grp.position.set(cx, y0, cz); grp.rotation.y = Math.atan2(-uz, ux);
     groups.push(grp);
   } else {
     // 平桥：arch-cn 石板平桥（桥墩 + 望柱栏板）
-    const grp = ARCH.buildBridge({ type: 'flat', span: L2, width: 3.2, deckY: Math.max(0.3, 1.1 - (y0 - L.WATER_LEVEL)), waterY: L.WATER_LEVEL - y0, material: 'bluestone', detail: engine.quality.detail, rng: engine.rng('brf' + cx) });
+    const grp = ARCH.buildBridge({ type: 'flat', span: L2, width: 3.2, deckY: Math.max(0.3, 1.1 - (y0 - L.WATER_LEVEL)), waterY: L.WATER_LEVEL - y0, material: 'bluestone', ...lodFor(cx, cz, engine.quality.detail), rng: engine.rng('brf' + cx) });
     grp.position.set(cx, y0, cz); grp.rotation.y = Math.atan2(-uz, ux);
     groups.push(grp);
   }

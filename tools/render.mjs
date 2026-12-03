@@ -17,6 +17,8 @@
 //   --params <qs>     extra URL query params passed to the page
 //   --nocompare       skip writing the side-by-side comparison image
 //   --timeout <sec>   page timeout (default 900)
+//   --profile         每个镜头渲染后按模块剖析三角形 / draw call（主通道与阴影分开），写 perfN.json；
+//                     --profile light 只给总数和 CPU 估算的重网格，不逐模块隐藏重渲
 //
 // A GPU lock (out/.gpu.lock) serialises renders across concurrent processes/agents.
 import puppeteer from 'puppeteer-core';
@@ -94,10 +96,12 @@ process.on('exit', releaseLock);
 process.on('SIGINT', () => { releaseLock(); process.exit(130); });
 
 // ---------------------------------------------------------------- compare image
+// macOS 的图形会话 / launchd 里 PATH 可能没有 Homebrew
+const FFMPEG = process.env.FFMPEG || ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => fs.existsSync(p)) || 'ffmpeg';
 function writeCompare(refPng, renderPng, outPng) {
   if (!fs.existsSync(refPng)) return;
   try {
-    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', refPng, '-i', renderPng, '-filter_complex',
+    execFileSync(FFMPEG, ['-loglevel', 'error', '-y', '-i', refPng, '-i', renderPng, '-filter_complex',
       '[0]scale=-2:540[a];[1]scale=-2:540[b];[a][b]hstack', outPng]);
   } catch (e) { console.log('[render] compare failed', e.message); }
 }
@@ -177,6 +181,16 @@ async function main() {
       fs.mkdirSync(path.dirname(job.out), { recursive: true });
       fs.writeFileSync(job.out, Buffer.from(dataUrl.split(',')[1], 'base64'));
       console.log(`[render] wrote ${path.relative(ROOT, job.out)} in ${((Date.now() - t1) / 1000).toFixed(1)}s`);
+      if (job.kind === 'shot' && args.profile) {
+        // 按模块剖析三角形 / draw call（src/test/perf.js），写 perfN.json 到输出目录
+        const prof = await page.evaluate(async (id, pm) => await window.__perf(id, { perModule: pm }), job.id, args.profile !== 'light');
+        const pf = path.join(path.dirname(job.out), `perf${job.id}.json`);
+        fs.writeFileSync(pf, JSON.stringify(prof, null, 1));
+        console.log(`[perf] shot ${job.id} ${prof.quality}: ${prof.msPerSample} ms/sample, calls ${prof.calls} (main ${prof.mainCalls}), ` +
+          `${prof.mTris} M tris (main ${prof.mainMTris} M, shadow ${prof.shadowMTris} M = ${prof.cascadeMTris?.join(' + ')} by cascade, widths ${prof.cascadeWidths?.join('/')} m)`);
+        for (const m of prof.modules) console.log(`[perf]   ${m.module.padEnd(11)} ${String(m.mTris).padStart(7)} M (main ${String(m.mainMTris).padStart(6)} M)  calls ${m.calls} (main ${m.mainCalls})`);
+        for (const t of prof.top.slice(0, 15)) console.log(`[perf]   top ${t.module.padEnd(11)} ${String(t.mTris).padStart(7)} M  ×${t.calls}  ${t.key}`);
+      }
       if (job.kind === 'shot' && !args.nocompare) {
         const cmp = job.out.replace(/\.png$/i, '_cmp.png');
         writeCompare(path.join(ROOT, 'refs', `ref${job.id}.png`), job.out, cmp);

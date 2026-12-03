@@ -13,7 +13,8 @@ import { woodRailing } from './joinery.js';
  *   span: 桥长（拱桥/平桥，默认 arch1 14、arch3 28、flat 16）；width: 桥面宽（默认 4.5）；rise: 拱顶桥面高出桥头（默认按跨度）
  *   points: 曲桥折线 [[x,z],...]（zigzag）；deckY: 曲桥/平桥桥面高（默认 -0.2）
  *   material: 'marble'|'bluestone'；balustrade: true；rail: 'stone'|'wood'（曲桥栏杆）
- *   木栏杆（rail 'wood'）：railPattern（wan|bujin|gui|ice|huizi|yaxi|deng|zhi）、railStyle（hua 花栏杆|xunzhang 寻杖）、railFrame、railLattice、railAccent（漆色键）
+ *   木栏杆（rail 'wood'）：railPattern（wan|bujin|gui|ice|huizi|yaxi|deng|zhi）、railStyle（hua 花栏杆|xunzhang 寻杖）、railFrame、railLattice、railAccent（漆色键，含 'white'）
+ *     第 3 轮：railHeight（0.9）、railPostSp（1.5）、railCell（棂格格眼，默认 0.16；0.1 = 更细密）、railBar（棂条宽，默认按格眼）
  *   waterY；detail；rng
  * @returns {THREE.Group} userData.footprint = { path, width }
  */
@@ -120,7 +121,7 @@ export function buildBridge(o = {}) {
     // 栏杆
     for (const s of [-1, 1]) {
       const a = new THREE.Vector3(-e0 + 0.1, dY, s * (w / 2 - 0.12)).applyMatrix4(m), b = new THREE.Vector3(L + (i === pts.length - 2 ? -0.1 : e1 - 0.1), dY, s * (w / 2 - 0.12)).applyMatrix4(m);
-      if (rail === 'wood') woodRailing(kit, [[a.x, a.y, a.z], [b.x, b.y, b.z]], { height: 0.9, pattern: o.railPattern || 'wan', style: o.railStyle || 'hua', frame: o.railFrame || 'red', lattice: o.railLattice || 'green', accent: o.railAccent || 'gold', postSp: 1.5, detail: det, lod: o.lod });
+      if (rail === 'wood') woodRailing(kit, [[a.x, a.y, a.z], [b.x, b.y, b.z]], { height: o.railHeight ?? 0.9, pattern: o.railPattern || 'wan', style: o.railStyle || 'hua', frame: o.railFrame || 'red', lattice: o.railLattice || 'green', accent: o.railAccent || 'gold', postSp: o.railPostSp ?? 1.5, cell: o.railCell, bar: o.railBar, detail: det, lod: o.lod });
       else balustrade(kit, [[a.x, a.y, a.z], [b.x, b.y, b.z]], { matKey: mk, detail: det, height: 0.75, postSp: 1.8 });
     }
   }

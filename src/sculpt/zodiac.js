@@ -16,7 +16,7 @@ import { meshSDF } from './mesher.js';
 import { loadOrBuild } from '../core/cache.js';
 import { sd, smin, smax, clamp, sstep, lerp, vnoise3, fbm3, hash1, Group, bezier, mmul, ellipse2, rotX, rotY, rotZ, mv, mT, norm, sub, add, scale, cross, len, dot } from './sdf.js';
 
-export const ZODIAC_VERSION = 5;
+export const ZODIAC_VERSION = 7;   // v7：毛流改为逐顶点方向（flw），袍褶圆脊加深（石雕袍身）、兔耳缩短；新增 lod 2
 export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
 export const ZODIAC_CN = ['子鼠', '丑牛', '寅虎', '卯兔', '辰龙', '巳蛇', '午马', '未羊', '申猴', '酉鸡', '戌狗', '亥猪'];
 
@@ -333,7 +333,7 @@ function headRabbit() {
   g.add(E([0, -0.004, 0.107], [0.009, 0.0065, 0.0055], 0.005));                       // 鼻
   g.add(P((x, y, z) => sd.roundBox(x, y + 0.022, z - 0.108, 0.0011, 0.011, 0.008, 0.0007), [0, -0.022, 0.108], 0.02, 0.002, { sub: true })); // 唇裂
   g.add(P((x, y, z) => smax(sd.ellipsoid(x, y + 0.035, z - 0.093, 0.016, 0.0035, 0.022), 0.075 - z, 0.004), [0, -0.035, 0.093], 0.03, 0.003, { sub: true }));
-  pair(g, (s) => earPart([0.022 * s, 0.062, -0.045], [0.046 * s, 0.245, -0.085], [0.42 * s, 0.06, 1], 0.031, 0.0045, 0.9, 0.014, 0.5, -0.006));
+  pair(g, (s) => earPart([0.022 * s, 0.062, -0.045], [0.06 * s, 0.2, -0.105], [0.42 * s, 0.06, 1], 0.03, 0.0045, 0.9, 0.014, 0.5, -0.006));
   pair(g, (s) => ER([0.036 * s, 0.045, 0.032], rotZ(0.3 * s), [0.02, 0.008, 0.02], 0.01)); // 眶上
   eyeParts(g, [0.042, 0.028, 0.034], 0.0115, [0.9, 0.12, 0.42], { w: 0.85, h: 0.5, tilt: 0.05, lid: 0.18, depth: 0.5 });
   const tex = () => 0;
@@ -603,8 +603,8 @@ function frameOf(a, upHint = [0, 1, 0]) {
   const b = cross(a, u);
   return [a[0], u[0], b[0], a[1], u[1], b[1], a[2], u[2], b[2]];
 }
-/** 尖锐的褶脊：|sin| 的谷变成窄而锐的脊（v 为相位） */
-const crisp = (v) => 1 - Math.pow(Math.abs(Math.sin(v)), 0.7);
+/** 衣褶脊：圆润的脊、宽而缓的谷（v 为相位）。v5 的锐脊细于网格分辨率，近看像一道道焊缝 */
+const crisp = (v) => Math.pow(0.5 + 0.5 * Math.cos(v), 1.6);
 
 function robeBody(index) {
   const pose = POSES[index % 12];
@@ -788,19 +788,19 @@ function robeBody(index) {
   // ---- 衣褶
   const fold = (x, y, z, d) => {
     const ad = Math.abs(d);
-    if (ad > 0.03) return 0;
-    const fade = 1 - sstep(0.012, 0.03, ad);
+    if (ad > 0.04) return 0;
+    const fade = 1 - sstep(0.02, 0.04, ad);
     let f = 0;
     // 下身：自腰向膝、自膝向座面放射的褶
     if (y < 0.3) {
       const w = 1 - sstep(0.18, 0.3, y);
       const a = Math.atan2(x, z + 0.12);
       const wob = 1.2 * vnoise3(x * 4 + seed, y * 2, z * 4);
-      f += 0.006 * w * crisp(a * 9 + wob) + 0.003 * w * Math.sin(a * 23 + 2.0 * wob + seed);
+      f += 0.013 * w * crisp(a * 9 + wob) + 0.004 * w * Math.sin(a * 23 + 2.0 * wob + seed);
       // 两膝之间下垂的弧形褶（悬链）
       for (const K of knees) {
         const dk = Math.hypot(x - K[0], z - K[2]);
-        if (dk < 0.22) f += 0.006 * (1 - dk / 0.22) * crisp(dk * 60 + seed);
+        if (dk < 0.22) f += 0.01 * (1 - dk / 0.22) * crisp(dk * 45 + seed);
       }
     }
     // 袖：袖袋上沿前臂方向排开的竖褶、肘弯的横褶
@@ -811,16 +811,16 @@ function robeBody(index) {
       const r = len(sub(v, scale(a.dir, u)));
       if (r > 0.2) continue;
       const below = sstep(0.0, -0.06, v[1] - u * a.dir[1]);
-      f += 0.0055 * crisp(u * 30 + vnoise3(x * 6, y * 6, z * 6) * 2.2 + a.s * 1.7) * below;
-      f += 0.004 * crisp(Math.atan2(v[1], dot(v, cross(a.dir, [0, 1, 0]))) * 5 + u * 20) * (1 - below) * (1 - sstep(0.0, 0.08, u));
+      f += 0.012 * crisp(u * 30 + vnoise3(x * 6, y * 6, z * 6) * 2.2 + a.s * 1.7) * below;
+      f += 0.008 * crisp(Math.atan2(v[1], dot(v, cross(a.dir, [0, 1, 0]))) * 5 + u * 20) * (1 - below) * (1 - sstep(0.0, 0.08, u));
     }
     // 上身：自右腋斜向左腰的浅褶
     if (y > 0.32 && y < 0.6 && Math.abs(x) < 0.2 && z > -0.02) {
       const w = vnoise3(x * 5 + seed, y * 5, z * 5);
-      f += 0.0028 * Math.sin((x * 0.55 - y * 0.85) * 32 + w * 2.5 + seed) * sstep(0.32, 0.38, y) * (0.6 + 0.4 * w);
+      f += 0.006 * Math.sin((x * 0.55 - y * 0.85) * 26 + w * 2.5 + seed) * sstep(0.32, 0.38, y) * (0.6 + 0.4 * w);
     }
     // 束带下：腹前向下放射的碎褶（布料被带子收紧）
-    if (y < yb - 0.02 && y > yb - 0.14 && z > 0) f += 0.004 * crisp(Math.atan2(x, 0.1) * 9 + seed) * sstep(yb - 0.15, yb - 0.06, y);
+    if (y < yb - 0.02 && y > yb - 0.14 && z > 0) f += 0.008 * crisp(Math.atan2(x, 0.1) * 9 + seed) * sstep(yb - 0.15, yb - 0.06, y);
     f += 0.001 * fbm3(x * 30 + seed, y * 30, z * 30, 2);
     return f * fade;
   };
@@ -949,20 +949,19 @@ function bakeAux(geo, sdf, { aoDist = 0.05, cavDist = 0.006 } = {}) {
   return geo;
 }
 /**
- * eng（Float32 vec2）：錾刻纹的曲面参数 (φ, ψ)，单位米（名义坐标）——φ 沿"横过毛流"方向递增，ψ 沿毛流递增；
+ * flw（Int8 归一化 vec4）：每顶点的毛流方向（名义坐标，已投影到切平面），w 未用；
  * 纹理类型写进 aux.z（类型 × 32 / 255：0 光面，1 短毛，2 长鬃，3 羽枝，4 皱纹）。
- * 着色器直接拿插值后的 (φ, ψ) 画发丝，所以纹路沿曲面连续、间距均匀（不能在着色器里用"位置·方向"现算：
- * 方向随曲面转动时，离原点远的点相位会被放大成摩尔纹）。
- * 求法：每顶点的切向标架（横 = n × 毛流），沿网格边广度优先积分 dφ = 横·dP、dψ = 流·dP，再 Jacobi 松弛
- * （让不同积分路径汇合处的接缝摊平）。
+ * v6 起不再烘焙全局曲面参数 (φ, ψ)（广度优先积分在汇合处有接缝，近看像木纹）：
+ * 着色器改为"稀疏卷积"——在三维抖动格点上撒一绺一绺的发束，每绺沿本像素的毛流方向排布，
+ * 只用到相对格点的小位移，没有全局相位，也就没有接缝和摩尔纹（见 fountain/bronze.js）。
  */
 function bakeEng(geo, flowAt) {
   const Pp = geo.attributes.position.array, N = geo.attributes.normal.array;
   const n = Pp.length / 3;
-  const eng = new Float32Array(n * 2);
+  if (!flowAt) return geo;                     // 光面（石雕袍身）：不需要毛流
+  const fl = new Int8Array(n * 4);
   const aux = geo.attributes.aux?.array;
-  if (flowAt) {
-    const AC = new Float32Array(n * 3), FL = new Float32Array(n * 3);
+  {
     for (let i = 0; i < n; i++) {
       const x = Pp[i * 3], y = Pp[i * 3 + 1], z = Pp[i * 3 + 2];
       const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
@@ -972,62 +971,22 @@ function bakeEng(geo, flowAt) {
       fx -= nx * dn; fy -= ny * dn; fz -= nz * dn;
       let l = Math.hypot(fx, fy, fz);
       if (l < 1e-4) { fx = ny; fy = -nx; fz = 0; l = Math.hypot(fx, fy) || 1; if (l < 1e-3) { fx = 0; fy = nz; fz = -ny; l = Math.hypot(fy, fz) || 1; } }
-      fx /= l; fy /= l; fz /= l;
-      FL[i * 3] = fx; FL[i * 3 + 1] = fy; FL[i * 3 + 2] = fz;
-      AC[i * 3] = ny * fz - nz * fy; AC[i * 3 + 1] = nz * fx - nx * fz; AC[i * 3 + 2] = nx * fy - ny * fx;
+      fl[i * 4] = Math.round(fx / l * 127); fl[i * 4 + 1] = Math.round(fy / l * 127); fl[i * 4 + 2] = Math.round(fz / l * 127);
       if (aux) aux[i * 4 + 2] = Math.round(clamp(f[3], 0, 7) * 32);
     }
-    // 邻接（CSR）
-    const I = geo.index.array, deg = new Uint32Array(n + 1);
-    for (let t = 0; t < I.length; t++) deg[I[t] + 1] += 2;
-    for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
-    const adj = new Uint32Array(deg[n]), fill = deg.slice(0, n);
-    for (let t = 0; t < I.length; t += 3) {
-      const a = I[t], b = I[t + 1], c = I[t + 2];
-      adj[fill[a]++] = b; adj[fill[a]++] = c; adj[fill[b]++] = a; adj[fill[b]++] = c; adj[fill[c]++] = a; adj[fill[c]++] = b;
-    }
-    const step = (i, j, F) => 0.5 * ((F[i * 3] + F[j * 3]) * (Pp[j * 3] - Pp[i * 3]) + (F[i * 3 + 1] + F[j * 3 + 1]) * (Pp[j * 3 + 1] - Pp[i * 3 + 1]) + (F[i * 3 + 2] + F[j * 3 + 2]) * (Pp[j * 3 + 2] - Pp[i * 3 + 2]));
-    // 广度优先积分
-    const seen = new Uint8Array(n), queue = new Uint32Array(n);
-    for (let s0 = 0; s0 < n; s0++) {
-      if (seen[s0]) continue;
-      seen[s0] = 1; let qh = 0, qt = 0; queue[qt++] = s0;
-      while (qh < qt) {
-        const i = queue[qh++];
-        for (let k = deg[i]; k < deg[i + 1]; k++) {
-          const j = adj[k];
-          if (seen[j]) continue;
-          seen[j] = 1;
-          eng[j * 2] = eng[i * 2] + step(i, j, AC);
-          eng[j * 2 + 1] = eng[i * 2 + 1] + step(i, j, FL);
-          queue[qt++] = j;
-        }
-      }
-    }
-    // Jacobi 松弛
-    let cur = eng, nxt = new Float32Array(n * 2);
-    for (let it = 0; it < 48; it++) {
-      for (let i = 0; i < n; i++) {
-        let sa = 0, sb = 0, c = 0;
-        for (let k = deg[i]; k < deg[i + 1]; k++) { const j = adj[k]; sa += cur[j * 2] - step(i, j, AC); sb += cur[j * 2 + 1] - step(i, j, FL); c++; }
-        if (c) { nxt[i * 2] = sa / c; nxt[i * 2 + 1] = sb / c; } else { nxt[i * 2] = cur[i * 2]; nxt[i * 2 + 1] = cur[i * 2 + 1]; }
-      }
-      const t = cur; cur = nxt; nxt = t;
-    }
-    eng.set(cur);
   }
-  geo.setAttribute('eng', new THREE.BufferAttribute(eng, 2));
+  geo.setAttribute('flw', new THREE.BufferAttribute(fl, 4, true));
   if (aux) geo.attributes.aux.needsUpdate = true;
   return geo;
 }
 export { bakeAux, bakeEng };
 
-/** 单个生肖坐像的头、身网格（名义坐标）。lod 0 = 近景，1 = 远景 */
+/** 单个生肖坐像的头、身网格（名义坐标）。lod 0 = 近景，1 = 中景，2 = 远景 */
 export function buildZodiacGeometry(index, lod = 0, detail = 1) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   const Fg = zodiacFigure(index);
   const f = 1 / Math.sqrt(Math.max(0.05, detail));
-  const ch = [0.0026, 0.0052][lod] * f, cb = [0.006, 0.0115][lod] * f;
+  const ch = [0.0026, 0.0052, 0.011][lod] * f, cb = [0.006, 0.0115, 0.022][lod] * f;   // lod 2 = 远景（≥ 30 m）
   const pad = (b, p) => ({ min: b.min.map((v) => v - p), max: b.max.map((v) => v + p) });
   const hb = pad(Fg.headBounds, ch * 2), bb = pad(Fg.bodyBounds, cb * 2);
   const head = meshSDF(Fg.headSdf, { min: hb.min, max: hb.max, cell: ch, smooth: 1, smoothFactor: 0.35, project: 1, bandScale: 1.6 });

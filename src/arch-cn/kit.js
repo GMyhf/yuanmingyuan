@@ -8,26 +8,27 @@ import { tileMaterial } from '../materials/glazed.js';
 import { paintedMaterial } from '../materials/painted.js';
 import { brickMaterial } from '../materials/brick.js';
 import { marbleMaterial } from '../materials/marble.js';
-import { goldMaterial } from '../materials/metal.js';
+import { goldMaterial, bronzeMaterial } from '../materials/metal.js';
 import { cached } from '../core/materials.js';
 
 /**
  * 材质键：
- *   red green dark black wood blue   木作油饰（lacquer.js）
+ *   red green dark black wood blue white  木作油饰（lacquer.js；white 第 3 轮新增）
  *   painted                           彩画图集（painted.js）
  *   tile                              屋面瓦（由 kit.tiles 决定釉色，见 glazed.js tileSpec）
  *   tile:<field>:<edge>               指定釉色的瓦（同一 kit 里混用多种瓦时）
  *   marble bluestone                  汉白玉 / 青白石（marble.js）
  *   brick redwall whitewall tiger paving path pebble   砖石（brick.js）
  *   gold                              鎏金（metal.js）
+ *   bronze                            青铜（风铎等，metal.js）
  */
 export function materialFor(key) {
   const [k, a, b] = key.split(':');
   switch (k) {
-    case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': return lacquerMaterial({ color: k });
+    case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': return lacquerMaterial({ color: k });
     case 'painted': return paintedMaterial();
     case 'tile': return tileMaterial({ field: a || 'grey', edge: b || a || 'grey' });
-    case 'marble': return cached('cn:marble', () => marbleMaterial({ variant: 'polished', tint: 0xf4f1ea, overrides: { weather: 0.45, lichen: 0.25, streaks: 0.5, rough: 0.5, polish: 0.35, veins: 0.5, chips: 0.25, warmth: 0.15 } }));
+    case 'marble': return cached('cn:marble', () => marbleMaterial({ variant: 'polished', tint: 0xf4f1ea, overrides: { weather: 0.35, lichen: 0.1, streaks: 0.45, rough: 0.5, polish: 0.35, veins: 0.45, chips: 0.05, warmth: 0.15 } }));
     case 'bluestone': return cached('cn:bluestone', () => marbleMaterial({ variant: 'weathered', tint: 0xa8b0b2, seed: 3, overrides: { weather: 0.6, lichen: 0.45, streaks: 0.6, rough: 0.7, polish: 0.05, veins: 0.15, chips: 0.5, warmth: 0.0 } }));
     case 'brick': return brickMaterial({ variant: 'grey' });
     case 'redwall': return brickMaterial({ variant: 'red' });
@@ -37,6 +38,7 @@ export function materialFor(key) {
     case 'path': return brickMaterial({ variant: 'path' });
     case 'pebble': return brickMaterial({ variant: 'pebble' });
     case 'gold': return cached('cn:gold', () => goldMaterial({ wear: 0.25 }));
+    case 'bronze': return cached('cn:bronze', () => bronzeMaterial({}));
     default: return lacquerMaterial({ color: 'red' });
   }
 }

@@ -3,11 +3,11 @@
 // 四角紫藤花架，沿墙的修剪球树。局部：原点 = 迷宫中心地坪，+Z = 南。
 import * as THREE from 'three';
 import { XB } from './build.js';
-import { box, lathe, surface, lerp } from './geom.js';
+import { box, lathe, surface, lerp, tube } from './geom.js';
 import { columnGeometry } from './orders.js';
-import { balustrade, stairs, entablatureProfile, bandProfile, plinthProfile, facade } from './elements.js';
-import { polyVerts } from './pavilion.js';
-import { hipRoof } from './roof.js';
+import { balustrade, stairs, entablatureProfile, bandProfile, plinthProfile, corniceProfile, facade, wallWithHoles } from './elements.js';
+import { polyVerts, eachFace } from './pavilion.js';
+import { hipRoof, pyramidRoof } from './roof.js';
 import { pavedSlab, flatPoly, wallAlong } from './site.js';
 import { finial, finialGeometry, rosette, shell, cScroll } from './ornament.js';
 import { addTopiary, topiaryGeometry } from './topiary.js';
@@ -80,22 +80,15 @@ export function buildMaze(o = {}) {
     const ang = -Math.atan2(b[1] - a[1], b[0] - a[0]);
     for (const mb of [mbW, mbC]) { mb.push(); mb.translate(a[0], 0, a[1]); mb.rotateY(ang); }
     box(mbW, [-0.05, -0.4, -wallT / 2], [L + 0.05, wallH, wallT / 2], 0, [0.1, 0.1, 0.3, 3.035]);
-    // 青白石雕花带（两条线脚夹一条深色带，远看是铜版画里墙身的花纹带）
-    box(B.stone, [-0.05, wallH * 0.23, -wallT / 2 - 0.012], [L + 0.05, wallH * 0.55, wallT / 2 + 0.012], 0, [0.25, 0, 0.2, 0]);
-    // 束带（凸起的雕花带：两条线脚夹一条凹带）
-    box(mbC, [-0.05, wallH * 0.55, -wallT / 2 - 0.04], [L + 0.05, wallH * 0.6, wallT / 2 + 0.04], 0.01, [0.2, 0.4, 0.2, 0]);
-    box(mbC, [-0.05, wallH * 0.18, -wallT / 2 - 0.04], [L + 0.05, wallH * 0.23, wallT / 2 + 0.04], 0.01, [0.2, 0.4, 0.2, 0]);
+    // (r3) 雕花带：卷草/回纹交替的长方镶板，由 marble 着色器的浮雕纹样（aux.w = 7.0，带底/带高在 aux.z/aux.y）
+    // 画出——ref7 墙身的花纹带；不再用几何卷草（省三角形，远处自动淡出）
+    const b0 = wallH * 0.2, b1 = wallH * 0.62;
+    box(mbC, [-0.05, b0, -wallT / 2 - 0.015], [L + 0.05, b1, wallT / 2 + 0.015], 0, [0.12, b1 - b0, b0, 7.0]);
+    // 花带上下的线脚
+    box(mbC, [-0.05, b1, -wallT / 2 - 0.04], [L + 0.05, b1 + 0.05, wallT / 2 + 0.04], 0.01, [0.2, 0.4, 0.2, 0]);
+    box(mbC, [-0.05, b0 - 0.05, -wallT / 2 - 0.04], [L + 0.05, b0, wallT / 2 + 0.04], 0.01, [0.2, 0.4, 0.2, 0]);
     // 压顶
     box(mbC, [-0.08, wallH, -wallT / 2 - 0.07], [L + 0.08, wallH + 0.12, wallT / 2 + 0.07], 0.03, [0.05, 0.5, 0.2, 0]);
-    // 波浪浮雕（S 形卷草带，近景才做）
-    if (d > 0.6) {
-      const n = Math.floor(L / 0.9);
-      for (const side of [1, -1]) {
-        mbC.push(); mbC.translate(0, 0, side * wallT / 2); if (side < 0) { mbC.translate(L, 0, 0); mbC.rotateY(Math.PI); }
-        for (let i = 0; i < n; i++) cScroll(mbC, [0.1 + i * 0.9, wallH * 0.32], [0.8 + i * 0.9, wallH * 0.44], 0.07, { kind: 'S', side: 1, w: 0.045, t: 0.035, n: 6, nR: 4 });
-        mbC.pop();
-      }
-    }
     for (const mb of [mbW, mbC]) mb.pop();
     // 树
     const nt = Math.floor(L / 7.5);
@@ -110,7 +103,7 @@ export function buildMaze(o = {}) {
     }
   }
   // ------------------------------------------------------------------ 中央高台 + 西式穹顶八角亭
-  const pr = 6.5, ph = 1.9;
+  const pr = 7.2, ph = 2.5; // r3：高台加高加大（ref7 中央亭体量更大）
   {
     const ring = polyVerts(24, pr);
     sweep(B.marble, plinthProfile(ph, 0.18), ring, 0, { closed: true });
@@ -135,41 +128,49 @@ export function buildMaze(o = {}) {
     B.pop();
   }
   // 亭：8 根爱奥尼柱 + 檐部 + 鼓座 + 穹顶 + 灯亭
-  const r = 3.2, colH = 4.6;
+  const r = 3.8, colH = 5.2;
   const { geometry: cg } = columnGeometry({ order: 'ionic', height: colH, diameter: 0.42, detail: d * 0.8 });
   for (const [x, z] of polyVerts(8, r)) B.addInstance('mzcol', cg, new THREE.Matrix4().makeTranslation(x, ph + 0.35, z), 'marble');
   sweep(B.marble, plinthProfile(0.35, 0.1), polyVerts(8, r + 0.5), ph, { closed: true });
+  // r3：柱间砌墙（ref7 亭身是围合的八角殿，每面开一拱窗，南北两面开门）；墙退在柱内侧
+  eachFace(B, 8, r - 0.12, (k, L) => {
+    const door = k === 3 || k === 7;
+    B.push(); B.translate(0, ph + 0.35, 0);
+    wallWithHoles(B, -L / 2 + 0.2, L / 2 - 0.2, 0, colH, 0.25, [door ? { x0: -0.85, x1: 0.85, y0: 0.0, y1: 3.4, top: 'arch', kind: 'door' } : { x0: -0.7, x1: 0.7, y0: 1.0, y1: 3.6, top: 'arch', kind: 'window' }]);
+    const m = B.carved; m.push(); m.translate(0, (door ? 3.4 : 3.6) + 0.75, 0.03); shell(m, 0.42, { depth: 0.15, detail: d * 0.6 }); m.pop();
+    B.pop();
+  });
   const ye = ph + 0.35 + colH;
   sweep(B.marble, entablatureProfile(0.85, 0.45, { back: -r }), polyVerts(8, r + 0.3), ye, { closed: true });
-  // 檐上栏杆 + 鼓座 + 穹顶
+  // r3（ref7）：檐上先出一圈八角琉璃短檐（翼角起翘），檐上八角鼓座，再上为带瓦垄的葱头式穹顶，
+  // 顶上八柱小灯亭 + 鎏金宝珠
   const yd = ye + 0.85;
-  balustrade(B, polyVerts(8, r + 0.45), yd, 0.6, { closed: true, postEvery: 3, finial: 'urn', finialH: 0.6, detail: d * 0.7 });
-  lathe(B.marble, [[r * 0.85, yd, 0.3, 0, true], [r * 0.85, yd + 0.9, 0.1, 0], [r * 0.92, yd + 1.0, 0.1, 0.4, true], [r * 0.92, yd + 1.15, 0, 0.4, true], [0.0001, yd + 1.15]], 24, {});
-  const domeR = r * 0.88, y0d = yd + 1.15;
+  B.push(); B.translate(0, 0, 0);
+  pyramidRoof(B, r + 0.3, 1.5, { y0: yd - 0.05, over: 1.1, sides: 8, apex: r * 0.62, mat: 'roofB', trim: 'roofY', finial: false, lift: 0.45, flare: 0.35, cornerLen: 1.2, detail: d });
+  B.pop();
+  const yDr = yd + 1.0;
+  sweep(B.marble, plinthProfile(1.3, 0.08), polyVerts(8, r * 0.7), yDr, { closed: true });
+  sweep(B.carved, corniceProfile(0.32, 0.22), polyVerts(8, r * 0.7), yDr + 1.3, { closed: true });
+  for (const [x, z] of polyVerts(8, r * 0.7 + 0.02, 0)) { const m = B.carved; m.push(); m.translate(x, yDr + 0.65, z); m.rotateY(Math.atan2(x, z)); rosette(m, 0.22, { petals: 8, detail: 0.4 }); m.pop(); }
+  const domeR = r * 0.74, y0d = yDr + 1.6;
+  // 葱头式穹顶：下段外鼓、上段收成尖，八条脊
+  const domeProf = (v) => (v < 0.55 ? Math.sin((Math.PI / 2) * (0.35 + v / 0.55 * 0.65)) * (1 + 0.08 * Math.sin(Math.PI * v / 0.55)) : Math.pow(Math.max(0, 1 - (v - 0.55) / 0.45), 1.3) * 1.0);
+  const domeH = domeR * 1.5;
   surface(B.m('roofB'), (u, v, out) => {
-    const a = u * Math.PI * 2, ph2 = v * Math.PI / 2;
-    const rr = domeR * Math.cos(ph2) * (1 + 0.04 * Math.abs(Math.cos(a * 4)) ** 8);
-    out[0] = Math.sin(a) * rr; out[1] = y0d + domeR * 1.15 * Math.sin(ph2); out[2] = Math.cos(a) * rr;
-  }, 48, 12, { closedU: true, aux: [0, 0, 0, 0] });
-  // 穹顶肋（8 条）
+    const a = u * Math.PI * 2;
+    const rr = domeR * domeProf(v) * (1 + 0.035 * Math.abs(Math.cos(a * 4)) ** 6) + 0.005;
+    out[0] = Math.sin(a) * rr; out[1] = y0d + domeH * v; out[2] = Math.cos(a) * rr;
+  }, 48, 16, { closedU: true, aux: [0, 0, 0, 0] });
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-    const pts = [];
-    for (let i = 0; i <= 10; i++) { const ph2 = (i / 10) * Math.PI / 2 * 0.92; pts.push([Math.sin(a) * domeR * Math.cos(ph2) * 1.01, y0d + domeR * 1.15 * Math.sin(ph2), Math.cos(a) * domeR * Math.cos(ph2) * 1.01]); }
-    for (let i = 0; i < 10; i++) {
-      const p = pts[i], q = pts[i + 1];
-      const mb = B.m('roofY');
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-      mb.push(); mb.translate(p[0], p[1], p[2]);
-      mb.apply(new THREE.Matrix4().lookAt(new THREE.Vector3(), new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0)));
-      box(mb, [-0.09, -0.09, -len - 0.02], [0.09, 0.09, 0.02], 0.03, [0.1, 0.3, 0, 0]);
-      mb.pop();
-    }
+    tube(B.m('roofY'), (t, out) => { const v = t * 0.96; const rr = domeR * domeProf(v) * 1.035 + 0.02; out[0] = Math.sin(a) * rr; out[1] = y0d + domeH * v; out[2] = Math.cos(a) * rr; }, 0.08, 14, 5, { aux: [0.1, 0.3, 0, 0] });
   }
-  // 灯亭 + 顶饰
-  const yl = y0d + domeR * 1.15 - 0.15;
-  lathe(B.marble, [[0.75, yl, 0.2, 0, true], [0.75, yl + 0.9, 0, 0], [0.9, yl + 1.0, 0, 0.4, true], [0.9, yl + 1.12, 0, 0.4, true], [0.0001, yl + 1.12]], 16, {});
-  { const mb = B.m('gilt'); mb.push(); mb.translate(0, yl + 1.1, 0); finial(mb, 1.4, 'flame', { detail: d }); mb.pop(); }
+  // 灯亭：八根小柱 + 小攒尖 + 宝珠
+  const yl = y0d + domeH - 0.35;
+  lathe(B.marble, [[0.55, yl, 0.2, 0, true], [0.62, yl + 0.18, 0, 0.4, true], [0.0001, yl + 0.18]], 16, {});
+  for (const [x, z] of polyVerts(8, 0.45)) box(B.marble, [x - 0.05, yl + 0.18, z - 0.05], [x + 0.05, yl + 1.0, z + 0.05], 0.01, [0.1, 0.3, 0.2, 0]);
+  lathe(B.marble, [[0.6, yl + 1.0, 0.1, 0.4, true], [0.6, yl + 1.12, 0.1, 0.4, true], [0.0001, yl + 1.12]], 16, {});
+  { const mb = B.m('gilt'); mb.push(); mb.translate(0, yl + 1.1, 0); finial(mb, 1.2, 'ball', { detail: d }); mb.pop(); }
   B.pop();
   // ------------------------------------------------------------------ 北端敞厅（台上）
   {

@@ -77,10 +77,17 @@ function sdCapsule(px, pz, ax, az, bx, bz, r) {
 // ------------------------------------------------------------ 平整台地（建筑基地）
 // 景区建筑所在的基地：土山与地面起伏在此抹平到 GROUND，岸线做青石驳岸。
 // rect: [cx, cz, 半宽, 半深]；circle: [cx, cz, r]
+/** 九州清晏岛矩形（读 layout.JIUZHOU_QINGYAN.island 的包围盒）→ [cx, cz, 半宽 + mx, 半深 + mz] */
+function jzRect(mx, mz) {
+  const P = L.JIUZHOU_QINGYAN.island;
+  const xs = P.map((p) => p[0]), zs = P.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  return [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2 + mx, (z1 - z0) / 2 + mz];
+}
 export const PADS = [
   { name: '大宫门', rect: [0, 600, 95, 50] },
   { name: '正大光明', rect: [0, 530, 115, 90] },
-  { name: '九州清晏', rect: [0, 177.5, 120, 57.5] },
+  { name: '九州清晏', rect: jzRect(0, 0) }, // terrain r3：读 layout.JIUZHOU_QINGYAN.island（director r2 收窄到 ±114）
   ...L.NINE_ISLANDS.filter((s) => s.id !== 1).map((s) => ({ name: s.name, circle: [s.center[0], s.center[1], 40] })),
   { name: '上下天光', circle: [L.SHANGXIA_TIANGUANG.center[0], L.SHANGXIA_TIANGUANG.center[1] - 6, 34] },
   ...L.PENGDAO_YAOTAI.islands.map(([x, z, r], i) => ({ name: '蓬岛瑶台' + i, circle: [x, z, r + 4] })),
@@ -166,7 +173,8 @@ export function revetAt(x, z) {
 
 // ---- 后湖与九岛：环湖一圈陆地按九个岛心做 Voronoi 分割（岛间窄水道），外围一圈河道。
 // 九州清晏岛以 layout 的矩形为准（矩形优先），其余八岛为楔形。
-const RING = L.NINE_ISLANDS.map((s) => (s.id === 1 ? { id: 1, rect: [0, 177.5, 124, 61, 30] } : { id: s.id, c: s.center }));
+// terrain r3：九州清晏矩形改读 layout.JIUZHOU_QINGYAN.island（外扩 4 × 3.5 m 的岸带，圆角 30）
+const RING = L.NINE_ISLANDS.map((s) => (s.id === 1 ? { id: 1, rect: [...jzRect(4, 3.5), 30] } : { id: s.id, c: s.center }));
 function ringSiteD(i, x, z) {
   const s = RING[i];
   // 矩形岛的距离加偏置：镂月开云、茹古涵今的岛心离九州清晏矩形角只有约 15 m，偏置把水道推向矩形一侧
@@ -337,18 +345,33 @@ export function waterGrid() {
 }
 
 // ------------------------------------------------------------ 土山
-// HILLS 项：[x, z, 半径, 高, 拉长倍数=1, 走向角(罗盘度)=0]；拉长的是长条土岗（园林里分隔景区的"岗"）
+// HILLS 项：[x, z, 半径, 高, 拉长倍数=1, 走向角(罗盘度)=0, 贴台地=0]；拉长的是长条土岗（园林里分隔景区的"岗"）
+// 第 7 项（terrain r3）> 0 表示"贴台地的小土阜"：不按台地外缘 30 m 渐变抹平，只在台地内 2 m 以内收到 0、
+// 台地外该距离（米）内恢复全高——用于院落两侧紧贴院墙的土阜（上下天光楼后）。
 const HILLS_N = L.HILLS.map((h, i) => {
-  const [x, z, r, hh, st = 1, ang = 0] = h;
+  const [x, z, r, hh, st = 1, ang = 0, soft = 0] = h;
   const a = (ang * Math.PI) / 180;
   const ext = r * Math.max(st, 1) * 1.7;
-  return { x, z, r, hh, st, ux: Math.sin(a), uz: -Math.cos(a), seed: i * 13.7, bb: [x - ext, z - ext, x + ext, z + ext], exempt: padSD(x, z) < 0 };
+  const exempt = padSD(x, z) < 0;
+  return { x, z, r, hh, st, ux: Math.sin(a), uz: -Math.cos(a), seed: i * 13.7, bb: [x - ext, z - ext, x + ext, z + ext], exempt, soft, kind: exempt ? 2 : soft > 0 ? 1 : 0 };
 });
-/** 土山高度（未经台地抹平与水体下挖）。exempt = true 时只算台地内的特例山（线法山） */
+const SOFT_MAX = Math.max(0, ...HILLS_N.map((H) => H.soft));
+/**
+ * 土山高度（未经台地抹平与水体下挖）。exempt = true 时只算台地内的特例山（线法山）；
+ * 默认（false）返回普通土山与贴台地土阜的合成高度。
+ */
 export function hillsAt(x, z, exempt = false) {
+  if (exempt === true) return hillsPart(x, z, 2);
+  const a = hillsPart(x, z, 0);
+  if (!SOFT_MAX) return a;
+  const b = hillsPart(x, z, 1);
+  return b > 0 ? Math.max(0, smax0(a, b, 1.5)) : a;
+}
+/** kind：0 普通土山，1 贴台地土阜，2 台地内特例山 */
+function hillsPart(x, z, kind) {
   let h = 0;
   for (const H of HILLS_N) {
-    if (H.exempt !== exempt) continue;
+    if (H.kind !== kind) continue;
     if (x < H.bb[0] || x > H.bb[2] || z < H.bb[1] || z > H.bb[3]) continue;
     const dx = x - H.x, dz = z - H.z;
     const u = dx * H.ux + dz * H.uz, v = -dx * H.uz + dz * H.ux;
@@ -359,7 +382,8 @@ export function hillsAt(x, z, exempt = false) {
     const w = 1 - q / 1.6;
     // 山脊沿走向起伏（鞍部与次峰）
     const along = H.st > 1.2 ? 0.72 + 0.28 * nHill.noise2(u / (H.r * 0.9) + H.seed, 3.7) : 1;
-    let hv = H.hh * along * w * w * (3 - 2 * w) * (0.86 + 0.24 * noiseA.fbm2(x / 38, z / 38, 3));
+    // r3：起伏噪声放大尺度、减少倍频（原 38 m 三倍频在俯视镜头里像一片小土包）
+    let hv = H.hh * along * w * w * (3 - 2 * w) * (0.87 + 0.22 * noiseA.fbm2(x / 58, z / 58, 2));
     // 冲沟：小尺度的负向起伏，坡上明显、顶上和脚下弱
     hv -= 0.9 * Math.abs(nHill.noise2(x / 22, z / 22)) * Math.sin(Math.PI * w) * Math.min(1, H.hh / 10);
     if (hv > h) h = smax0(h, hv, 1.5);
@@ -373,6 +397,21 @@ function smax0(a, b, k) { return -smin(-a, -b, k); }
 export function gardenSD(x, z) {
   // 长春园北界外扩到 z ≈ -780（terrain r2：西洋楼 r2 校正后黄花阵北缘到 z ≈ -716，园墙与林带要包住它）
   return Math.min(sdRoundRect(x, z, 275, -25, 925, 675, 40), sdRoundRect(x, z, 1675, 135, 475, 915, 40));
+}
+
+const nEdge = new Simplex(2107);
+/**
+ * 园林边缘的"林缘"距离（terrain r3）：gardenSD 减去一段不规则的外溢宽度（0–120 m），
+ * 园内林木按它外溢到园界之外，打破鸟瞰里园界那道直线；园外田块、林带也从它算起。
+ */
+export function gardenEdge(x, z) {
+  let sp = 55 + 55 * nEdge.fbm2(x / 260 + 1.3, z / 260 - 0.7, 3) + 18 * nEdge.noise2(x / 55, z / 55);
+  // 园北（镜头 2、3、5 北望）：园外林带再加宽 60–200 m，远看连成林海而不是麦田里的散树
+  if (z < -600) sp += (60 + 140 * (0.5 + 0.5 * nEdge.fbm2(x / 180 - 4.1, z / 180, 2))) * smoothstep(-600, -760, z);
+  // 方壶胜境背后（镜头 5 画面顶边落在 z≈−800）：园外林地多铺出一段，不露麦田
+  const fh = Math.hypot((x - 960) / 380, (z + 790) / 160);
+  if (fh < 1.5) sp += 110 * (1 - smoothstep(0.8, 1.5, fh));
+  return gardenSD(x, z) - Math.max(0, sp);
 }
 
 /** 远山包络 + 侵蚀纹理。单条山脉：沿 spine 折线、宽 width、峰高 height[lo,hi] */
@@ -586,7 +625,13 @@ export function scarpLines(step = 1.15) {
 export function groundAt(x, z) {
   const pad = padMask(x, z);
   const micro = 0.32 * noiseA.fbm2(x / 80, z / 80, 4) + 0.12 * noiseB.noise2(x / 19, z / 19);
-  const g = L.GROUND + Math.max((1 - pad) * (micro + applyScarps(x, z, hillsAt(x, z))), hillsAt(x, z, true)) + plainAt(x, z);
+  let land = (1 - pad) * (micro + applyScarps(x, z, hillsPart(x, z, 0)));
+  if (SOFT_MAX) {
+    // 贴台地土阜：只在台地内收到 0（院墙外几米即恢复全高）
+    const sh = hillsPart(x, z, 1);
+    if (sh > 0) land = Math.max(land, sh * smoothstep(-2, SOFT_MAX, padSD(x, z, SOFT_MAX + 2)) + (1 - pad) * micro);
+  }
+  const g = L.GROUND + Math.max(land, hillsPart(x, z, 2)) + plainAt(x, z);
   if (x > 700 && x < 940 && z > -180 && z < 60) {
     const pd = pengdaoSD(x, z);
     if (pd < 2.5) return lerp(PENGDAO_Y, g, smoothstep(1.6, 2.5, pd));
@@ -594,6 +639,8 @@ export function groundAt(x, z) {
   return g;
 }
 
+/** 驳岸岸顶高度（terrain r3）：地坪 g 不高于 GROUND + 1.3 时即 g；更高（土山临水）时限在 GROUND + 1.3 */
+export function revetTop(g) { return Math.min(g, L.GROUND + 1.3); }
 /** 岸坡剖面：s = waterSDF，g = 平地高度，r = 驳岸权重 */
 function bankProfile(x, z, s, g, r) {
   const depth = 1.7 + 0.7 * nBed.fbm2(x / 90, z / 90, 3);
@@ -603,8 +650,13 @@ function bankProfile(x, z, s, g, r) {
     const wn = 6 + 3.5 * (0.5 + 0.5 * nRev.noise2(x / 30, z / 30)) + 2.2 * Math.max(0, g - L.GROUND);
     const t = clamp(s / wn, 0, 1);
     hn = g * (1 - (1 - t) * (1 - t));
-    // 青石驳岸：0.8 m 内从水下直立到地坪（石块由 rockery 摆放，地形着色给出石面兜底）
-    hr = s > 0.8 ? g : lerp(-0.35, g, smoothstep(0, 0.8, s));
+    // 青石驳岸：0.8 m 内从水下直立到岸顶（石块由 rockery 摆放，地形着色给出石面兜底）。
+    // terrain r3：岸顶限高 revetTop(g)——土山临水处不再整面直立成十几米的石壁（镜头 5 的两处白色陡坎），
+    // 驳岸以上按自然坡退回山坡。
+    const top = revetTop(g);
+    if (s <= 0.8) hr = lerp(-0.35, top, smoothstep(0, 0.8, s));
+    else if (g <= top) hr = g;
+    else { const t2 = clamp((s - 0.8) / (3 + 1.6 * (g - top)), 0, 1); hr = lerp(top, g, 1 - (1 - t2) * (1 - t2)); }
   } else {
     const ws = -s;
     hn = -depth * Math.pow(smoothstep(0, 22, ws), 0.8);

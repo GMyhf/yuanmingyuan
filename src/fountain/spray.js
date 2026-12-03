@@ -14,6 +14,7 @@ import { ATMO_GLSL, atmoUniforms } from '../core/atmosphere.js';
 import { NOISE_GLSL } from '../core/glsl.js';
 import { SKY } from '../core/sky.js';
 import { G, posAt } from './jets.js';
+import { sdPolygon } from '../world/heightfield.js';
 
 const VERT = /* glsl */`
 attribute vec3 iPos;   // 发射点
@@ -88,14 +89,16 @@ void main(){
   float r2 = dot(vUv, vUv);
   float a, lit = 1.0;
   if (vKind > 3.5) {
-    // 白沫圈：中心翻涌、外圈破碎成泡沫纹
+    // 白沫：不规则的一摊泡沫——翻涌的白芯 + 向外破碎的泡沫网（Voronoi 泡壁），不是同心圆环
     float r = sqrt(r2);
-    vec2 p = vL.xz * (6.0 / max(vSize, 0.2));
-    float n = cgVfbm2(p + vec2(vSeed * 13.0, uTime * 0.3), 4);
-    float n2 = cgVnoise2(p * 3.3 - vec2(uTime * 0.5, vSeed * 7.0));
-    float ring = smoothstep(0.35, 0.75, r + (n - 0.5) * 0.5) * (1.0 - smoothstep(0.75, 1.0, r + (n - 0.5) * 0.3));
-    float core = 1.0 - smoothstep(0.0, 0.45, r + (n - 0.5) * 0.4);
-    a = (core * 0.9 + ring * 0.6) * smoothstep(0.35, 0.65, n * 0.7 + n2 * 0.5) * (1.0 - vAge * 0.6);
+    vec2 p = vL.xz * (5.0 / max(vSize, 0.2));
+    float n = cgVfbm2(p * 0.7 + vec2(vSeed * 13.0, uTime * 0.25), 4);
+    // 泡沫：细碎成片的白斑（两层噪声相乘，边缘碎开），不画成网
+    float walls = smoothstep(0.42, 0.68, cgVfbm2(p * 2.4 + vec2(-vSeed * 17.0, uTime * 0.2), 3)) * smoothstep(0.3, 0.6, cgVnoise2(p * 6.0 + vSeed * 9.0));
+    float rr = r + (n - 0.5) * 0.55;
+    float core = 1.0 - smoothstep(0.05, 0.5, rr);
+    float lace = (1.0 - smoothstep(0.35, 0.95, rr)) * walls;
+    a = clamp(core * (0.6 + 0.4 * n) + lace * 0.5, 0.0, 1.0) * (1.0 - vAge * 0.7);
     a *= uK.w;
     lit = 0.85;
   } else if (vKind < 0.5 || (vKind > 2.5 && vKind < 3.5)) {
@@ -104,7 +107,9 @@ void main(){
     float across = vUv.x, along = vUv.y;
     float beads = 0.45 + 0.55 * cgVnoise2(vec2(vSeed * 37.0, along * 2.5 + vSeed * 11.0));
     a = exp(-across * across * 4.0) * (1.0 - along * along) * beads * 1.6;
-    lit = 1.0;
+    // 少数水滴正好把太阳反射 / 折射进镜头：一闪一闪的亮点（确定性：只依赖种子与时间）
+    float gl = fract(sin(vSeed * 7919.0 + floor(uTime * 12.0 + vSeed * 5.0) * 1.37) * 43758.5);
+    lit = 0.7 + 2.6 * smoothstep(0.9, 1.0, gl);
   } else {
     if (r2 > 1.0) discard;
     float f = (vKind < 1.5 ? 2.6 : 1.6) / max(vSize, 0.1);
@@ -113,7 +118,8 @@ void main(){
     float n2 = cgVnoise3(np * 3.2 + vec3(0.0, uTime * 0.5, 0.0));
     float billow = n * 0.75 + n2 * 0.25;
     float dn = billow - r2 * (vKind < 1.5 ? 0.6 : 0.55) - vAge * (vKind < 1.5 ? 0.25 : 0.3) - (vKind < 1.5 ? 0.18 : 0.12);
-    float body = smoothstep(1.0, 0.75, r2);
+    // 雾团边缘按高斯衰减（不留圆形轮廓）；水花团保留较实的边
+    float body = vKind < 1.5 ? smoothstep(1.0, 0.75, r2) : exp(-r2 * 3.2) * (1.0 - smoothstep(0.8, 1.0, r2));
     // 水花：颗粒状（一簇小水滴），不是棉花团
     a = vKind < 1.5 ? smoothstep(-0.05, 0.35, dn) * (0.6 + 0.4 * smoothstep(0.3, 0.8, cgVfbm3(np * 3.0, 2))) : smoothstep(-0.12, 0.4, dn);
     a *= body;
@@ -136,7 +142,9 @@ void main(){
   vec3 col = uSkyAmb * uK.z * (0.8 + 0.4 * lit) + sun * uK.y * ((0.1 + 0.3 * lit) + min(2.0 * hg, 1.6));
   vec3 A = atmoApply(vec3(0.0), vW);
   vec3 B = atmoApply(vec3(1.0), vW) - A;
-  gl_FragColor = vec4(col * a * B + A * a, a);
+  // 挡住背景的比例：水滴与雾是透明的散射体，只挡一部分（叠加的散射光为主，不把背景压暗成灰团）
+  float occ = vKind > 3.5 ? 0.85 : vKind > 1.5 && vKind < 2.5 ? 0.35 : 0.5;
+  gl_FragColor = vec4(col * a * B + A * a, a * occ);
 #ifdef SPRAY_DEBUG
   gl_FragColor = vec4(vKind < 0.5 ? vec3(1,0,0) : vKind < 1.5 ? vec3(0,1,0) : vKind < 2.5 ? vec3(0,0,1) : vKind < 3.5 ? vec3(1,1,0) : vec3(1,0,1), 1.0) * (vA > 0.001 ? 1.0 : 0.3);
 #endif
@@ -162,7 +170,7 @@ export class SprayBuilder {
     const lvlC = J.kind === 'tier' ? J.lipY : J.level;
     const big = J.kind === 'vertical' || J.kind === 'tier';
     // ---- 水滴拖影
-    const nD = Math.round(Math.min(900, (big ? 120 + 90 * h : 50 + 30 * spd * J.T)) * density);
+    const nD = Math.round(Math.min(1400, (big ? 190 + 140 * h : 70 + 45 * spd * J.T)) * density);
     for (let i = 0; i < nD; i++) {
       const src = J.kind === 'spray' ? J.subs[i % J.subs.length].v0 : J.v0;
       // 竖直水柱：速度略分散 → 顶部散开成"菜花"，回落形成外鞘
@@ -170,7 +178,8 @@ export class SprayBuilder {
       const T = flight(J.p0[1], v, lvlC);
       const apex = Math.max(0, v[1] / G) / T;
       const start = big ? apex * rng.range(0.55, 0.85) : rng.range(0.3, 0.6);
-      this.add({ pos: J.p0, vel: v, size: rng.range(0.01, 0.022) * (big ? 1.5 : 1), life: T, phase: rng.random(), seed: rng.random(), kind: 0, vis: [start, 0.985], density: rng.range(0.55, 1.0) });
+      // 水滴 3~8 mm（拖影长度由速度决定）；单颗不透明度低，成群才显出水幕
+      this.add({ pos: J.p0, vel: v, size: rng.range(0.004, 0.009) * (big ? 1.3 : 1), life: T, phase: rng.random(), seed: rng.random(), kind: 0, vis: [start, 0.985], density: rng.range(0.3, 0.75) });
     }
     // ---- 水花团（破碎段、顶部）
     const nP = Math.round((big ? 8 + 4 * h : 4 + 3 * spd * J.T) * density);
@@ -179,7 +188,7 @@ export class SprayBuilder {
       const T = flight(J.p0[1], v, lvlC);
       const apex = Math.max(0, v[1] / G) / T;
       const start = big ? apex * rng.range(0.7, 0.95) : rng.range(0.45, 0.75);
-      this.add({ pos: J.p0, vel: v, size: (big ? 0.16 + 0.04 * h : 0.08 + 0.015 * spd) * rng.range(0.7, 1.3), life: T, phase: rng.random(), seed: rng.random(), kind: 1, vis: [start, 0.97], density: rng.range(0.12, 0.28) });
+      this.add({ pos: J.p0, vel: v, size: (big ? 0.16 + 0.04 * h : 0.08 + 0.015 * spd) * rng.range(0.7, 1.3), life: T, phase: rng.random(), seed: rng.random(), kind: 1, vis: [start, 0.97], density: rng.range(0.06, 0.14) });
     }
     // ---- 细雾：顶部与落水点
     const nM = Math.round((big ? 3 + 1.2 * h : 2 + spd * 0.2) * density);
@@ -187,7 +196,7 @@ export class SprayBuilder {
       const atTop = big && i % 2 === 0;
       const base = atTop ? posAt(J.p0, J.v0, J.apexT) : J.land;
       const p = [base[0] + rng.gauss(0, 0.25 + 0.05 * h), base[1] + (atTop ? -0.3 * rng.random() * h * 0.3 : 0.1), base[2] + rng.gauss(0, 0.25 + 0.05 * h)];
-      this.add({ pos: p, vel: [rng.gauss(0, 0.1), 0.05, rng.gauss(0, 0.1)], size: (0.5 + 0.12 * h) * rng.range(0.8, 1.4), life: rng.range(5, 9), phase: rng.random(), seed: rng.random(), kind: 2, vis: [0, 1], density: (big ? 0.07 : 0.05) * rng.range(0.6, 1.2), gravity: 0 });
+      this.add({ pos: p, vel: [rng.gauss(0, 0.1), 0.05, rng.gauss(0, 0.1)], size: (0.7 + 0.16 * h) * rng.range(0.8, 1.4), life: rng.range(5, 9), phase: rng.random(), seed: rng.random(), kind: 2, vis: [0, 1], density: (big ? 0.045 : 0.03) * rng.range(0.6, 1.2), gravity: 0 });
     }
     // ---- 落水溅起的水滴与白沫
     const lands = [];
@@ -219,6 +228,8 @@ export class SprayBuilder {
         for (let i = 0; i < 3; i++) this.add({ pos: [L[0] + rng.gauss(0, 0.04), L[1] + rng.gauss(0, 0.04), L[2] + rng.gauss(0, 0.04)], vel: [rng.gauss(0, 0.2), rng.range(0.0, 0.4), rng.gauss(0, 0.2)], size: 0.1, life: rng.range(0.4, 0.8), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 1], density: 0.5, gravity: 0.5 });
         continue;
       }
+      // 落在池外（石面上）的水不起白沫
+      if (J.outline && sdPolygon(L[0], L[2], J.outline) > -0.05) continue;
       const fr = (0.12 + 0.03 * impactV) * (big ? 1.6 : 1);
       for (let i = 0; i < 2; i++) this.add({ pos: [L[0], J.level + 0.012, L[2]], vel: [0, 0, 0], size: fr * (i ? 1.6 : 1), life: i ? 3.5 : 1.6, phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: i ? 0.35 : 0.7, gravity: 0 });
     }

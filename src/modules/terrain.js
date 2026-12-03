@@ -10,6 +10,7 @@ import { buildChunk } from '../terrain/chunks.js';
 import { buildShores, buildTrails, buildMaskData } from '../terrain/masks.js';
 import { terrainMaterial, maskTexture } from '../terrain/material.js';
 import { loadFarGrid } from '../terrain/farfield.js';
+import { installShotLOD } from '../terrain/shotlod.js'; // perf r3：按镜头的地形 LOD
 import { SHOTS } from '../world/shots.js';
 import * as L from '../world/layout.js';
 import * as HF from '../world/heightfield.js';
@@ -64,7 +65,8 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
   const tf = performance.now();
   HF.waterSDF(0, 0);
   const tg = performance.now();
-  const leaves = planChunks(shots, { K: 2.5, minCell: 1, coarseFactor: hi ? 1 : 2, rootSize: 131072, center: [0, -8000] });
+  const planOpts = { K: 2.5, minCell: 1, coarseFactor: hi ? 1 : 2, rootSize: 131072, center: [0, -8000] };
+  const leaves = planChunks(shots, planOpts);
   const tp = performance.now();
   const nbk = neighborFactors(leaves, 131072, [0, -8000]);
   const chunks = leaves.map((l, i) => buildChunk(l, nbk[i]));
@@ -91,6 +93,8 @@ export async function buildTerrain(engine, { shots = SHOTS } = {}) {
     tris += m.tris;
   }
   engine.add(root);
+  // perf r3：正式镜头下只画当前镜头规划的地块（并集网格保留给水面捕获与自由机位）
+  if (shots === SHOTS) installShotLOD(engine, root, mat, planOpts);
 
   // 岸线、驳岸、土路
   const { shores, revetments } = buildShores();

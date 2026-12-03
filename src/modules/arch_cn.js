@@ -21,6 +21,7 @@ export async function test(engine) {
   const put = (g, x, y, z, heading = 180) => { ARCH.placeOnSite(engine, g, [x, y, z], heading); groups.push(g); return g; };
   if (engine.params.get('set') === '2') return testSet2(engine, put, groups, det, t0);
   if (engine.params.get('set') === '3') return testSet3(engine, put, groups, det, t0);
+  if (engine.params.get('set') === '4') return testSet4(engine, put, groups, det, t0);
   // 七开间歇山大殿（黄琉璃剪边绿心、五踩斗拱、和玺彩画、汉白玉台基栏杆）
   put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('hall7'), detail: det }), 0, 0, 0);
   // 卷棚歇山殿（灰瓦、苏式彩画、无斗拱、前廊）
@@ -127,6 +128,32 @@ function testSet3(engine, put, groups, det, t0) {
       { pos: [24, 4, 24], target: [30, 2.5, 14], fov: 55 },       // 8 连续坡爬山廊红墙
       { pos: [6.5, 3.2, 12.5], target: [9.5, 1.6, 9.0], fov: 45 },  // 9 汉白玉栏杆近景（三层楼阁台基）
       { pos: [27, 18.5, 9], target: [20.5, 17.6, -2], fov: 30 },    // 10 顶层正吻、走兽近景
+    ],
+  };
+}
+
+// 第四组（第 3 轮）：4K 近景逐项核对。和玺黄琉璃七开间（五踩斗拱、汉白玉台基栏杆）、旋子绿琉璃五开间（一斗三升）、
+// 苏式灰瓦卷棚歇山；视角逐一对准：翼角、正吻、垂兽走兽、斗拱与和玺彩画、槅扇、栏板望柱、台基角柱、瓦面、旋子、苏式包袱、卷棚山面。
+function testSet4(engine, put, groups, det, t0) {
+  put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('h4a'), detail: det }), 0, 0, 0);
+  put(ARCH.buildHall({ bays: [4.2, 3.8, 3.4], depth: 10, roof: 'xieshan', tiles: 'green', dougong: 'sandou', painting: 'xuanzi', platform: { height: 0.9, material: 'bluestone', steps: 'front' }, rng: engine.rng('h4b'), detail: det }), -42, 0, 6);
+  put(ARCH.buildHall({ bays: [3.8, 3.3], depth: 8, roof: 'juanpeng_xieshan', tiles: 'grey', dougong: 'none', painting: 'suzhi', platform: { height: 0.6, material: 'bluestone' }, porch: 1.4, rng: engine.rng('h4c'), detail: det }), 40, 0, 8);
+  const merged = ARCH.mergeByMaterial(groups, { name: 'arch_cn_test4' });
+  engine.add(merged);
+  console.log(`[arch_cn] set4 built in ${Math.round(performance.now() - t0)} ms, ${(merged.userData.triangles / 1e6).toFixed(2)} M tris, ${merged.children.length} meshes`);
+  return {
+    views: [
+      { pos: [30, 9, 40], target: [0, 6, 0], fov: 45 },              // 0 和玺殿全景
+      { pos: [21.5, 5.2, 13.5], target: [17, 7.6, 9.2], fov: 40 },    // 1 翼角（仔角梁、套兽、风铎、翼角椽）仰视
+      { pos: [6, 15.6, 14], target: [11.5, 14.6, 0], fov: 26 },       // 2 正吻（正立面方向看侧影）
+      { pos: [20.5, 12.0, 16.5], target: [15.5, 9.8, 9.5], fov: 34 },   // 3 戗脊走兽、垂兽
+      { pos: [4.0, 3.2, 12.5], target: [6.5, 6.4, 7.5], fov: 50 },    // 4 斗拱层次 + 和玺梁枋（廊下仰视）
+      { pos: [-1.5, 2.6, 9.2], target: [1.5, 2.8, 5.0], fov: 46 },    // 5 槅扇棂心、绦环板、裙板
+      { pos: [19.5, 1.9, 12.5], target: [16, 1.0, 8.8], fov: 44 },    // 6 台基角部：角柱石、陡板、栏板望柱
+      { pos: [8, 12.0, 15.0], target: [4, 8.6, 7.5], fov: 34 },       // 7 瓦面（筒瓦、勾头滴水、釉色不均）
+      { pos: [-38, 2.2, 15.5], target: [-41, 4.4, 11.5], fov: 50 },   // 8 旋子彩画 + 一斗三升
+      { pos: [37.5, 1.9, 15.5], target: [40, 3.4, 12], fov: 52 },     // 9 苏式包袱（廊下）
+      { pos: [49, 4.8, 15], target: [45, 4.8, 9], fov: 45 },          // 10 卷棚歇山山面转角
     ],
   };
 }

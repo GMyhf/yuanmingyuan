@@ -17,13 +17,31 @@ export class Site {
     this.seg = engine.quality.detail >= 1 ? 1.6 : 1.1;
     this.surfaces = []; // { poly(world), y }
     this.arch = engine.registry.fuhaiArch || null; // arch-cn 适配模块（./arch.js），null = 用临时生成器
-    this.groups = [];   // arch-cn 建筑 Group（放置后，最终按材质合并）
+    this.groups = [];   // arch-cn 建筑 Group（放置后，最终按材质合并）：近景版（有远景版时只在近处显示）
+    this.farGroups = []; // 远景版（lod 'far'、detail 减半；第 3 轮：鸟瞰等远机位切换，省三角形）
     this.lod = 'near';
     this.marble = true; // 台明用汉白玉
     this.count = 0;
   }
   archCtx() {
     return { rng: this.engine.rng(`${this.name}-${this.count++}`), detail: this.engine.quality.detail * (this.lod === 'far' ? 0.6 : 1), lod: this.lod, marble: this.marble };
+  }
+  /**
+   * 放一个 arch-cn 构件并登记：make(ctx) 返回未放置的 Group。近景版登记占地与挂点；
+   * 本场地为近景 LOD 且开启远景版（registry.fuhaiFarLOD）时，再生成一份远景版（不登记），合并时分开。
+   * 返回近景版 Group。
+   */
+  archAdd(make, pos, heading, ctx = this.archCtx()) {
+    const A = this.arch;
+    const g = make(ctx);
+    A.ARCH.placeOnSite(this.engine, g, pos, heading);
+    this.groups.push(g);
+    if (ctx.lod === 'near' && this.engine.registry.fuhaiFarLOD) {
+      const f = make({ ...ctx, rng: this.engine.rng(`${this.name}-far-${this.count++}`), lod: 'far', detail: ctx.detail * 0.5 });
+      A.ARCH.placeOnSite(this.engine, f, pos, heading, { footprint: false, slots: false });
+      this.farGroups.push(f);
+    } else g.userData.fhBoth = true;
+    return g;
   }
   /** 局部 (x, z) → 世界 [X, Z] */
   w(x, z) { return [this.o[0] + x * this.c + z * this.s, this.o[1] - x * this.s + z * this.c]; }
@@ -88,7 +106,7 @@ export class Site {
     if (spec.plaque !== false && spec.bays >= 3) {
       const d = spec.d / 2 + 0.25;
       const S = this.engine.slots;
-      (S.plaque ||= []).push({ pos: [X + fwd[0] * d, y + plinth + colH + 0.35, Z + fwd[1] * d], facing: (heading + this.rot * -180 / Math.PI + 360) % 360, size: Math.min(3, spec.w / spec.bays * 0.55), tag: 'plaque', site: this.name, name: spec.name });
+      (S.plaque ||= []).push({ pos: [X + fwd[0] * d, y + plinth + colH + 0.35, Z + fwd[1] * d], facing: (heading + this.rot * -180 / Math.PI + 360) % 360, size: Math.min(3, spec.w / spec.bays * 0.55), tag: 'plaque', site: this.name, name: spec.name || plaqueName(this.name, this.plaques = (this.plaques ?? 0) + 1) });
     }
     if (spec.lanterns) {
       const d = spec.d / 2 + pe + 2.6;
@@ -118,10 +136,17 @@ export class Site {
       hall(this.kit, { ...spec, temp: true, onlyFoundation: true, foundation: [hw, hd, plinthDepth] });
       this.kit.popAll();
     }
-    const { group, upperY, upperSize } = A.archBuilding(spec, this.archCtx());
     const worldHeading = (heading - (this.rot * 180) / Math.PI + 720) % 360;
-    A.ARCH.placeOnSite(this.engine, group, [X, y, Z], worldHeading);
-    this.groups.push(group);
+    let upperY = null, upperSize = null;
+    const group = this.archAdd((ctx) => { const r = A.archBuilding(spec, ctx); upperY ??= r.upperY; upperSize ??= r.upperSize; return r.group; }, [X, y, Z], worldHeading);
+    // 匾额挂点补字（props 按 text/name 写匾）：有名的用本名，其余按景区确定性地取题名
+    // （placeOnSite 已把挂点发布到 engine.slots；这里改的是同一批对象之外的副本，所以在发布后的末尾几项上补）
+    const pl = group.userData.slots?.plaque;
+    if (pl && pl.length) {
+      const t = spec.name || plaqueName(this.name, this.plaques = (this.plaques ?? 0) + 1);
+      const arr = this.engine.slots.plaque || [];
+      for (let i = arr.length - pl.length; i < arr.length; i++) if (i >= 0 && !arr[i].text) { arr[i].text = t; arr[i].name = t; arr[i].building = t; }
+    }
     if (spec.lanterns) {
       // 石灯：踏跺前两侧
       const rotY = group.rotation.y, fwd = [Math.sin(rotY), Math.cos(rotY)], side = [Math.cos(rotY), -Math.sin(rotY)];
@@ -145,9 +170,7 @@ export class Site {
   gallery(a, b, y, o = {}) {
     if (this.arch && !o.temp && (o.stories ?? 1) === 1) {
       const A = this.w(a[0], a[1]), B = this.w(b[0], b[1]);
-      const g = this.arch.archCorridor([[A[0], y, A[1]], [B[0], y, B[1]]], { d: o.d ?? 2.6, colH: o.colH ?? 2.7, tile: o.tile, trim: o.trim, plinth: o.plinth ?? 0.35 }, this.archCtx());
-      this.arch.ARCH.placeOnSite(this.engine, g, [0, 0, 0], 180);
-      this.groups.push(g);
+      this.archAdd((ctx) => this.arch.archCorridor([[A[0], y, A[1]], [B[0], y, B[1]]], { d: o.d ?? 2.6, colH: o.colH ?? 2.7, tile: o.tile, trim: o.trim, plinth: o.plinth ?? 0.35 }, ctx), [0, 0, 0], 180);
       return {};
     }
     if (this.arch && !o.temp) {
@@ -167,6 +190,23 @@ export class Site {
     this.engine.footprints.addPath([A, B], (o.d ?? 2.6) / 2 + 1, 'fuhai-gallery');
     return r;
   }
+}
+
+// 福海各景区的匾额题名池（未单独命名的建筑按顺序取用；取自乾隆题咏常用词，确定性）
+const PLAQUE_POOL = {
+  '方壶胜境': ['锦绣乾坤', '迎薰', '凝祥', '集瑞', '天宇空明', '涵清', '紫霞', '披香', '澄景', '延禧', '翠照'],
+  '方壶胜境东院': ['宜春', '养素', '绿荫', '含韵', '延爽'],
+  '蓬岛瑶台': ['镜中阁', '神洲三岛', '日日平安报好音', '随安室', '自得', '清晖'],
+  '北岛玉宇': ['北岛玉宇'],
+  '瀛海仙山': ['瀛海仙山'],
+};
+const PLAQUE_ANY = ['澄怀', '映水', '清旷', '韵松', '怡情', '晴碧', '纳翠', '静观', '鉴远', '含晖', '延青', '畅观'];
+function plaqueName(site, k) {
+  const pool = PLAQUE_POOL[site];
+  if (pool && k <= pool.length) return pool[k - 1];
+  const base = (pool ? pool.length : 0);
+  let h = 0; for (const ch of site) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PLAQUE_ANY[(h + k - base) % PLAQUE_ANY.length];
 }
 
 /** 多个 Site 的地表登记合并为查询函数 */

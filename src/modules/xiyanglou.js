@@ -23,6 +23,20 @@ function pushSlot(engine, tag, s) { (engine.slots[tag] ||= []).push({ ...s, tag 
 function place(engine, res, name, pos, heading, stats, opt = {}) {
   const rotY = L.headingToRotY(heading);
   const g = res.B.finalize({ position: pos, rotY, ao: false });
+  // (r3) 距离 LOD：opt.lo = 同一建筑的低细节版本（detail × 0.3）；相机远于 loDist 时换用
+  let root = g;
+  if (opt.lo) {
+    const lod = new THREE.LOD();
+    lod.name = name + ':LOD';
+    lod.position.set(pos[0], pos[1], pos[2]);
+    g.position.set(0, 0, 0);
+    const g2 = opt.lo.B.finalize({ position: [0, 0, 0], rotY, ao: false });
+    lod.addLevel(g, 0);
+    lod.addLevel(g2, opt.loDist ?? 230);
+    lod.updateMatrixWorld(true);
+    stats.trisLo = (stats.trisLo || 0) + opt.lo.B.triangles;
+    root = lod;
+  }
   // 另成网格的附件（贴图画面等）：局部矩阵，挂在建筑组下
   for (const e of res.extras || []) {
     const mesh = new THREE.Mesh(e.geometry, e.material);
@@ -30,8 +44,8 @@ function place(engine, res, name, pos, heading, stats, opt = {}) {
     mesh.castShadow = false; mesh.receiveShadow = true;
     g.add(mesh);
   }
-  g.updateMatrixWorld(true);
-  engine.add(g);
+  root.updateMatrixWorld(true);
+  engine.add(root);
   stats.tris += res.B.triangles;
   const m = g.matrixWorld;
   const R = new THREE.Matrix3().setFromMatrix4(m);
@@ -74,14 +88,21 @@ function place(engine, res, name, pos, heading, stats, opt = {}) {
 async function addLakeWater(engine, shape, level, name) {
   const W = engine.registry.water;
   if (W?.createPoolWater && engine.params?.get?.('lakeWater') !== 'pool') {
-    const g = await W.createPoolWater({ shape, level, depth: 1.4, calm: 0.55, engine });
+    // r3：波纹调小（0.55 → 0.2），低掠视角下多反射天空，不再是一片暗绿的"平地"
+    const g = await W.createPoolWater({ shape, level, depth: 1.4, calm: +(engine.params?.get?.('lakeCalm') ?? 0.2), engine });
     g.name = name + ':水面';
+    // 小水面没有平面反射，天空 IBL 倒影默认按大湖压暗（0.22,0.27,0.16），开阔湖面上读成一片暗绿"平地"：
+    // 这片湖单独提亮倒影（只改本湖的 uniform 实例）
+    const U = g.userData.uniforms;
+    if (U?.uSkyRefl) { const k = (engine.params?.get?.('lakeSky') ?? '0.62,0.7,0.66').split(',').map(Number); U.uSkyRefl.value.set(k[0], k[1], k[2]); }
     engine.add(g);
   } else {
     pushSlot(engine, 'pool', { name, outline: shape, level, rimY: level + 0.3 });
   }
 }
 
+/** 低细节版本（远景 LOD）用的细节系数 */
+const LO = 0.3;
 const SITES = {
   xieqiqu: (d) => buildXieqiqu({ detail: d }),
   maze: (d) => buildMaze({ detail: d }),
@@ -111,7 +132,7 @@ export async function build(engine) {
     let yW = null;
     if (!carved) yW = siteLevel(o[0] - lake.hw - 8, o[1] + lake.z0, o[0] + lake.hw + 8, o[1] + lake.z1 + 8) + 0.5;
     const y = Math.max(siteLevel(o[0] - 44, o[1] - 18, o[0] + 44, o[1] + 40) + 0.12, yW != null ? yW + 1.0 : -Infinity);
-    place(engine, SITES.xieqiqu(d), '谐奇趣', [o[0], y, o[1]], X.xieqiqu.heading, stats);
+    place(engine, SITES.xieqiqu(d), '谐奇趣', [o[0], y, o[1]], X.xieqiqu.heading, stats, { lo: SITES.xieqiqu(d * LO) });
     if (!carved) {
       const res = buildSouthLake({ ...lake, yW, yTop: y, yGround: yW - 0.5, detail: d });
       // 几何直接写世界高度：组 y = 0
@@ -124,26 +145,27 @@ export async function build(engine) {
   {
     const c = X.huanghuazhen.center;
     const y = siteLevel(c[0] - 32, c[1] - 47, c[0] + 32, c[1] + 47) + 0.12;
-    place(engine, SITES.maze(d), '黄花阵', [c[0], y, c[1]], X.huanghuazhen.heading, stats);
+    place(engine, SITES.maze(d), '黄花阵', [c[0], y, c[1]], X.huanghuazhen.heading, stats, { lo: SITES.maze(d * LO) });
   }
   // 海晏堂：局部原点 = 西立面中点（主楼进深 18 m → 中心东移 9 m），正面朝西
   {
     const c = X.haiyantang.center;
     const o = [c[0] - 9, c[1]];
     const y = siteLevel(o[0] - 46, o[1] - 34, o[0] + 20, o[1] + 34) + 0.12;
-    place(engine, SITES.haiyantang(d), '海晏堂', [o[0], y, o[1]], X.haiyantang.heading, stats);
+    place(engine, SITES.haiyantang(d), '海晏堂', [o[0], y, o[1]], X.haiyantang.heading, stats, { lo: SITES.haiyantang(d * LO) });
   }
   // 大水法 / 观水法 / 远瀛观：共用大水法场地标高；远瀛观在其北的高台上
   {
     const c = X.dashuifa.center;
     const yD = siteLevel(c[0] - 44, c[1] - 6, c[0] + 44, c[1] + 56) + 0.12;
-    place(engine, SITES.dashuifa(d), '大水法', [c[0], yD, c[1]], X.dashuifa.heading, stats);
+    place(engine, SITES.dashuifa(d), '大水法', [c[0], yD, c[1]], X.dashuifa.heading, stats, { lo: SITES.dashuifa(d * LO) });
     const g = X.guanshuifa.center;
     place(engine, SITES.guanshuifa(d), '观水法', [g[0], yD, g[1]], X.guanshuifa.heading, stats);
     const yy = X.yuanyingguan.center;
     const tS = c[1] - 6 - yy[1]; // 高台南沿落在石龛背后
     const yTop = Math.max(yD + 3.4, siteLevel(yy[0] - 27, yy[1] - 26, yy[0] + 27, yy[1] + tS) + 3.0);
-    place(engine, buildYuanyingguan({ detail: d, terraceH: yTop - yD + 0.6, terraceSouth: tS }), '远瀛观', [yy[0], yTop, yy[1]], X.yuanyingguan.heading, stats);
+    const yyo = { terraceH: yTop - yD + 0.6, terraceSouth: tS };
+    place(engine, buildYuanyingguan({ detail: d, ...yyo }), '远瀛观', [yy[0], yTop, yy[1]], X.yuanyingguan.heading, stats, { lo: buildYuanyingguan({ detail: d * LO, ...yyo }) });
     (engine.registry.xiyanglou ||= { buildings: {}, pools: [] }).levels = { dashuifa: yD, yuanyingguan: yTop };
   }
   // 黄花阵、谐奇趣周边的林木（ref7 迷宫背后的林丘、两侧树带；ref6 两侧大树）：以挂点交给 vegetation
@@ -164,6 +186,12 @@ export async function build(engine) {
       const x = m[0] + sd * (38 + R.random() * 12), z = m[1] - 44 + R.random() * 80;
       add(x, z, 8 + R.random() * 5, sp[Math.floor(R.random() * sp.length)]);
     }
+    // r3（ref7）：迷宫东西墙外各一片竹丛；北面林带再加一层更高的大树，挡住园外田野
+    for (const sd of [-1, 1]) for (let i = 0; i < 9; i++) add(m[0] + sd * (33.5 + R.random() * 3.5), m[1] - 30 + i * 7 + R.random() * 3, 5 + R.random() * 2, 'bamboo');
+    for (let i = 0; i < 22; i++) {
+      const x = m[0] + (R.random() - 0.5) * 120, z = m[1] - 70 - R.random() * 40;
+      add(x, z, 14 + R.random() * 6, ['pine', 'huai', 'elm', 'locust'][Math.floor(R.random() * 4)]);
+    }
     const c = X.xieqiqu.center;
     for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) add(c[0] + sd * (52 + R.random() * 10), c[1] + 4 + i * 7 + R.random() * 3, 11 + R.random() * 5, i % 2 ? 'huai' : 'elm');
   }
@@ -171,13 +199,13 @@ export async function build(engine) {
   {
     const c = X.yangquelong.center, o = [c[0] - 4.5, c[1]];
     const y = siteLevel(o[0] - 12, o[1] - 18, o[0] + 8, o[1] + 18) + 0.12;
-    place(engine, SITES.yangquelong(d), '养雀笼', [o[0], y, o[1]], X.yangquelong.heading, stats);
+    place(engine, SITES.yangquelong(d), '养雀笼', [o[0], y, o[1]], X.yangquelong.heading, stats, { lo: SITES.yangquelong(d * LO) });
   }
   // 方外观（南向，进深 10 m）
   {
     const c = X.fangwaiguan.center, o = [c[0], c[1] + 5];
     const y = siteLevel(o[0] - 18, o[1] - 14, o[0] + 18, o[1] + 22) + 0.12;
-    place(engine, SITES.fangwaiguan(d), '方外观', [o[0], y, o[1]], X.fangwaiguan.heading, stats);
+    place(engine, SITES.fangwaiguan(d), '方外观', [o[0], y, o[1]], X.fangwaiguan.heading, stats, { lo: SITES.fangwaiguan(d * LO) });
   }
   // 线法山（几何直接按地形贴合，组 y = 0）
   {
@@ -201,7 +229,8 @@ export async function build(engine) {
   const reg = (engine.registry.xiyanglou ||= { buildings: {}, pools: [] });
   reg.ms = ms; reg.triangles = stats.tris;
   reg.pools = engine.slots.pool || [];
-  console.log(`[xiyanglou] built in ${ms} ms, ${(stats.tris / 1e6).toFixed(2)} M tris, jets ${(engine.slots.jet || []).length}, pools ${(engine.slots.pool || []).length}, zodiac ${(engine.slots.zodiac || []).length}`);
+  reg.trianglesLo = stats.trisLo || 0;
+  console.log(`[xiyanglou] built in ${ms} ms, ${(stats.tris / 1e6).toFixed(2)} M tris（近景级；远景 LOD 级 ${((stats.trisLo || 0) / 1e6).toFixed(2)} M）, jets ${(engine.slots.jet || []).length}, pools ${(engine.slots.pool || []).length}, zodiac ${(engine.slots.zodiac || []).length}`);
 }
 
 // ------------------------------------------------------------------ 单模块测试

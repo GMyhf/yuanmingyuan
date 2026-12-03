@@ -163,10 +163,127 @@ void cgMasonry(vec3 p, vec3 n, float w, float seed){
     cgBlockId = cgH2(vec2(ri * 1.7 + bi, bi * 0.37 + ri));
   }
 }
+
+// ---- (xiyanglou r3) 浮雕纹样：aux.w ∈ [7,8)，类型 k = round((w-7)*10)
+//   0 = 卷草/回纹交替的长方镶板带（黄花阵墙身花带） 1 = 卷草带 2 = 回纹带   —— 竖直面，带底 = aux.z、带高 = aux.y（对象空间 y）
+//   3 = 葡萄藤缠柱（圆柱面：按法线方位角展开，aux.y = 柱半径）
+// 只改法线与缝隙明暗，不加几何；像素过小时自动淡出成平均灰度（远处不闪）。
+float cgRelH = 0.0;          // 0 = 底面 … 1 = 凸起面
+vec3 cgRelBump = vec3(0.0);  // 世界空间法线扰动
+float cgRelOn = 0.0;
+float cgSdRect(vec2 p, vec2 a, vec2 b){ vec2 c = (a + b) * 0.5, e = (b - a) * 0.5; vec2 d = abs(p - c) - e; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float cgSpiralD(vec2 p, float r0, float r1, float turns){
+  float a = atan(p.y, p.x); if (a < 0.0) a += 6.2831853;
+  float rho = length(p), T = turns * 6.2831853, b = (r1 - r0) / T, d = 1e3;
+  for (int k = 0; k < 3; k++) { float th = a + 6.2831853 * float(k); if (th <= T) d = min(d, abs(rho - (r0 + b * th))); }
+  return d;
+}
+// 卷草（单位周期 x∈[0,1)，带内 y∈[0,1]）：波形主茎 + 每半周期一只涡卷 + 叶片
+float cgRelScrollD(vec2 q){
+  float x = fract(q.x), y = q.y;
+  float w = 6.2831853 * x;
+  float ys = 0.5 + 0.2 * sin(w), sl = 0.2 * 6.2831853 * cos(w);
+  float d = abs(y - ys) / sqrt(1.0 + sl * sl) - 0.05;
+  float hx = fract(x * 2.0), up = x < 0.5 ? 1.0 : -1.0;   // 前半周期茎在上，涡卷落在下方
+  vec2 c = vec2((hx - 0.55) * 0.5, (y - 0.5) * up + 0.16);
+  c.x *= up;
+  d = min(d, cgSpiralD(c, 0.03, 0.17, 1.35) - 0.034);
+  // 叶：主茎下降段的小椭圆叶
+  vec2 l = vec2((fract(x * 2.0 + 0.5) - 0.5) * 0.5, (y - 0.5) * up - 0.2);
+  l = mat2(0.8, 0.6, -0.6, 0.8) * l;
+  d = min(d, length(l / vec2(0.09, 0.035)) * 0.035 - 0.035);
+  return d;
+}
+// 回纹（6×5 单位格，线宽 0.8）
+float cgRelFretD(vec2 q){
+  vec2 p = vec2(fract(q.x) * 6.0, q.y * 5.0);
+  float d = cgSdRect(p, vec2(0.0, 0.0), vec2(6.0, 0.8));
+  d = min(d, cgSdRect(p, vec2(0.0, 0.0), vec2(0.8, 4.2)));
+  d = min(d, cgSdRect(p, vec2(0.0, 3.4), vec2(4.2, 4.2)));
+  d = min(d, cgSdRect(p, vec2(3.4, 1.6), vec2(4.2, 4.2)));
+  d = min(d, cgSdRect(p, vec2(1.6, 1.6), vec2(4.2, 2.4)));
+  d = min(d, cgSdRect(p, vec2(0.0, 4.6), vec2(6.0, 5.0)));
+  return d / 5.0;
+}
+// 葡萄藤（x 沿柱周 3 个周期，y 竖向周期 0.8 m）：斜向螺旋主茎 + 五裂叶 + 葡萄串
+float cgRelVineD(vec2 q){
+  vec2 s = vec2(q.x + q.y * 0.55, q.y);
+  float d = abs(fract(s.x + 0.06 * sin(q.y * 12.566)) - 0.5) * 0.7 - 0.035;
+  vec2 cell = vec2(fract(s.x) - 0.5, fract(q.y) - 0.5);
+  // 叶（茎左侧）
+  vec2 lp = cell - vec2(-0.24, 0.12);
+  float la = atan(lp.y, lp.x), lr = length(lp);
+  d = min(d, lr - 0.17 * (0.72 + 0.28 * abs(cos(la * 2.5))));
+  // 葡萄串（茎右侧，倒三角排列的圆粒）
+  vec2 gp = cell - vec2(0.2, -0.05);
+  float g = 1e3;
+  for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
+    if (j > 3 - i) continue;
+    vec2 o = vec2((float(j) - (3.0 - float(i)) * 0.5) * 0.075, 0.1 - float(i) * 0.07);
+    g = min(g, length(gp - o) - 0.034);
+  }
+  d = min(d, g);
+  // 卷须
+  d = min(d, cgSpiralD(cell - vec2(0.05, 0.3), 0.01, 0.07, 1.2) - 0.012);
+  return d;
+}
+float cgReliefH(vec2 q, float k, float aa){
+  float d;
+  if (k < 0.5) {
+    // 镶板带：长方镶板（每块 6 个纹样周期），卷草与回纹逐块交替，四边起框
+    float panel = floor(q.x / 6.0);
+    float lx = q.x - panel * 6.0;
+    float ed = min(min(lx, 6.0 - lx) * 1.55, min(q.y, 1.0 - q.y));   // 到镶板边的距离（带高单位）
+    vec2 qi = vec2(q.x, (q.y - 0.12) / 0.76);                         // 框内纹样坐标
+    d = mod(panel, 2.0) < 0.5 ? cgRelScrollD(qi) : cgRelFretD(qi);
+    float h = (1.0 - smoothstep(-aa, aa, d)) * smoothstep(0.1 - aa, 0.1 + aa, ed);
+    float fr = 1.0 - smoothstep(0.065 - aa, 0.065 + aa, ed);
+    return max(h * 0.85, fr);
+  }
+  if (k < 1.5) d = cgRelScrollD(q);
+  else if (k < 2.5) d = cgRelFretD(q);
+  else d = cgRelVineD(q);
+  return 1.0 - smoothstep(-aa, aa, d);
+}
+void cgRelief(vec3 p, vec3 o, vec3 n, vec4 aux){
+  cgRelOn = 0.0; cgRelH = 0.0; cgRelBump = vec3(0.0);
+  if (aux.w < 7.0 || aux.w >= 8.0) return;
+  float k = floor((aux.w - 7.0) * 10.0 + 0.5);
+  vec3 t; vec2 q; float scaleU, scaleV, depth;
+  if (k < 2.5) {
+    if (abs(n.y) > 0.6) return;
+    float bh = max(aux.y, 0.05), b0 = aux.z;
+    t = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-5, 0.0, 0.0));
+    scaleV = bh; scaleU = bh * 1.55;
+    q = vec2(dot(p, t) / scaleU, (o.y - b0) / bh);
+    if (q.y < 0.0 || q.y > 1.0) return;
+    depth = 0.018;
+  } else {
+    float R = max(aux.y, 0.05);
+    t = normalize(vec3(-n.z, 0.0, n.x) + vec3(1e-5, 0.0, 0.0));
+    float ang = atan(n.x, n.z);
+    scaleU = R * 6.2831853 / 3.0; scaleV = 0.8;
+    q = vec2(ang / 6.2831853 * 3.0, p.y / scaleV);
+    depth = 0.03;
+  }
+  float pxU = fwidth(q.x) + 1e-5, pxV = fwidth(q.y) + 1e-5;
+  float aa = max(max(pxU, pxV) * 0.75, 0.004);
+  float fade = 1.0 - smoothstep(0.1, 0.25, max(pxU, pxV));    // 纹样周期 < ~5 px 时淡出（之前保留抗锯齿的细线）
+  float h = cgReliefH(q, k, aa);
+  float e = 0.012;
+  float hu = cgReliefH(q + vec2(e, 0.0), k, aa), hv = cgReliefH(q + vec2(0.0, e), k, aa);
+  vec2 g = vec2((hu - h) / (e * scaleU), (hv - h) / (e * scaleV)) * depth;   // 高度梯度（米/米）
+  g = clamp(g, -1.2, 1.2) * fade;
+  cgRelBump = -(t * g.x + vec3(0.0, 1.0, 0.0) * g.y);
+  cgRelH = mix(0.55, h, fade);
+  cgRelOn = 1.0;
+}
 `;
 
 const MARBLE_COLOR = /* glsl */ `
   vec4 aux = vCgAux;
+  cgRelief(cgP, cgO, cgN, aux);
+  if (cgRelOn > 0.5) { aux.y = 0.0; aux.z = 0.0; }
   float cav = clamp(aux.x, 0.0, 1.0), edge = clamp(aux.y, 0.0, 1.0), strk = clamp(aux.z, 0.0, 1.0);
   float weather = uMP.x, lichenAmt = uMP.y, mossAmt = uMP.z, streakAmt = uMP.w;
   vec3 n = cgN;
@@ -266,6 +383,8 @@ const MARBLE_COLOR = /* glsl */ `
   col = mix(col, col * vec3(0.50, 0.47, 0.42), cav * (0.55 + 0.35 * weather));
   col = mix(col, col * vec3(0.42, 0.40, 0.37), cgJoint * 0.85);
   col = mix(col, col * vec3(0.66, 0.64, 0.60), cgJointChip * 0.6 * fHi);
+  // 浮雕：地子（凹底）积灰偏暗，凸面略亮
+  if (cgRelOn > 0.5) col *= mix(vec3(0.66, 0.64, 0.61), vec3(1.03), cgRelH);
   // ---- worn edges: lighter, with darker chips
   float chip = smoothstep(0.6, 0.76, H.y) * edge * uMQ.w;
   col = mix(col, col * 1.07, edge * 0.6);
@@ -312,6 +431,7 @@ const MARBLE_NORMAL = /* glsl */ `
       // masonry joint groove: tilt normals across the joint (fake bevel)
       cgBump = (bump - cgN * dot(bump, cgN)) * (1.0 - uMQ.y * 0.7);
     }
+    if (cgRelOn > 0.5) cgBump += cgRelBump - cgN * dot(cgRelBump, cgN);
   }
 `;
 

@@ -151,7 +151,11 @@ if (revet > 0.02 && sdf > -3.0 && sdf < 3.5) {
 }
 
 // ---- 园外：麦田棋盘、田埂、村落
-float outside = smoothstep(30.0, 160.0, gsd);
+// r3：田块从不规则的林缘处开始（与 heightfield.gardenEdge 的外溢宽度同量级），园界外不再有一条光秃草带
+float gEdge = gsd - max(0.0, 15.0 + 110.0 * (cgVfbm2(xz * 0.0038 + 1.3, 3) - 0.5) + 30.0 * (cgVfbm2(xz * 0.018, 2) - 0.5));
+gEdge -= (60.0 + 140.0 * cgVfbm2(xz * 0.0055 + 7.0, 2)) * smoothstep(-600.0, -760.0, xz.y); // 园北林带加宽
+gEdge -= 110.0 * (1.0 - smoothstep(0.8, 1.5, length(vec2((xz.x - 960.0) / 380.0, (xz.y + 790.0) / 160.0)))); // 方壶背后的园外林地
+float outside = smoothstep(0.0, 45.0, gEdge);
 if (outside > 0.0) {
   // 田块：大区方向随区块旋转，条田 40×110 m
   vec2 reg = floor(xz / 900.0);

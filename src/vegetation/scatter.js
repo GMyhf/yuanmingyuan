@@ -53,6 +53,8 @@ const ALIAS = {
   locust: 'huai', huai: 'huai', sophora: 'huai', '国槐': 'huai', willow: 'willow', '垂柳': 'willow', peach: 'peach', apricot: 'peach', plum: 'peach', '桃': 'peach',
   ginkgo: 'ginkgo', '银杏': 'ginkgo', wutong: 'wutong', parasol: 'wutong', '梧桐': 'wutong', baipi: 'baipi', lacebark: 'baipi', whitepine: 'baipi', '白皮松': 'baipi',
   elm: 'elm', '榆': 'elm', bamboo: 'bamboo', '竹': 'bamboo', shrub: 'shrub', thicket: 'thicket',
+  // r3：库里还没有的花木先用最接近的树形顶替（白玉兰、海棠 → 桃杏类小乔木；石榴 → 灌木）
+  magnolia: 'peach', '玉兰': 'peach', crabapple: 'peach', '海棠': 'peach', pomegranate: 'shrub', '石榴': 'shrub',
 };
 // 树干间距（米，按单位尺度）
 const OCC_R = { pine: 3.0, baipi: 2.8, bai: 1.6, willow: 3.2, huai: 3.3, elm: 3.0, ginkgo: 2.4, wutong: 2.8, peach: 1.8, bamboo: 2.0, shrub: 0.9, thicket: 2.4 };
@@ -68,6 +70,8 @@ export function scatterWorld(engine, sys, lib) {
   const st = Object.fromEntries(Object.keys(lib).map((k) => [k, 0]));
   const tag = { slot: 0, shore: 0, hill: 0, rim: 0, court: 0, grove: 0, under: 0, belt: 0, village: 0 };
   const rej = { water: 0, fp: 0, occ: 0, shot: 0, pad: 0 };
+  // 调试：?vegDbg=x0,z0,x1,z1 → 打印该范围内被占地拒绝时命中的 footprint tag
+  const DBG = P?.get?.('vegDbg') ? P.get('vegDbg').split(',').map(Number) : null, dbgTags = {};
   const archPresent = fp.items.some((it) => it.tag !== 'trail');
 
   // ------------------------------------------------------------ 镜头保护
@@ -110,7 +114,8 @@ export function scatterWorld(engine, sys, lib) {
     const l = 1 + 0.08 * b;
     return [t[0] * k[0] * l, t[1] * k[1] * l, t[2] * k[2] * l];
   };
-  const fpSkip = (it) => it.tag === 'trail' || it.tag === 'revetment';
+  // r3：'rockface'（叠山坎面、山面黄石）与路、驳岸一样只让开树干——松树可以长在石壁上方
+  const fpSkip = (it) => it.tag === 'trail' || it.tag === 'revetment' || it.tag === 'rockface';
   const ROCKY = new Set(['rock', 'rockery']);
   /**
    * 占地检查：树干离路/驳岸 ≥ 1 m（柳可临驳岸）；树冠离建筑（墙廊桥殿）≥ 冠幅的一部分；
@@ -138,7 +143,11 @@ export function scatterWorld(engine, sys, lib) {
       if (waterSDF(x, z) < (sp === 'willow' ? 1.2 : 2.0)) { rej.water++; return false; }
       if (!occ.free(x, z, occR)) { rej.occ++; return false; }
       if (shotBlocked(x, z, v.R * s * 0.8)) { rej.shot++; return false; }
-      if (!fpFree(x, z, v.R * s * (o.crownK ?? 0.7), v.R * s * 0.95)) { rej.fp++; return false; }
+      if (!fpFree(x, z, v.R * s * (o.crownK ?? 0.7), v.R * s * 0.95)) {
+        rej.fp++;
+        if (DBG && x > DBG[0] && x < DBG[2] && z > DBG[1] && z < DBG[3]) for (const it of fp.query(x, z, v.R * s)) dbgTags[it.tag] = (dbgTags[it.tag] || 0) + 1;
+        return false;
+      }
     }
     const y = o.y ?? heightAt(x, z);
     sys.add(v, x, y, z, o.yaw ?? R.random() * Math.PI * 2, s, { tint: standTint(sp, x, z, (TINT[sp] || TINT.def)()), width: R.range(0.9, 1.1), tilt: o.tilt });
@@ -159,13 +168,16 @@ export function scatterWorld(engine, sys, lib) {
   for (const k in engine.slots) {
     for (const s of engine.slots[k] || []) if (k === 'specimen_tree' || k === 'tree' || s.tag === 'specimen_tree') slotList.push(s);
   }
+  const ZDGM = HF.PADS?.find((p) => p.name === '正大光明');
   for (const s of slotList) {
     const key = String(s.species ?? s.tag ?? 'huai').toLowerCase();
     const sp = ALIAS[key] || ALIAS[s.species] || (lib[key] ? key : 'huai');
     const set = lib[sp];
     const v = set[hashString(`${s.pos[0].toFixed(1)},${s.pos[2].toFixed(1)}`) % set.length];
     // size：≥ 3 视为树高（米）；< 3 视为相对尺度（jiuzhou 的挂点用 0.8–1.2 这样的倍数）
-    const sc = s.size ? (s.size >= 3 ? clamp(s.size / v.H, 0.35, 2.2) : clamp(s.size, 0.5, 1.6) * R.range(0.92, 1.08)) : R.range(0.9, 1.1);
+    let sc = s.size ? (s.size >= 3 ? clamp(s.size / v.H, 0.35, 2.2) : clamp(s.size, 0.5, 1.6) * R.range(0.92, 1.08)) : R.range(0.9, 1.1);
+    // r3：正大光明殿前院的古松再大一些（镜头 1，director r2 待办）
+    if ((sp === 'pine' || sp === 'baipi') && ZDGM && Math.abs(s.pos[0] - ZDGM.rect[0]) < ZDGM.rect[2] && Math.abs(s.pos[2] - ZDGM.rect[1]) < ZDGM.rect[3]) sc *= 1.3;
     plant(sp, s.pos[0], s.pos[2], sc, { y: s.pos[1], force: true, variant: v });
     tag.slot++;
     // r2：竹挂点扩成一小片（3–6 丛，贴着挂点四周，地面高沿用挂点 y）
@@ -236,6 +248,8 @@ export function scatterWorld(engine, sys, lib) {
   const inXiyang = (x, z) => XL && x > XL.bb[0] && x < XL.bb[2] && z > XL.bb[1] && z < XL.bb[3];
   // 林木密度不随画质大幅变化（否则 preview 的树林会稀成果园）：preview 的格距只放宽 ~25%
   const cell = 6.2 / Math.pow(D, 0.3);
+  // r3：园内林木按 gardenEdge（园界外不规则外溢 0–120 m 的林缘）铺到园外，鸟瞰里不再是一道直线园界
+  const edgeSD = typeof HF.gardenEdge === 'function' ? HF.gardenEdge : HF.gardenSD;
   // 院内（台地内）按景区史料配置（r2）：正大光明多古松、碧桐书院梧桐、杏花春馆杏、天然图画竹、
   // 蓬岛瑶台与方壶胜境松柳、九州清晏松槐；没有列出的景区用通用院内配置
   const COURT_W = {
@@ -252,6 +266,10 @@ export function scatterWorld(engine, sys, lib) {
     '茹古涵今': { pine: 22, huai: 18, wutong: 12, bamboo: 10, peach: 8 },
     '方壶胜境': { pine: 34, baipi: 12, bai: 14, peach: 10, willow: 8 },
   };
+  const ISLE = new Set(['九州清晏', ...L.NINE_ISLANDS.map((s) => s.name), '上下天光']);
+  // r3：满栽油松的土山（镜头 1 正大光明西侧土山、寿山）：[cx, cz, 半径]
+  const PINE_HILLS = [[-170, 430, 120], [0, 388, 95]];
+  const pineHill = (x, z) => PINE_HILLS.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < r * r);
   const padName = (x, z) => {
     for (const p of HF.PADS || []) {
       const b = p.bb;
@@ -261,16 +279,17 @@ export function scatterWorld(engine, sys, lib) {
     return null;
   };
   const W = {
-    hill: { pine: 42, bai: 22, huai: 9, elm: 7, baipi: 4, peach: 6, ginkgo: 1 },
+    hill: { pine: 58, bai: 15, huai: 6, elm: 4, baipi: 6, peach: 8, ginkgo: 1 }, // r3：山上以油松为主
+    pineHill: { pine: 78, baipi: 8, bai: 8, peach: 6 },
     rim: { pine: 22, huai: 22, elm: 12, willow: 10, bai: 12, baipi: 5, peach: 7, ginkgo: 3, wutong: 4, bamboo: 3 },
     court: { pine: 26, baipi: 14, bai: 18, huai: 16, ginkgo: 6, wutong: 6, peach: 10, bamboo: 4 },
     wet: { willow: 46, huai: 14, elm: 10, peach: 10, pine: 8, bai: 4, wutong: 3 },
     grove: { huai: 24, elm: 20, pine: 20, willow: 12, bai: 9, peach: 6, ginkgo: 3, wutong: 3, baipi: 3 },
   };
-  for (let gx = -650; gx < 2150; gx += cell) {
-    for (let gz = -800; gz < 1050; gz += cell) {
+  for (let gx = -800; gx < 2300; gx += cell) {
+    for (let gz = -1150; gz < 1200; gz += cell) {
       const x = gx + R.random() * cell, z = gz + R.random() * cell;
-      if (HF.gardenSD(x, z) > -4) continue;
+      if (edgeSD(x, z) > -4) continue;
       const w = waterSDF(x, z);
       if (w < 2.0) continue;
       const hh = hasHills ? HF.hillsAt(x, z) : Math.max(0, heightAt(x, z) - L.GROUND - 0.6);
@@ -285,10 +304,15 @@ export function scatterWorld(engine, sys, lib) {
         // 台地（建筑基地）内：建筑在时只在空处稀疏点植；建筑模块缺席时留空
         if (!archPresent) { rej.pad++; continue; }
         dens = inXiyang(x, z) ? 0.3 : 0.55; zone = 'court';  // r2：院内空处更密一些（0.42→0.55）
+        // r3：九州诸岛院内"松柳成团"——按树团噪声成丛（团内很密、团间留空），树冠可以压到屋檐上
+        if (ISLE.has(padName(x, z))) dens = 0.4 + 0.6 * smoothstep(-0.15, 0.2, clump + 0.35 * fine);
       } else if (hill > 0.15) {
-        // r2：土山上松柏成林，比 r1 更密（四十景图里山上树木葱郁）
-        dens = 0.62 + 0.4 * hill + 0.25 * clump; zone = 'hill';
-        if (grove < -0.5) dens *= 0.6; // 山上也有疏林草坡
+        // r3：土山上油松成丛、丛间留草坡（四十景图：青绿山坡上一丛丛油松）——山形从树冠间读出来，
+        // 不再被满铺的树冠盖成和平地一样的树海
+        const pc = noiseB.fbm2(x / 26 + 1.7, z / 26 - 3.1, 2) + 0.3 * clump;
+        dens = hill * (0.14 + 0.9 * smoothstep(-0.18, 0.22, pc)); zone = 'hill';
+        if (grove < -0.5) dens *= 0.7; // 疏林草坡
+        if (pineHill(x, z)) dens = 0.35 + 0.45 * hill + 0.3 * clump;   // 满栽油松（仍留少量林隙，山形读得出）
       } else if (pd < 45) {
         dens = 0.98 - 0.006 * pd + 0.25 * clump; zone = 'rim';  // 建筑群被浓密树丛环抱，屋顶从树冠间露出
       } else if (w < 14) {
@@ -299,11 +323,15 @@ export function scatterWorld(engine, sys, lib) {
       }
       if (!R.chance(clamp(dens, 0, 1))) continue;
       const wz = zone === 'hill' ? W.hill : zone === 'rim' ? (w < 14 ? W.wet : W.rim) : zone === 'court' ? (COURT_W[padName(x, z)] || W.court) : zone === 'wet' ? W.wet : W.grove;
-      let sp = pickW(wz);
+      let sp = zone === 'hill' && pineHill(x, z) ? pickW(W.pineHill) : pickW(wz);
       // 竹丛只在院墙/建筑旁
       if (sp === 'bamboo' && !(pd < 25)) sp = 'huai';
-      const s = sizeOf(sp) * (zone === 'hill' ? R.range(0.85, 1.05) : 1);
-      if (plant(sp, x, z, s * (zone === 'court' ? R.range(0.75, 1.0) : 1), { crownK: zone === 'court' ? (inXiyang(x, z) ? 1.0 : 0.62) : 0.6 })) tag[zone === 'wet' ? 'grove' : zone]++;
+      // r3：山上油松大而舒展（伞形树冠在坡上成剪影）
+      const s = sizeOf(sp) * (zone === 'hill' ? (sp === 'pine' ? R.range(1.0, 1.3) : R.range(0.85, 1.05)) : 1);
+      const isle = zone === 'court' && ISLE.has(padName(x, z));
+      const sc = zone === 'court' ? (isle ? R.range(0.9, 1.2) : R.range(0.75, 1.0)) : 1;
+      const ck = zone === 'court' ? (inXiyang(x, z) ? 1.0 : isle ? 0.4 : 0.62) : 0.6;
+      if (plant(sp, x, z, s * sc, { crownK: ck })) tag[zone === 'wet' ? 'grove' : zone]++;
     }
   }
   // 粉墙前的竹丛（r2）：沿院墙两侧按噪声成段种竹（墙外 1.4–2.4 m，避开建筑与水）
@@ -324,10 +352,10 @@ export function scatterWorld(engine, sys, lib) {
   const tGarden = performance.now();
   // 林下层：灌木、灌丛（林缘、山脚、台地外缘）
   const cellU = 9 / Math.sqrt(D);
-  for (let gx = -650; gx < 2150; gx += cellU) {
-    for (let gz = -800; gz < 1050; gz += cellU) {
+  for (let gx = -800; gx < 2300; gx += cellU) {
+    for (let gz = -1150; gz < 1200; gz += cellU) {
       const x = gx + R.random() * cellU, z = gz + R.random() * cellU;
-      if (HF.gardenSD(x, z) > -4 || waterSDF(x, z) < 2.5) continue;
+      if (edgeSD(x, z) > -4 || waterSDF(x, z) < 2.5) continue;
       const pd = hasPad ? HF.padSD(x, z, 80) : 80;
       if (pd < 0 && !archPresent) continue;
       const hh = hasHills ? HF.hillsAt(x, z) : 0;
@@ -345,8 +373,9 @@ export function scatterWorld(engine, sys, lib) {
   // ------------------------------------------------------------ 4. 园外：田埂林带 + 村落（与地形着色同一套田块）
   const C0 = [700, 150], RMAX = 3600 * (P?.get?.('vegFar') ? Number(P.get('vegFar')) : 1);
   const farOK = (x, z) => {
-    const g = HF.gardenSD(x, z);
-    if (g < 110) return false;
+    // r3：园外从林缘（gardenEdge）外 6 m 起，不再留 110 m 的光秃草带
+    const g = edgeSD(x, z);
+    if (g < 6) return false;
     if (Math.hypot(x - C0[0], z - C0[1]) > RMAX) return false;
     if (HF.farLand && HF.farLand(x, z) > 4) return false;
     return waterSDF(x, z) > 3;
@@ -382,15 +411,21 @@ export function scatterWorld(engine, sys, lib) {
         for (let fz = Math.floor(qz0 / fsz); fz <= Math.floor(qz1 / fsz); fz++) {
           if (hash12(fz + 5, fx + 5) <= 0.7) continue;   // 该田块长边有林带（同 material.js）
           for (const side of [0, 1]) {
-            if (side === 1 && R.chance(0.45)) continue;   // r2：多数田块只有一侧有树
+            if (side === 1 && R.chance(0.6)) continue;    // r2：多数田块只有一侧有树
             const qx0 = (fx + side) * fsx + (side ? -2.5 : 2.5);
             // r2：林带不规整——成组（3–8 株）出现、组间断开；株距不等；带线随噪声左右摆动、偶有双行
             let grp = 0;
-            if (R.chance(0.35)) continue;                 // 不少田埂干脆没有树
+            // 不少田埂干脆没有树（r3：0.35→0.6，离园越远越稀——北望镜头 2、3 里 1–3 km 外不再是满眼散树）
+            {
+              const mq = (fz + 0.5) * fsz, mx = (fx + side) * fsx;
+              const g = HF.gardenSD(ca * mx - sa * mq, sa * mx + ca * mq);
+              if (R.chance(0.6 + 0.3 * smoothstep(500, 2200, g))) continue;
+            }
             for (let qz = fz * fsz + R.range(0, stepB * 2); qz < (fz + 1) * fsz; qz += stepB * (grp > 0 ? R.range(0.35, 0.75) : R.range(2.5, 6))) {
               if (grp <= 0) { grp = R.int(4, 14); if (R.chance(0.25 + 0.35 * Math.max(0, noiseC.noise2(qx0 / 60, qz / 60)))) { grp = 0; continue; } }
               grp--;
-              const qx = qx0 + 3.2 * noiseB.noise2(qx0 / 37 + 1.3, qz / 37) + (R.chance(0.2) ? R.sign() * R.range(2.5, 5) : 0);
+              // r3：带线摆动加大（长波 6 m + 短波 2.5 m），偶有离队 3–8 m 的树，远看不成直线
+              const qx = qx0 + 6 * noiseB.noise2(qx0 / 90 + 1.3, qz / 90) + 2.5 * noiseC.noise2(qx0 / 23, qz / 23 + 4.1) + (R.chance(0.22) ? R.sign() * R.range(3, 8) : 0);
               const x = ca * qx - sa * qz + R.range(-1.4, 1.4), z = sa * qx + ca * qz + R.range(-1.4, 1.4);
               if (Math.floor(x / 900) !== rx || Math.floor(z / 900) !== rz) continue;
               const r = R.random();
@@ -409,8 +444,9 @@ export function scatterWorld(engine, sys, lib) {
       for (let z = C0[1] - RMAX; z < C0[1] + RMAX; z += stepW) {
         const jx = x + R.random() * stepW, jz = z + R.random() * stepW;
         const wood = noiseA.fbm2(jx / 210 + 4.4, jz / 210 - 1.9, 3);
-        if (wood > 0.4) {
-          const n = R.int(5, 11);
+        if (wood > 0.4 + 0.12 * smoothstep(500, 2200, HF.gardenSD(jx, jz))) {
+          // r3：林地斑块核心更密（替代一部分田埂林带）
+          const n = R.int(5, 11) + (wood > 0.52 ? R.int(2, 6) : 0);
           for (let k = 0; k < n; k++) {
             const [dx, dz] = R.disk();
             const r = R.random();
@@ -444,5 +480,6 @@ export function scatterWorld(engine, sys, lib) {
   const tFar = performance.now();
   console.log(`[vegetation] scatter: slots ${Math.round(tSlots - t0)} ms, shore ${Math.round(tShore - tSlots)} ms, garden ${Math.round(tGarden - tShore)} ms, under ${Math.round(tUnder - tGarden)} ms, far ${Math.round(tFar - tUnder)} ms; ` +
     `placed ${Object.entries(tag).map(([k, v]) => `${k} ${v}`).join(', ')}; rejected ${Object.entries(rej).map(([k, v]) => `${k} ${v}`).join(', ')}; arch ${archPresent ? 'yes' : 'no'}`);
+  if (DBG) console.log('[vegetation] vegDbg fp tags', JSON.stringify(dbgTags));
   return st;
 }

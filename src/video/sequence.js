@@ -1,4 +1,4 @@
-// The 1-minute showcase: nine segments, one per reference shot, each a slow cinematic camera move
+// The 1-minute showcase: eleven segments, one per shot, each a slow cinematic camera move
 // that passes through the exact reference framing at the middle of the segment (u = 0.5).
 // Moves are in METRES / DEGREES relative to the shot camera (forward = toward the target):
 //   dolly: + forward      truck: + to the right      crane: + up
@@ -10,17 +10,22 @@ export const FPS = 30;
 export const XFADE = 0.8;      // seconds of cross-dissolve between consecutive segments
 export const SHUTTER = 0.5;    // 180° shutter: motion blur over half the frame interval
 
+// perf r3：按 11 个定稿镜头重排，约 61 s（各段时长之和 69 s − 10 次 0.8 s 交叉溶解）。
+// 叙事：全园鸟瞰开场 → 宫门中轴（正大光明、九州清晏）→ 后湖（上下天光）→ 福海（蓬岛瑶台、方壶胜境）
+// → 西洋楼（谐奇趣、万花阵、海晏堂、远瀛观）→ 大水法收尾。
+// 运镜幅度按机位距离给：远景（11、2、4、5）几十米，近景（6–10）几米；每段中点正好是定稿构图。
 export const SEQUENCE = [
-  // 阶段 0 占位：每个镜头一段，收尾轮由导演重排
-  { shot: 11, dur: 8.0, time: 0, move: { dolly: 60, crane: -20 }, ease: 'inout' },
-  { shot: 1, dur: 6.5, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },
-  { shot: 2, dur: 6.5, time: 0, move: { truck: 8 }, ease: 'linear' },
-  { shot: 3, dur: 6.5, time: 0, move: { dolly: 6 }, ease: 'linear' },
-  { shot: 4, dur: 6.5, time: 0, move: { orbit: 4 }, ease: 'linear' },
-  { shot: 5, dur: 6.5, time: 0, move: { dolly: 8, crane: -2 }, ease: 'linear' },
-  { shot: 6, dur: 6.5, time: 0, move: { dolly: 4 }, ease: 'linear' },
-  { shot: 8, dur: 6.5, time: 0, move: { dolly: 4, crane: 0.5 }, ease: 'linear' },
-  { shot: 9, dur: 7.0, time: 0, move: { dolly: 5, tilt: 0.8 }, ease: 'out' },
+  { shot: 11, dur: 8.0, time: 0, move: { dolly: 70, crane: -18, pan: -2 }, ease: 'inout' }, // 东北高空缓缓推近、下降
+  { shot: 1, dur: 6.5, time: 0, move: { dolly: 14, crane: -4 }, ease: 'linear' },            // 大宫门外推向出入贤良门
+  { shot: 2, dur: 6.5, time: 0, move: { truck: 14 }, ease: 'linear' },                        // 前湖上空横移看九州清晏
+  { shot: 3, dur: 6.0, time: 0, move: { dolly: 8, crane: -2 }, ease: 'linear' },              // 后湖北岸推向上下天光
+  { shot: 4, dur: 6.0, time: 0, move: { orbit: 5 }, ease: 'linear' },                         // 绕蓬岛瑶台
+  { shot: 5, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },             // 方壶胜境
+  { shot: 6, dur: 6.0, time: 0, move: { dolly: 5 }, ease: 'linear' },                         // 隔南湖望谐奇趣
+  { shot: 7, dur: 5.5, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },               // 万花阵俯瞰
+  { shot: 8, dur: 6.0, time: 0, move: { truck: -4, crane: 0.5 }, ease: 'linear' },            // 海晏堂西立面、十二生肖
+  { shot: 10, dur: 5.5, time: 0, move: { dolly: 3 }, ease: 'linear' },                        // 远瀛观
+  { shot: 9, dur: 7.0, time: 0, move: { dolly: -6, tilt: 1 }, ease: 'out' },                  // 大水法：后拉收尾
 ];
 
 export function totalDuration() {

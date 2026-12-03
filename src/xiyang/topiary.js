@@ -40,16 +40,19 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
       lathe(mb, [[0.025, 0, 0, 0], [0.02, 0.4, 0, 0]], 6, {});
       break;
     }
-    case 'umbrella': { // 伞形分层：细高干 + 多层半球圆盘（大水法两侧，ref9）
-      const n = 6 + (variant % 2);
+    case 'umbrella': { // 伞形分层（ref9 大水法前）：细高干，近地一只大半球冠，其上 8 层等距的小半球"伞盖"，顶上蛋形尖
+      // (r3) 原来层层都是大圆盘、挡住菊花池；按铜版画改为：底层大、其余小而疏，干在层间清楚露出
+      const n = 8;
+      const dome = (yc, r, hh, sd) => blob(mb, yc - hh * 0.18, yc + hh, (v) => (v < 0.16 ? r * Math.sqrt(v / 0.16) * 0.92 : r * Math.pow(Math.max(0, 1 - ((v - 0.16) / 0.84) ** 2), 0.42)) + 0.002, d * 0.6, sd, 0.05);
+      dome(0.13, 0.135, 0.085, seed);
       for (let i = 0; i < n; i++) {
         const t = i / (n - 1);
-        const yc = lerp(0.18, 0.94, t);
-        const r = lerp(0.13, 0.04, t) * (i === 0 ? 1.4 : 1);
-        const hh = r * 0.55;
-        blob(mb, yc - hh * 0.2, yc + hh, (v) => (v < 0.14 ? r * Math.sqrt(v / 0.14) : r * Math.sqrt(Math.max(0, 1 - ((v - 0.14) / 0.86) ** 2))) + 0.002, d * 0.6, seed + i, 0.05);
+        const yc = lerp(0.3, 0.9, t);
+        const r = lerp(0.062, 0.04, t) * (1 + 0.06 * Math.sin(i * 2.3 + seed));
+        dome(yc, r, r * 0.62, seed + i + 1);
       }
-      lathe(mb, [[0.012, 0, 0, 0], [0.008, 1.0, 0, 0]], 6, {});
+      blob(mb, 0.94, 1.0, (v) => 0.022 * Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, v * 0.85 + 0.15)))) + 0.002, d * 0.5, seed + 20, 0.03);
+      lathe(mb, [[0.011, 0, 0, 0], [0.008, 0.96, 0, 0]], 6, {});
       break;
     }
     case 'tcone': { // 多层圆锥（铜版画里楼前的塔形修剪树）：4–5 层逐层收小的圆锥裙，层间收腰，顶尖
@@ -70,6 +73,11 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
     case 'stdcone': { // 高干修剪树：裸干 + 上部长圆锥树冠（远瀛观台上两行、黄花阵墙头）
       lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.36, 0, 0]], 7, {});
       blob(mb, 0.3, 1.0, (v) => 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.18 + v * 0.9)), 0.8) * (1 - 0.55 * v) + 0.004, d, seed, 0.07);
+      break;
+    }
+    case 'stdball': { // (r3) 高干卵圆冠（ref10 远瀛观台上成行的小乔木）：直干 + 卵圆形松散树冠
+      lathe(mb, [[0.028, 0, 0, 0], [0.02, 0.42, 0, 0]], 7, {});
+      blob(mb, 0.34, 1.0, (v) => 0.23 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.94)), 0.75) * (1 - 0.25 * v) + 0.004, d, seed, 0.11);
       break;
     }
     case 'column':

@@ -11,7 +11,7 @@ import { Simplex } from '../core/noise.js';
 import { loadOrBuild } from '../core/cache.js';
 import * as THREE from 'three';
 
-export const FAR_VERSION = 'v1';
+export const FAR_VERSION = 'v2'; // r3：军都山加高拉近
 
 export const FAR_DOMAIN = { x0: -36000, z0: -42000, x1: 40000, z1: 18000 };
 

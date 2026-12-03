@@ -29,6 +29,7 @@ export function startServer(port = 0, root = ROOT) {
       const url = new URL(req.url, 'http://x');
       let p = decodeURIComponent(url.pathname);
       if (p === '/') p = '/index.html';
+      if (p === '/favicon.ico') { res.writeHead(204); res.end(); return; } // 浏览器自动请求，避免 404 噪声
       const file = path.normalize(path.join(root, p));
       if (!file.startsWith(root)) { res.writeHead(403); res.end(); return; }
       fs.stat(file, (err, st) => {
@@ -53,5 +54,8 @@ export function startServer(port = 0, root = ROOT) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2] || 8080);
-  startServer(port).then(({ port }) => console.log(`Serving ${ROOT} at http://localhost:${port}/`));
+  startServer(port).then(({ port }) => {
+    console.log(`Serving ${ROOT} at http://localhost:${port}/`);
+    console.log(`  交互浏览：http://localhost:${port}/?shot=3   （鼠标环绕；1-9 切镜头；P 复制机位；?quality=high、?scale=1 满分辨率、?degrade=0 关运动降级）`);
+  });
 }

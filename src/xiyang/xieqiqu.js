@@ -7,7 +7,7 @@ import { box, sweep, surface, lerp } from './geom.js';
 import { facade, entablatureProfile, bandProfile, plinthProfile, balustrade, stairs, moulding, wallWithHoles } from './elements.js';
 import { hipRoof } from './roof.js';
 import { polyPavilion } from './pavilion.js';
-import { pavedSlab, poolBasin, haitangOutline, flatPoly, offsetPoly, orient } from './site.js';
+import { pavedSlab, poolBasin, haitangOutline, flatPoly, offsetPoly, orient, skirt } from './site.js';
 import { finial, finialGeometry, shell, cScroll, cartouche, rosette, garland } from './ornament.js';
 import { addTopiary } from './topiary.js';
 import { rock } from './haiyantang.js';
@@ -28,7 +28,8 @@ export function buildXieqiqu(o = {}) {
 
   // ------------------------------------------------------------------ 主楼
   const W0 = 34, D0 = 14;
-  const h1 = 5.2, h2 = 6.0, h3 = 5.4, ent = { H: 0.95, P: 0.55, full: true };
+  // r3：主楼加高（ref6 中央三层更高耸）：一层 5.6、二层 6.4、三层 6.0 m；中央三层收窄为 16 m（三开间）
+  const h1 = 5.6, h2 = 6.4, h3 = 6.0, ent = { H: 0.95, P: 0.55, full: true };
   const bay34 = Array(10).fill(3.4);
   // 南立面
   const storeysFront = [
@@ -47,18 +48,19 @@ export function buildXieqiqu(o = {}) {
   for (const [tx, tz, rot, L, nb] of [[W0 / 2, -D0 / 2, Math.PI / 2, D0, 4], [-W0 / 2, -D0 / 2, -Math.PI / 2, D0, 4], [0, -D0, Math.PI, W0, 10]]) {
     B.push(); B.translate(tx, yG, tz); B.rotateY(rot); facade(B, sideSpec(L, nb)); B.pop();
   }
+  const W3 = 16; // 中央三层宽
   const yWing = yG + h1 + 0.5 + h2 + ent.H; // 翼楼平顶
   // 翼楼屋面（平台）+ 栏杆
   for (const s of [-1, 1]) {
-    const x0 = s < 0 ? -W0 / 2 : 10, x1 = s < 0 ? -10 : W0 / 2;
+    const x0 = s < 0 ? -W0 / 2 : W3 / 2, x1 = s < 0 ? -W3 / 2 : W0 / 2;
     box(B.stone, [x0, yWing - 0.3, -D0], [x1, yWing + 0.02, 0], 0, [0, 0, 0, 5.08]);
-    const path = s < 0 ? [[-10.2, 0.25], [-W0 / 2 - 0.25, 0.25], [-W0 / 2 - 0.25, -D0 - 0.25], [-10.2, -D0 - 0.25]] : [[10.2, -D0 - 0.25], [W0 / 2 + 0.25, -D0 - 0.25], [W0 / 2 + 0.25, 0.25], [10.2, 0.25]];
+    const e = W3 / 2 + 0.2;
+    const path = s < 0 ? [[-e, 0.25], [-W0 / 2 - 0.25, 0.25], [-W0 / 2 - 0.25, -D0 - 0.25], [-e, -D0 - 0.25]] : [[e, -D0 - 0.25], [W0 / 2 + 0.25, -D0 - 0.25], [W0 / 2 + 0.25, 0.25], [e, 0.25]];
     balustrade(B, path, yWing, 1.1, { postEvery: 2.6, finial: 'urn', finialH: 1.0, finialEvery: 2, solid: true, detail: d });
   }
   // 中央三层
-  const W3 = 20;
   B.push(); B.translate(0, yWing, 0);
-  facade(B, { x0: -W3 / 2, x1: W3 / 2, y0: 0, T: 0.8, bays: [2.6, 4.93, 4.94, 4.93, 2.6], detail: d, storeys: [
+  facade(B, { x0: -W3 / 2, x1: W3 / 2, y0: 0, T: 0.8, bays: [2.3, 3.8, 3.8, 3.8, 2.3], detail: d, storeys: [
     { h: h3, order: 'ionic', pil: { w: 0.7, p: 0.22, panel: true, double: true }, win: { w: 1.6, h: 3.0, sill: 0.8, top: 'rect', crown: 'cartouche', apron: true }, skip: [0, 4], ent: { H: 0.85, P: 0.6, full: true } },
   ] });
   B.pop();
@@ -70,12 +72,13 @@ export function buildXieqiqu(o = {}) {
   const yRoof = yWing + h3 + 0.85;
   // 主楼庑殿顶（鱼鳞瓦，四角涡卷顶饰）
   B.push(); B.translate(0, 0, -D0 / 2);
-  hipRoof(B, W3 + 0.4, D0 + 0.4, 6.2, { y0: yRoof, over: 0.9, mat: 'roofS', trim: 'roofY', lift: 0.5, flare: 0.3, hipK: 1.15, ridgeH: 0.9, finialH: 1.9, detail: d });
+  // r3：屋面压低（ref6 主楼庑殿顶短而陡，脊上巴洛克卷草饰高耸）
+  hipRoof(B, W3 + 0.4, D0 + 0.4, 4.9, { y0: yRoof, over: 0.9, mat: 'roofS', trim: 'roofY', lift: 0.5, flare: 0.3, hipK: 0.95, ridgeH: 0.9, finialH: 1.9, detail: d });
   B.pop();
   // 屋脊中央的巴洛克涡卷饰（ref6：正脊上的卷草顶饰）
   {
     const mb = B.m('roofY');
-    mb.push(); mb.translate(0, yRoof + 6.2 + 0.9, -D0 / 2);
+    mb.push(); mb.translate(0, yRoof + 4.9 + 0.9, -D0 / 2);
     for (const s of [-1, 1]) cScroll(mb, [s * 0.2, 1.3], [s * 1.6, 0.1], 0.45, { side: s, kind: 'S', w: 0.28, t: 0.3 });
     mb.translate(0, 1.2, 0.1); shell(mb, 0.8, { depth: 0.3, detail: d });
     mb.pop();
@@ -132,8 +135,9 @@ export function buildXieqiqu(o = {}) {
   }
 
   // ------------------------------------------------------------------ 海棠式水池
-  const poolC = [0, 19.5];
-  const outline = haitangOutline(poolC[0], poolC[1], 16, 8.5, 120, 4, 0.14);
+  // r3：海棠池放大（ref6：池宽约为两八角楼厅间距的 2/3）
+  const poolC = [0, 21.5];
+  const outline = haitangOutline(poolC[0], poolC[1], 19.5, 9.6, 140, 4, 0.14);
   const lvl = poolBasin(B, outline, yG, { rim: 0.65, curbW: 0.6 });
   pools.push({ name: '谐奇趣海棠池', outline: offsetPoly(orient(outline), -0.6), level: lvl });
   // (r2) 池壁外侧卷草浮雕带 + 池中八组叠石雕塑（ref6 池中的海兽叠石），石上贝壳承盘向池心喷水
@@ -151,7 +155,7 @@ export function buildXieqiqu(o = {}) {
     const rk = B.stone;
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-      const rx = poolC[0] + Math.sin(a) * 12.2, rz = poolC[1] - Math.cos(a) * 5.6;
+      const rx = poolC[0] + Math.sin(a) * 14.8, rz = poolC[1] - Math.cos(a) * 6.4;
       for (let j = 0; j < 3; j++) { rk.push(); rk.translate(rx + (j - 1) * 0.55, yG + 0.1, rz + (j % 2) * 0.4); rk.rotateY(k + j); rock(rk, 0.55 - j * 0.08, 0.5 + (j === 1 ? 0.35 : 0), 0.45, k * 3.1 + j, d); rk.pop(); }
       cv.push(); cv.translate(rx, yG + 1.15, rz); cv.rotateY(Math.atan2(poolC[0] - rx, poolC[1] - rz)); cv.rotateX(-0.5);
       shell(cv, 0.45, { depth: 0.2, ribs: 9, detail: d * 0.6 }); cv.pop();
@@ -161,7 +165,7 @@ export function buildXieqiqu(o = {}) {
   // 池中：中央高喷 + 两只大花瓶台（顶部叠层喷） + 一圈弧形喷 + 石雕（简化为石块）
   jets.push({ pos: [0, lvl + 0.3, poolC[1]], dir: [0, 1, 0], height: 9, kind: 'vertical', pool: '谐奇趣海棠池' });
   for (const s of [-1, 1]) {
-    const vx = s * 6.2, vz = poolC[1] + 3.5;
+    const vx = s * 8.5, vz = poolC[1] + 3.8;
     // 花瓶台座
     box(B.marble, [vx - 0.9, yG - 0.6, vz - 0.9], [vx + 0.9, yG + 1.4, vz + 0.9], 0.04, [0.2, 0.3, 0.3, 0]);
     box(B.marble, [vx - 1.05, yG + 1.4, vz - 1.05], [vx + 1.05, yG + 1.65, vz + 1.05], 0.04, [0.1, 0.5, 0.3, 0]);
@@ -174,7 +178,7 @@ export function buildXieqiqu(o = {}) {
   }
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
-    const x = poolC[0] + Math.sin(a) * 11, z = poolC[1] - Math.cos(a) * 5.4;
+    const x = poolC[0] + Math.sin(a) * 13.5, z = poolC[1] - Math.cos(a) * 6.3;
     jets.push({ pos: [x, lvl + 0.15, z], dir: [-Math.sin(a) * 0.4, 1, Math.cos(a) * 0.4], height: 1.6, kind: 'spray', pool: '谐奇趣海棠池' });
   }
 
@@ -216,7 +220,7 @@ export function buildXieqiqu(o = {}) {
     });
     B.pop();
     // 小圆水池（楼厅前）
-    const sc = [s * 23, 26.5];
+    const sc = [s * 25.5, 15.5];
     const ring = [];
     for (let k = 0; k < 40; k++) { const a = (k / 40) * Math.PI * 2; ring.push([sc[0] + Math.sin(a) * 2.6, sc[1] - Math.cos(a) * 2.6]); }
     const lv2 = poolBasin(B, ring, yG, { rim: 0.5, curbW: 0.4 });
@@ -228,16 +232,23 @@ export function buildXieqiqu(o = {}) {
   // ------------------------------------------------------------------ 前沿栏杆（临湖）与码头台阶
   balustrade(B, [[-44, 39.4], [-3.2, 39.4]], yG, 1.0, { postEvery: 2.8, finial: 'pine', finialEvery: 3, finialH: 0.8, solid: true, detail: d * 0.8 });
   balustrade(B, [[3.2, 39.4], [44, 39.4]], yG, 1.0, { postEvery: 2.8, finial: 'pine', finialEvery: 3, finialH: 0.8, solid: true, detail: d * 0.8 });
-  B.push(); B.translate(0, yG - 1.2, 40 + 1.2 / 0.15 * 0.33); stairs(B.stone, 6.0, 0, 1.2, { rise: 0.15, tread: 0.33, cheeks: false }); B.pop();
+  // r3（ref6）：栏杆正中缺口外是一座伸入湖中的半圆形码头（两级半圆台，下级贴近水面）
+  for (const [r, yt] of [[4.4, yG - 0.72], [3.5, yG - 0.36]]) {
+    const hp = [[-r, 39.4]];
+    for (let i = 1; i < 24; i++) { const a = Math.PI * (i / 24); hp.push([-Math.cos(a) * r, 39.4 + Math.sin(a) * r]); }
+    hp.push([r, 39.4]);
+    flatPoly(B.stone, orient(hp), yt, [0, 0.4, 0, 5.07]);
+    skirt(B.stone, hp, yG - 1.6, yt, [0.15, 0.4, 0.3, 0]);
+  }
 
   // ------------------------------------------------------------------ 修剪树
   let v = 0;
   for (const s of [-1, 1]) {
-    for (const [x, z, h, k] of [[17.5, 12, 3.8, 'tcone'], [18.5, 32, 3.4, 'tcone'], [12, 31, 2.6, 'tiered'], [26, 15, 3.0, 'cone'], [9, 12.5, 2.2, 'sphere'], [36.5, 37, 3.6, 'tcone'], [27, 37, 2.8, 'tiered']]) {
+    for (const [x, z, h, k] of [[21, 9.5, 3.8, 'tcone'], [22.5, 34.5, 3.4, 'tcone'], [14, 36, 2.6, 'tiered'], [29.5, 24.5, 3.0, 'cone'], [8.5, 9.2, 2.2, 'sphere'], [36.5, 37, 3.6, 'tcone'], [30, 36.5, 2.8, 'tiered']]) {
       // 方形花盆台
       box(B.marble, [s * x - 0.55, yG, z - 0.55], [s * x + 0.55, yG + 0.55, z + 0.55], 0.03, [0.2, 0.4, 0.3, 0]);
       addTopiary(B, k, [s * x, yG + 0.5, z], h, { variant: v++, detail: d });
     }
   }
-  return { B, jets, pools, bbox: { min: [-45, -1, -19], max: [45, 26, 41] } };
+  return { B, jets, pools, bbox: { min: [-45, -1, -19], max: [45, 30, 41] } };
 }

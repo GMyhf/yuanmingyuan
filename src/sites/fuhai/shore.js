@@ -141,8 +141,8 @@ export function buildShore(engine, kit) {
   for (const sp of SPOTS) {
     const sh = findShore(sp.anchor, sp.heading);
     const S = new Site(engine, kit, sh, Math.PI - (sp.heading * Math.PI) / 180, sp.name);
-    // 中景：离镜头 4/5 机位 600 m 内用近景构件（筒瓦、椽子、走兽），其余远景 LOD
-    S.seg *= 0.8; S.lod = nearShots(sh) < 600 ? 'near' : 'far'; S.marble = false;
+    // 中景：离镜头 4/5 机位 450 m 内用近景构件（筒瓦、椽子、走兽），其余远景 LOD
+    S.seg *= 0.8; S.lod = nearShots(sh) < 450 ? 'near' : 'far'; S.marble = false;
     let deckY = null;
     // 先算景点整体地坪：岸内 20 m 范围的地形最大值（略高于地形，建筑台明向下延伸埋入）
     const deck = sp.items.find((i) => i.t === 'deck');

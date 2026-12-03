@@ -13,6 +13,8 @@ import { CG_DFG_FIX_GLSL } from './materials.js';
 import { RNG, halton } from './rng.js';
 import { dirFromAzEl, SUN as SUN_DEFAULT } from '../world/layout.js';
 import { LOOKS } from '../world/looks.js';
+import { installShadowCull, updateShadowView, SHADOW_CULL, fitCascades, noteDefaultCascades, CASCADE_FIT } from './shadowcull.js';
+import { InstanceCuller } from './instcull.js';
 
 const LIT = (m) => m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial;
 
@@ -73,6 +75,20 @@ export class Engine {
     const d = dirFromAzEl(SUN_DEFAULT.azimuth, SUN_DEFAULT.elevation);
     this.lighting.setSun(new THREE.Vector3(...d));
     this.pipeline = new Pipeline(renderer, width, height, quality);
+    // perf r3：阴影投射者剔除（影子落不进画面的、小于一个纹素的网格不进阴影通道）；?shadowCull=0 关闭以作对比
+    installShadowCull(renderer, this.lighting, quality);
+    SHADOW_CULL.enabled = params?.get?.('shadowCull') !== '0';
+    // perf r3：级联正交盒子贴合接收面高度带（见 shadowcull.js fitCascades）；?cascadeFit=0 关闭
+    CASCADE_FIT.enabled = params?.get?.('cascadeFit') !== '0';
+    {
+      const L = this.lighting, refresh = L.refreshCSM.bind(L);
+      L.refreshCSM = () => { refresh(); noteDefaultCascades(L.csm); };
+      noteDefaultCascades(L.csm);
+    }
+    // perf r3：每次 applyShot 后把覆盖全园的 InstancedMesh 压缩成画面（及其影子）可能用到的实例；
+    // 只用于离线（mode=still）渲染，交互模式相机会离开镜头。?instCull=0 关闭
+    this.instCull = new InstanceCuller(this);
+    if (params?.get?.('mode') !== 'still') this.instCull.enabled = false;
   }
 
   rng(label) { return new RNG(String(label)); }
@@ -150,6 +166,7 @@ export class Engine {
 
   // ------------------------------------------------------------------ shots
   applyShot(shotIn) {
+    this.instCull?.release();
     // merge the per-shot look (src/world/looks.js) under any explicit overrides on the shot
     const look = LOOKS[shotIn.id] || {};
     const shot = { ...shotIn };
@@ -183,6 +200,12 @@ export class Engine {
     this.lighting.buildEnvironment();
     if (shot.time !== undefined) this.setTime(shot.time); else this.setTime(this.time);
     for (const fn of this.shotHooks || []) fn(shot);
+    if (this.instCull?.enabled) {
+      const csm = this.lighting.csm, far = Math.min(this.camera.far, csm.maxFar);
+      this.instCull.apply(SUN.dir, (csm.breaks || []).map((b) => b * far));
+      const st = this.instCull.stats;
+      if (this.params?.get?.('perfLog') !== '0') console.log(`[perf] shot ${shot.id ?? '-'} instance cull: ${st.meshes} meshes (${st.binned} binned, ${st.lodMeshes} far-LOD), ${st.before} → ${st.after} instances, ${st.ms} ms`);
+    }
   }
   onShot(fn) { (this.shotHooks ||= []).push(fn); }
 
@@ -232,7 +255,9 @@ export class Engine {
   renderSample(i, { jitter = true, softShadows = this.quality.softShadows } = {}) {
     const dof = this.shot?.dof;
     if (jitter) this._jitter(i, dof);
+    updateShadowView(this.camera, SUN.dir, this.quality.shadowMaxFar);
     this.lighting.update(softShadows && jitter ? [halton(i + 1, 11), halton(i + 1, 13)] : null);
+    fitCascades(this.lighting.csm, this.camera);
     this.pipeline.addSample(this.scene, this.camera);
     if (jitter) this._unjitter();
   }

@@ -2,7 +2,7 @@
 // 归属：chinese-arch 代理。其他模块只引用，不修改。
 //
 //   import { lacquerMaterial } from '../materials/lacquer.js';
-//   lacquerMaterial({ color: 'red' })   // 'red' | 'green' | 'dark' | 'black' | 'wood' | 'gold'
+//   lacquerMaterial({ color: 'red' })   // 'red' | 'green' | 'dark' | 'black' | 'wood' | 'gold' | 'white'
 //   lacquerMaterial({ color: 'red', vertexColors: true })  // 顶点色再乘一层（同一网格多种漆色）
 //
 // 世界空间程序化：一麻五灰地仗上的漆面——整体轻微褪色（上部受晒更淡、下部更脏）、细碎龟裂纹、
@@ -19,6 +19,8 @@ export const LACQUER_COLORS = {
   wood: { c: [0.20, 0.12, 0.07], rough: 0.68, fade: 0.5 },
   blue: { c: [0.03, 0.07, 0.17], rough: 0.45, fade: 0.8 },
   gold: { c: [0.85, 0.62, 0.30], rough: 0.32, fade: 0.2, metal: 1 },
+  // 第 3 轮：白漆（上下天光平坐栏杆等，略带暖灰的铅粉白）
+  white: { c: [0.6, 0.58, 0.53], rough: 0.5, fade: 0.35 },
 };
 
 const HEAD = /* glsl */ `

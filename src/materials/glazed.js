@@ -46,6 +46,29 @@ void cnFrame(vec3 N, out vec3 T, out vec3 B){
   float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
   T *= im; B *= im;
 }
+// 勾头 / 滴水的浮雕高度（uv 为构件局部坐标；kind：aux.y = 1 勾头，2 滴水）
+float cnWaH(vec2 q, float kind){
+  if (kind < 1.5) {
+    float r = length(q), a = atan(q.y, q.x);
+    float h = smoothstep(0.83, 0.89, r) * (1.0 - smoothstep(0.96, 1.0, r));              // 边轮
+    float ca = (fract(a * 18.0 / 6.2831853) - 0.5) * 6.2831853 / 18.0 * r;
+    h += 0.8 * smoothstep(0.075, 0.035, length(vec2(r - 0.73, ca)));                    // 连珠
+    h += 0.5 * smoothstep(0.6, 0.57, r) * smoothstep(0.53, 0.56, r);                    // 内圈细棱
+    float c = 1.0 - smoothstep(0.0, 0.45, r);
+    h += 0.9 * c * c;                                                                    // 当心隆起
+    h += 0.4 * smoothstep(0.52, 0.25, r) * smoothstep(0.08, 0.2, r) * (0.5 + 0.5 * sin(a * 3.0 + r * 11.0)); // 卷云纹
+    return h;
+  }
+  float y = clamp(q.y, 0.0, 1.0), ax = abs(q.x);
+  float hw = y < 0.32 ? 1.0 : y < 0.52 ? mix(1.0, 0.9, (y - 0.32) / 0.2) : y < 0.6 ? mix(0.9, 0.74, (y - 0.52) / 0.08) : y < 0.72 ? mix(0.74, 0.62, (y - 0.6) / 0.12)
+    : y < 0.76 ? mix(0.62, 0.44, (y - 0.72) / 0.04) : y < 0.86 ? mix(0.44, 0.3, (y - 0.76) / 0.1) : y < 0.9 ? mix(0.3, 0.14, (y - 0.86) / 0.04) : mix(0.14, 0.0, (y - 0.9) / 0.1);
+  float e = min(hw - ax, y * 1.4);
+  float h = smoothstep(0.0, 0.05, e) * (1.0 - smoothstep(0.1, 0.16, e));              // 边缘起线
+  float rc = length(vec2(q.x * 0.8, y - 0.42));
+  h += 0.8 * smoothstep(0.3, 0.12, rc);                                                  // 当心团花
+  h += 0.4 * smoothstep(0.03, 0.0, abs(rc - 0.36)) * step(0.15, e);                      // 团花外圈
+  return h;
+}
 `;
 
 const COLOR = /* glsl */ `
@@ -98,6 +121,11 @@ const COLOR = /* glsl */ `
     float j = smoothstep(0.03, 0.0, fv) + smoothstep(0.97, 1.0, fv) * 0.5;
     c = mix(c, vec3(0.22, 0.21, 0.19), j * 0.55);
   }
+  if (part > 2.5 && vCgAux.y > 0.5) {
+    // 勾头/滴水：浮雕凹处略暗（积尘），凸处釉厚略亮
+    float hh = cnWaH(vCnUv, vCgAux.y);
+    c *= 0.8 + 0.25 * clamp(hh, 0.0, 1.0);
+  }
   // 沿坡流下的雨痕与积尘（沿瓦垄方向拉长）
   float streak = cgN4(vec3(vCnUv.x * 2.3, vCnUv.y * 0.16, uTP.w)).x;
   float dust = smoothstep(0.45, 0.85, streak) * 0.5 + smoothstep(0.55, 0.9, mi.y) * 0.4;
@@ -134,6 +162,13 @@ const NORMAL = /* glsl */ `
       g.y = (smoothstep(0.0, 0.03, fv) - smoothstep(0.03, 0.07, fv)) * 2.0;
     }
     vec3 n = (g.x * T + g.y * B) * 0.35 * fadeD;
+    if (part > 2.5 && vCgAux.y > 0.5) {
+      // 勾头 / 滴水浮雕：对高度场做中心差分
+      vec2 q = vCnUv; float e = 0.02;
+      float hx = cnWaH(q + vec2(e, 0.0), vCgAux.y) - cnWaH(q - vec2(e, 0.0), vCgAux.y);
+      float hy = cnWaH(q + vec2(0.0, e), vCgAux.y) - cnWaH(q - vec2(0.0, e), vCgAux.y);
+      n = -(hx * T + hy * B) / (2.0 * e) * 0.07 * (1.0 - smoothstep(30.0, 90.0, dist));
+    }
     vec4 mi = cgN4(cgP * 9.0);
     n += (mi.xyz - 0.5) * (cnTileGlazed > 0.5 ? 0.03 : 0.12);
     cgBump = n - cgN * dot(n, cgN);

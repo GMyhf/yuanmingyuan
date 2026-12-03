@@ -292,6 +292,42 @@ export function stairs(kit, x, z, rotY, w, yTop, yBot, o = {}) {
   return n * tread;
 }
 
+// ------------------------------------------------------------------ 垂带栏杆踏跺、栏杆留口
+/** 踏跺 + 两侧垂带上的斜置汉白玉栏杆（ref5 水中亭各向踏跺） */
+export function railStairs(kit, x, z, rotY, w, yTop, yBot) {
+  const L2 = stairs(kit, x, z, rotY, w, yTop, Math.max(yBot, -0.05), { cheeks: true });
+  const fx = Math.sin(rotY), fz = Math.cos(rotY), sx = Math.cos(rotY), sz = -Math.sin(rotY);
+  const yb = Math.max(yBot, 0.05) + 0.03;
+  for (const s of [-1, 1]) {
+    const o = s * (w / 2 + 0.25);
+    const a = [x + sx * o, z + sz * o], b = [a[0] + fx * L2, a[1] + fz * L2];
+    const yAt = (px, pz) => { const t = Math.min(1, Math.max(0, ((px - a[0]) * fx + (pz - a[1]) * fz) / L2)); return yTop + 0.03 + (yb - yTop - 0.03) * t; };
+    balustrade(kit, [a, b], yAt, { h: 0.85, spacing: 1.2 });
+  }
+  return L2;
+}
+
+/** 在折线上按若干 [点, 半宽] 断开，返回多段折线（用于栏杆留口） */
+export function splitAt(path, gaps) {
+  // 先把折线按 0.5 m 采样，再删去落在缺口内的点
+  const pts = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i], b = path[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+    for (let k = 0; k < n; k++) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, i]);
+  }
+  pts.push([...path[path.length - 1], path.length - 2]);
+  const out = [];
+  let cur = [];
+  for (const p of pts) {
+    const inGap = gaps.some(([c, hw]) => Math.hypot(p[0] - c[0], p[1] - c[1]) < hw);
+    if (inGap) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+    // 只保留原折点与段端点，减少望柱数量：同段内只记首尾
+    if (cur.length >= 2 && cur[cur.length - 1][2] === p[2] && cur[cur.length - 2][2] === p[2]) cur[cur.length - 1] = p; else cur.push(p);
+  }
+  if (cur.length > 1) out.push(cur);
+  return out.map((c) => c.map(([x, z]) => [x, z]));
+}
 // ------------------------------------------------------------------ 桥
 /** 平桥（石板桥面 + 石墩 + 栏杆）：a→b，宽 w，桥面高 y */
 export function flatBridge(kit, a, b, y, w, o = {}) {

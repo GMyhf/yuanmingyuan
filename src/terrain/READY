@@ -1,0 +1,6 @@
+terrain r1 就绪。稳定 API：
+- src/world/heightfield.js：heightAt / normalAt / slopeAt / waterSDF / isWater / sdPolygon / distPolyline / sdEllipse / sdRoundRect / farLand（原签名不变）
+  新增：waterSDFExact、waterGrid()、revetAt(x,z)（0..1 驳岸权重）、padSD(x,z,maxD)、padMask、PADS（建筑台地）、hillsAt(x,z)、groundAt(x,z)（未下挖水体的地坪）、
+        gardenSD(x,z)、mountainEnvelope、setFarGrid、CHANGCHUN / QICHUN / PONDS（长春园、绮春园、园内小池水体形）
+- engine.registry.terrain：{ shores, revetments, trails, pads, hills, sites:{yuquanPagoda, wanshoushan}, heightAt, waterSDF, revetAt, groundAt, maskTexture, maskBox }
+- engine.footprints：湖滨土路以 tag 'trail' 登记（半宽 1.3 m）

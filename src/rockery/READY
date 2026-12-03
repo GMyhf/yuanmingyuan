@@ -1,0 +1,7 @@
+叠石库 API 已稳定（rockery 第 1 轮）：
+  src/rockery/library.js  loadLibrary(qualityName) → 变体组
+  src/rockery/batch.js    RockBatch（实例收集 → InstancedMesh）
+  src/rockery/compose.js  revetment / shoreCluster / taihuGroup / yellowBand / yellowPile / steps
+  src/rockery/taihu.js    buildTaihu(seed, {kind, height})；src/rockery/blocks.js buildBlock(seed, {type, size})
+  src/materials/stone.js  taihuMaterial / huangshiMaterial / qingshiMaterial
+挂点：engine.slots.rock.push({ pos, size, kind: peak|group|lump|yellow })

@@ -1,0 +1,335 @@
+// 福海景区材质（福海模块私有）。
+// 汉白玉台基直接用共享的 marbleMaterial；驳岸石、铺地、园土是本模块自有材质。
+// 琉璃瓦 / 木作油饰彩画 / 墙体：arch-cn 的 glazed.js / painted.js / lacquer.js / brick.js 就绪前的临时实现，
+// 全部世界空间程序化，依赖几何上的 aux(vec4) 属性（语义见各材质注释）。
+import * as THREE from 'three';
+import { proceduralMaterial, cached } from '../../core/materials.js';
+import { marbleMaterial, AUX_VERTEX_HEAD, AUX_VERTEX_PRE } from '../../materials/marble.js';
+import { goldMaterial } from '../../materials/metal.js';
+
+const AUX_FRAG = /* glsl */ `varying vec4 vCgAux;\n`;
+
+// ------------------------------------------------------------------ 调色板 id（aux.w）
+// 琉璃瓦色：0 黄  1 绿  2 蓝  3 灰筒瓦  4 紫（翠蓝偏紫，方壶后楼）
+export const TILE = { yellow: 0, green: 1, blue: 2, gray: 3, purple: 4 };
+// 木作：0 朱红柱  1 绿窗框  2 旋子彩画梁枋  3 椽望（檐下）  4 斗拱层  5 槅扇（棂心）  6 博缝/山花板  7 室内暗部  8 红栏杆  9 墨绿挂落
+export const TIMBER = { column: 0, frame: 1, beam: 2, rafter: 3, bracket: 4, lattice: 5, board: 6, dark: 7, rail: 8, fret: 9 };
+// 墙：0 红墙  1 白粉墙  2 青砖  3 虎皮石  4 墙帽灰瓦
+export const WALL = { red: 0, white: 1, brick: 2, rubble: 3, cap: 4 };
+
+/** 汉白玉（台基、栏杆、桥、踏跺）：维护良好的鼎盛期，几乎无地衣 */
+export function marble() {
+  return cached('fuhai:marble', () => marbleMaterial({
+    variant: 'polished', tint: 0xf4f1ea, seed: 3,
+    overrides: { weather: 0.35, lichen: 0.06, streaks: 0.4, warmth: 0.12, rough: 0.5, polish: 0.35, veins: 0.5, chips: 0.25 },
+  }));
+}
+
+export function gold() { return cached('fuhai:gold', () => goldMaterial({ wear: 0.25 })); }
+
+// ------------------------------------------------------------------ 驳岸石
+// aux.x = 沿岸弧长 (m)，aux.y = 相对墙顶的深度 (m，向下为正)，aux.z = 1 压面石 / 0 墙身，aux.w = 风格（0 青石条石，1 虎皮乱石）
+export function revetment() {
+  return cached('fuhai:revet', () => proceduralMaterial({
+    name: 'fuhaiRevetment',
+    params: { color: 0xffffff, roughness: 0.85 },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE, head: AUX_FRAG + /* glsl */`
+      // 条石砌块：返回 (到缝距离, 石块 id)
+      vec2 fhCourse(vec2 uv, float h, float len){
+        float row = floor(uv.y / h);
+        float off = cgHash11(row * 7.13) * len;
+        float lenR = len * (0.75 + 0.5 * cgHash11(row * 3.7 + 1.0));
+        float u = uv.x + off;
+        float col = floor(u / lenR);
+        vec2 f = vec2(fract(u / lenR) * lenR, fract(uv.y / h) * h);
+        float d = min(min(f.x, lenR - f.x), min(f.y, h - f.y));
+        return vec2(d, cgHash12(vec2(col, row)));
+      }`,
+    color: /* glsl */`
+      vec2 uv = vec2(vCgAux.x, -vCgAux.y);
+      float style = vCgAux.w;
+      vec2 c;
+      if (style < 0.5) c = fhCourse(uv, 0.42, 1.25);
+      else { vec3 v = cgVoronoi2(uv * 2.6); c = vec2((v.y - v.x) * 0.22, v.z); }
+      float joint = 1.0 - smoothstep(0.012, 0.035, c.x);
+      vec3 base = mix(vec3(0.17, 0.18, 0.18), vec3(0.25, 0.25, 0.24), c.y);
+      if (style > 0.5) base = mix(vec3(0.17, 0.15, 0.12), vec3(0.27, 0.24, 0.19), c.y);
+      float n = cgVfbm2(cgP.xz * 0.7 + cgP.y, 3);
+      base *= 0.82 + 0.3 * n;
+      if (vCgAux.z > 0.5) { base = mix(vec3(0.24, 0.245, 0.24), vec3(0.31, 0.31, 0.30), c.y) * (0.9 + 0.15 * n); joint *= 0.6; }
+      vec3 mortar = vec3(0.33, 0.33, 0.31);
+      if (style > 0.5) mortar = vec3(0.36, 0.35, 0.32);
+      vec3 col = mix(base, mortar, joint * 0.85);
+      // 水线附近：湿暗、藻绿；水下更暗
+      float wet = 1.0 - smoothstep(0.05, 0.45, cgP.y);
+      col = mix(col, col * vec3(0.45, 0.5, 0.42), wet * 0.8);
+      float algae = smoothstep(0.35, 0.0, abs(cgP.y - 0.08)) * (0.5 + 0.5 * cgVnoise2(cgP.xz * 2.0));
+      col = mix(col, vec3(0.06, 0.09, 0.05), algae * 0.5);
+      // 雨渍竖条
+      float streak = cgVnoise2(vec2(vCgAux.x * 3.0, cgP.y * 0.3)) * smoothstep(0.0, 0.6, vCgAux.y);
+      col *= 1.0 - 0.18 * streak * (1.0 - vCgAux.z);
+      diffuseColor.rgb = col;`,
+    roughness: /* glsl */`roughnessFactor = mix(0.88, 0.45, 1.0 - smoothstep(0.0, 0.4, cgP.y));`,
+    normal: /* glsl */`
+      vec2 uv = vec2(vCgAux.x, -vCgAux.y);
+      float e = 0.02;
+      float s0, sx, sy;
+      if (vCgAux.w < 0.5) { s0 = fhCourse(uv, 0.42, 1.25).x; sx = fhCourse(uv + vec2(e, 0.0), 0.42, 1.25).x; sy = fhCourse(uv + vec2(0.0, e), 0.42, 1.25).x; }
+      else { vec3 a = cgVoronoi2(uv * 2.6); vec3 b = cgVoronoi2((uv + vec2(e, 0.0)) * 2.6); vec3 c = cgVoronoi2((uv + vec2(0.0, e)) * 2.6);
+             s0 = (a.y - a.x) * 0.22; sx = (b.y - b.x) * 0.22; sy = (c.y - c.x) * 0.22; }
+      float h0 = smoothstep(0.0, 0.05, s0), hx = smoothstep(0.0, 0.05, sx), hy = smoothstep(0.0, 0.05, sy);
+      vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), cgN) + 1e-4);
+      vec3 Bv = normalize(cross(cgN, T));
+      cgBump = -(T * (hx - h0) + Bv * (hy - h0)) / e * 0.025;`,
+  }));
+}
+
+// ------------------------------------------------------------------ 地面：方砖铺地 / 园土草地 / 卵石
+// aux.w：0 方砖（尺二方砖，斜铺/正铺由 aux.z 决定）  1 园土草地  2 条石甬路（aux.x 沿路向）  3 卵石花街
+export function ground() {
+  return cached('fuhai:ground', () => proceduralMaterial({
+    name: 'fuhaiGround',
+    params: { color: 0xffffff, roughness: 0.9 },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE, head: AUX_FRAG,
+    color: /* glsl */`
+      float kind = vCgAux.w;
+      vec3 col;
+      float n = cgVfbm2(cgP.xz * 0.35, 4), n2 = cgVnoise2(cgP.xz * 3.1);
+      if (kind < 0.5) {
+        float ang = vCgAux.z;
+        vec2 p = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * cgP.xz / 0.62;
+        vec2 f = fract(p), id = floor(p);
+        float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+        float j = 1.0 - smoothstep(0.015, 0.04, d);
+        float h = cgHash12(id);
+        col = mix(vec3(0.20, 0.205, 0.20), vec3(0.27, 0.27, 0.26), h) * (0.85 + 0.3 * n);
+        col = mix(col, vec3(0.33, 0.32, 0.30), j * 0.7);
+        col = mix(col, col * vec3(0.8, 0.9, 0.75), smoothstep(0.55, 0.8, n) * 0.4); // 苔痕
+      } else if (kind < 1.5) {
+        vec3 grass = mix(vec3(0.055, 0.085, 0.03), vec3(0.10, 0.12, 0.045), n);
+        grass = mix(grass, vec3(0.13, 0.12, 0.06), smoothstep(0.6, 0.9, n2) * 0.5);
+        vec3 soil = vec3(0.15, 0.12, 0.085);
+        col = mix(grass, soil, smoothstep(0.62, 0.8, cgVfbm2(cgP.xz * 0.9 + 3.0, 3)) * 0.7);
+      } else if (kind < 2.5) {
+        vec2 p = vec2(vCgAux.x / 1.1, vCgAux.y / 0.55);
+        p.x += cgHash11(floor(p.y)) * 0.7;
+        vec2 f = fract(p), id = floor(p);
+        float d = min(min(f.x * 1.1, (1.0 - f.x) * 1.1), min(f.y * 0.55, (1.0 - f.y) * 0.55));
+        float j = 1.0 - smoothstep(0.01, 0.03, d);
+        col = mix(vec3(0.24, 0.24, 0.23), vec3(0.32, 0.315, 0.30), cgHash12(id)) * (0.85 + 0.25 * n);
+        col = mix(col, vec3(0.14, 0.14, 0.13), j * 0.7);
+      } else {
+        vec3 v = cgVoronoi2(cgP.xz * 9.0);
+        float pebble = smoothstep(0.02, 0.12, v.y - v.x);
+        vec3 pc = mix(vec3(0.30, 0.29, 0.27), vec3(0.52, 0.50, 0.46), v.z);
+        col = mix(vec3(0.18, 0.17, 0.15), pc, pebble);
+        // 花街纹样：方格菱形分隔的瓦条
+        vec2 g = abs(fract(cgP.xz / 1.6 + 0.5) - 0.5);
+        float lineD = min(abs(g.x - g.y), min(g.x, g.y));
+        col = mix(col, vec3(0.16, 0.16, 0.16), 1.0 - smoothstep(0.012, 0.03, lineD));
+      }
+      diffuseColor.rgb = col;`,
+    roughness: /* glsl */`roughnessFactor = vCgAux.w > 0.5 && vCgAux.w < 1.5 ? 0.95 : 0.82;`,
+  }));
+}
+
+// ------------------------------------------------------------------ 琉璃瓦（临时，arch-cn glazed.js 就绪后替换）
+// aux.x = 沿檐方向坐标 (m)，aux.y = 沿坡向上距离 (m)，aux.z = 到侧边（戗脊/垂脊/博缝）的距离 (m)，
+// aux.w = 瓦色 id + 8 × 剪边色 id（剪边色 = 瓦色时无剪边）；aux.w ≥ 64 = 屋脊（实心脊筒，不做瓦垄）
+export function glazed() {
+  return cached('fuhai:glazed', () => proceduralMaterial({
+    name: 'fuhaiGlazedTile',
+    params: { color: 0xffffff, roughness: 0.32, metalness: 0.0 },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE, head: AUX_FRAG + /* glsl */`
+      vec3 fhTile(float id){
+        if (id < 0.5) return vec3(0.55, 0.37, 0.055);
+        if (id < 1.5) return vec3(0.075, 0.23, 0.11);
+        if (id < 2.5) return vec3(0.035, 0.085, 0.24);
+        if (id < 3.5) return vec3(0.115, 0.118, 0.12);
+        return vec3(0.12, 0.07, 0.20);
+      }
+      float fhGlossy(float id){ return id > 2.5 && id < 3.5 ? 0.0 : 1.0; }`,
+    color: /* glsl */`
+      float w = vCgAux.w;
+      float ridge = step(63.5, w); w = mod(w, 64.0);
+      float base = mod(w, 8.0), trim = floor(w / 8.0);
+      float useTrim = (1.0 - ridge) * step(0.5, abs(trim - base)) * (1.0 - step(0.6, vCgAux.y) * step(0.55, vCgAux.z));
+      float id = useTrim > 0.5 ? trim : base;
+      if (ridge > 0.5) id = base;
+      vec3 c = fhTile(id);
+      // 瓦垄：筒瓦（凸）与板瓦沟（凹，暗）
+      float sp = 0.34;
+      float ph = fract(vCgAux.x / sp);
+      float tube = smoothstep(0.0, 0.32, 0.5 - abs(ph - 0.5));   // 1 = 筒瓦脊线
+      float course = fract(vCgAux.y / 0.27);
+      vec2 tid = vec2(floor(vCgAux.x / sp), floor(vCgAux.y / 0.27));
+      float h = cgHash12(tid);
+      float n = cgVfbm2(cgP.xz * 0.25 + cgP.y * 0.1, 3);
+      if (ridge < 0.5) {
+        c *= mix(0.55, 1.0, tube) * (0.88 + 0.22 * h) * (0.9 + 0.2 * n);
+        c *= 1.0 - 0.25 * smoothstep(0.85, 1.0, course) * (1.0 - tube);
+        // 檐口勾头滴水一排略暗
+        c *= mix(0.75, 1.0, smoothstep(0.0, 0.25, vCgAux.y));
+      } else {
+        c *= 0.95 + 0.1 * n;
+      }
+      // 轻微积尘（灰黄），只在朝上的面
+      float dust = smoothstep(0.55, 0.95, cgN.y) * (0.25 + 0.35 * n) * fhGlossy(id);
+      c = mix(c, vec3(0.30, 0.27, 0.21), dust * 0.25);
+      diffuseColor.rgb = c;`,
+    roughness: /* glsl */`
+      float w = mod(vCgAux.w, 64.0); float b = mod(w, 8.0);
+      float ph = fract(vCgAux.x / 0.34);
+      float tube = smoothstep(0.0, 0.32, 0.5 - abs(ph - 0.5));
+      roughnessFactor = (b > 2.5 && b < 3.5) ? 0.82 : mix(0.5, 0.22, tube);`,
+    normal: /* glsl */`
+      if (vCgAux.w < 63.5) {
+        float sp = 0.34;
+        float ph = fract(vCgAux.x / sp) - 0.5;
+        // 筒瓦截面近似半圆：坡度 = d(height)/du
+        float slope = -sign(ph) * smoothstep(0.05, 0.3, abs(ph)) * (1.0 - smoothstep(0.32, 0.5, abs(ph))) * 2.2;
+        float slope2 = (fract(vCgAux.y / 0.27) > 0.88 ? 0.5 : 0.0);
+        vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), cgN) + vec3(1e-4, 0.0, 0.0));
+        vec3 D = normalize(cross(cgN, T));
+        cgBump = (T * slope + D * slope2) * 0.35;
+      }`,
+  }));
+}
+
+// ------------------------------------------------------------------ 木作油饰与彩画（临时，arch-cn painted.js / lacquer.js 就绪后替换）
+// aux.x = 沿构件长度 (m)，aux.y = 垂直/横向坐标 (m)，aux.z = 构件长度 (m)（彩画分段用），aux.w = TIMBER id
+export function timber() {
+  return cached('fuhai:timber', () => proceduralMaterial({
+    name: 'fuhaiTimber',
+    params: { color: 0xffffff, roughness: 0.55 },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE, head: AUX_FRAG + /* glsl */`
+      const vec3 RED = vec3(0.35, 0.05, 0.03);
+      const vec3 QING = vec3(0.03, 0.12, 0.22);
+      const vec3 LV = vec3(0.05, 0.22, 0.12);
+      const vec3 JIN = vec3(0.62, 0.42, 0.12);`,
+    color: /* glsl */`
+      float id = vCgAux.w;
+      float u = vCgAux.x, v = vCgAux.y, L = max(vCgAux.z, 0.01);
+      float n = cgVfbm2(cgP.xz * 0.8 + cgP.y * 0.5, 3);
+      vec3 c;
+      if (id < 0.5) { c = RED * (0.88 + 0.22 * n); }
+      else if (id < 1.5) { c = LV * (0.85 + 0.25 * n); }
+      else if (id < 2.5) {
+        // 旋子彩画：两端箍头（青绿相间），中间枋心（青/绿交替），金线分界
+        float e = min(u, L - u);
+        float seg = e < 0.35 ? 0.0 : (e < L * 0.28 ? 1.0 : 2.0);
+        float band = floor(v / 0.3);
+        float alt = mod(band + seg, 2.0);
+        c = mix(QING, LV, alt);
+        if (seg > 1.5) c = mix(QING, LV, mod(band, 2.0)) * 1.05;
+        // 旋花（找头部分的圆形）
+        if (seg > 0.5 && seg < 1.5) { vec2 q = vec2(fract(u / 0.6) - 0.5, fract(v / 0.3) - 0.5); float r = length(q * vec2(1.0, 2.0)); c = mix(c, mix(QING, vec3(0.5), 0.25), smoothstep(0.32, 0.28, r) * smoothstep(0.12, 0.16, r)); }
+        float gl = min(abs(e - 0.35), abs(e - L * 0.28));
+        gl = min(gl, abs(fract(v / 0.3 + 0.5) - 0.5) * 0.3);
+        c = mix(c, JIN, 1.0 - smoothstep(0.012, 0.03, gl));
+      }
+      else if (id < 3.5) {
+        float r = fract(u / 0.32);
+        float raf = smoothstep(0.08, 0.14, r) * smoothstep(0.62, 0.56, r);
+        c = mix(RED * 0.8, mix(LV, QING, step(0.5, fract(u / 0.64))) * 0.9, raf);
+        c = mix(c, JIN * 0.7, step(0.0, -v) * step(v, -0.0) * 0.0);
+      }
+      else if (id < 4.5) {
+        // 斗拱层：青绿斗拱块 + 红垫栱板
+        float r = fract(u / 1.0);
+        float blk = smoothstep(0.1, 0.15, r) * smoothstep(0.6, 0.55, r);
+        float tier = fract(v / 0.22);
+        c = mix(RED * 0.7, mix(QING, LV, step(0.5, tier)), blk);
+        c = mix(c, JIN, (1.0 - smoothstep(0.01, 0.03, abs(tier - 0.5))) * blk * 0.6);
+      }
+      else if (id < 5.5) {
+        // 槅扇：外框红、绦环板/裙板、上部棂心（步步锦格），格内糊纸透暗
+        vec2 p = vec2(u, v);
+        float pw = 0.9; // 扇宽
+        float fu = fract(u / pw) * pw;
+        float fr = min(fu, pw - fu);
+        float H = vCgAux.z;
+        float frame = 1.0 - step(0.06, fr);
+        float upper = step(H * 0.42, v) * step(v, H - 0.12);
+        vec2 g = fract(vec2(u / 0.15, v / 0.2));
+        float bar = 1.0 - step(0.12, min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)));
+        vec3 paper = vec3(0.09, 0.07, 0.05);
+        c = RED * 0.9;
+        if (upper > 0.5) c = mix(paper, RED * 0.85, bar);
+        if (frame > 0.5) c = RED;
+        // 裙板上金色团花
+        float qun = step(0.12, v) * step(v, H * 0.32);
+        vec2 q = vec2(fr - pw * 0.25, v - H * 0.2);
+        c = mix(c, JIN, qun * (1.0 - smoothstep(0.1, 0.12, length(q * vec2(1.0, 0.8)))) * 0.6);
+      }
+      else if (id < 6.5) {
+        c = RED;
+        float ed = min(v, 0.5);
+        c = mix(c, JIN, (1.0 - smoothstep(0.03, 0.06, abs(v - 0.08))) * 0.8);
+        // 山花金色绶带纹
+        vec2 q = vec2(fract(u / 0.8) - 0.5, fract(v / 0.8) - 0.5);
+        c = mix(c, JIN, (1.0 - smoothstep(0.18, 0.22, length(q))) * smoothstep(0.1, 0.14, length(q)) * 0.7);
+      }
+      else if (id < 7.5) { c = vec3(0.025, 0.02, 0.018); }
+      else if (id < 8.5) { c = RED * (0.9 + 0.2 * n); }
+      else {
+        // 挂落（楣子）：绿地金线回纹
+        vec2 g = fract(vec2(u / 0.25, v / 0.25));
+        float bar = 1.0 - step(0.15, min(min(g.x, 1.0 - g.x), min(g.y, 1.0 - g.y)));
+        c = mix(LV * 0.6, JIN * 0.7, bar * 0.5);
+      }
+      diffuseColor.rgb = c;`,
+    roughness: /* glsl */`float id = vCgAux.w; roughnessFactor = id < 0.5 || (id > 7.5 && id < 8.5) ? 0.42 : (id > 6.5 && id < 7.5 ? 0.95 : 0.6);`,
+  }));
+}
+
+// ------------------------------------------------------------------ 墙
+// aux.x = 沿墙 (m)，aux.y = 高度 (m)，aux.w = WALL id
+export function walls() {
+  return cached('fuhai:walls', () => proceduralMaterial({
+    name: 'fuhaiWalls',
+    params: { color: 0xffffff, roughness: 0.9 },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE, head: AUX_FRAG,
+    color: /* glsl */`
+      float id = vCgAux.w;
+      float n = cgVfbm2(cgP.xz * 0.4 + cgP.y * 0.7, 4);
+      float n2 = cgVnoise2(vec2(vCgAux.x * 4.0, vCgAux.y * 0.6));
+      vec3 c;
+      if (id < 0.5) { c = vec3(0.30, 0.065, 0.04) * (0.85 + 0.3 * n); c *= 1.0 - 0.15 * n2 * smoothstep(1.5, 0.0, vCgAux.y); }
+      else if (id < 1.5) {
+        c = vec3(0.55, 0.545, 0.51) * (0.88 + 0.18 * n); c *= 1.0 - 0.2 * n2 * smoothstep(1.2, 0.0, vCgAux.y);
+        // 下碱（青砖裙肩）
+        if (vCgAux.y < 0.85) {
+          vec2 p = vec2(vCgAux.x / 0.29, vCgAux.y / 0.075); p.x += 0.5 * mod(floor(p.y), 2.0);
+          vec2 f = fract(p);
+          float j = 1.0 - smoothstep(0.03, 0.09, min(min(f.x, 1.0 - f.x) * 3.9, min(f.y, 1.0 - f.y)));
+          c = mix(vec3(0.15, 0.16, 0.16) * (0.85 + 0.3 * cgHash12(floor(p))), vec3(0.38, 0.38, 0.36), j * 0.6);
+        }
+      }
+      else if (id < 2.5) {
+        vec2 p = vec2(vCgAux.x / 0.29, vCgAux.y / 0.075);
+        p.x += 0.5 * mod(floor(p.y), 2.0);
+        vec2 f = fract(p);
+        float j = 1.0 - smoothstep(0.03, 0.09, min(min(f.x, 1.0 - f.x) * 3.9, min(f.y, 1.0 - f.y)));
+        c = vec3(0.16, 0.17, 0.17) * (0.85 + 0.3 * cgHash12(floor(p)) ) * (0.9 + 0.2 * n);
+        c = mix(c, vec3(0.42, 0.42, 0.40), j * 0.6);
+      }
+      else if (id < 3.5) {
+        vec3 v = cgVoronoi2(vec2(vCgAux.x, vCgAux.y) * 2.8);
+        float j = 1.0 - smoothstep(0.03, 0.09, v.y - v.x);
+        c = mix(vec3(0.17, 0.15, 0.12), vec3(0.27, 0.24, 0.19), v.z) * (0.85 + 0.25 * n);
+        c = mix(c, vec3(0.38, 0.37, 0.34), j);
+      }
+      else { c = vec3(0.11, 0.115, 0.12) * (0.9 + 0.2 * n); }
+      diffuseColor.rgb = c;`,
+  }));
+}
+
+/** 灯笼/匾额等发光点缀的金属件之外的通用暗色（门洞内部） */
+export function voidMat() {
+  return cached('fuhai:void', () => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x050403, roughness: 1 });
+    m.name = 'fuhaiVoid';
+    return m;
+  });
+}

@@ -1,5 +1,10 @@
+// 石作材质：汉白玉 / 青白石（圆明园），以及从 athenaion 移植的大理石预设。
+// 归属：xiyanglou 代理（arch-cn 等也会引用：保持导出签名与旧预设向后兼容）。
+//   marbleMaterial({ variant: 'hanbaiyu' })   汉白玉：维护良好、偏冷的洁白石（台基、栏板、西洋楼立面）
+//   marbleMaterial({ variant: 'qingbaishi' }) 青白石：青灰色石材（阶条、地栿、铺地、勒脚）
+//   marbleMaterial({ variant: 'hanbaiyuCarved' }) 雕刻件：同汉白玉，缝隙脏污更重（浮雕、柱头）
+// 以下为 athenaion 原说明（英文）：
 // Weathered white marble — the stone of every temple, column, pedestal and ruin.
-// OWNER: arch/temple agent. Others import, never edit (ask in your report).
 //
 //   import { marbleMaterial } from '../materials/marble.js';
 //   const m = marbleMaterial({ variant: 'weathered' });   // 'weathered' | 'polished' | 'ruined' | 'mossy' | 'interior'
@@ -335,6 +340,10 @@ const PRESETS = {
   ruined: { weather: 1.0, lichen: 1.0, moss: 0.25, streaks: 1.0, rough: 0.78, polish: 0.0, veins: 0.6, chips: 1.0, warmth: 0.45, crust: 0.85 },
   mossy: { weather: 1.0, lichen: 0.9, moss: 0.75, streaks: 1.0, rough: 0.82, polish: 0.0, veins: 0.5, chips: 1.0, warmth: 0.35, wet: 0.15, crust: 0.5 },
   interior: { weather: 0.5, lichen: 0.3, moss: 0.0, streaks: 0.4, rough: 0.7, polish: 0.1, veins: 0.6, chips: 0.3, warmth: 0.2, dark: 0.35 },
+  // 圆明园（乾隆鼎盛期，维护良好）：轻度做旧，几乎无地衣，无黄斑；颜色由默认 tint 校到美术圣经的目标反照率
+  hanbaiyu: { weather: 0.22, lichen: 0.08, moss: 0.0, streaks: 0.28, rough: 0.5, polish: 0.3, veins: 0.45, chips: 0.15, warmth: 0.0, tint: [0.945, 0.985, 1.05] },
+  hanbaiyuCarved: { weather: 0.3, lichen: 0.1, moss: 0.0, streaks: 0.35, rough: 0.56, polish: 0.15, veins: 0.3, chips: 0.2, warmth: 0.0, tint: [0.93, 0.975, 1.045] },
+  qingbaishi: { weather: 0.35, lichen: 0.12, moss: 0.0, streaks: 0.3, rough: 0.66, polish: 0.1, veins: 0.25, chips: 0.25, warmth: 0.0, tint: [0.56, 0.63, 0.70] },
 };
 
 let _dummy3D = null;
@@ -362,7 +371,7 @@ export function aoUniforms(ao) {
 
 /**
  * @param {object} o
- * @param {'weathered'|'polished'|'ruined'|'mossy'|'interior'} [o.variant='weathered']
+ * @param {'weathered'|'polished'|'ruined'|'mossy'|'interior'|'hanbaiyu'|'hanbaiyuCarved'|'qingbaishi'} [o.variant='weathered']
  * @param {number|string|THREE.Color} [o.tint]  multiplies albedo (default white)
  * @param {object} [o.ao] AO volume (src/arch/ao.js)
  * @param {boolean} [o.vertexColors] multiply by the geometry's `color` attribute
@@ -374,7 +383,7 @@ export function aoUniforms(ao) {
  */
 export function marbleMaterial(o = {}) {
   const P = { wet: 0, dark: 0, ...(PRESETS[o.variant || 'weathered'] || PRESETS.weathered), ...(o.overrides || {}) };
-  const tint = new THREE.Color(o.tint ?? 0xffffff);
+  const tint = o.tint != null ? new THREE.Color(o.tint) : P.tint ? new THREE.Color(P.tint[0], P.tint[1], P.tint[2]) : new THREE.Color(0xffffff);
   const uniforms = {
     uMTint: { value: new THREE.Vector3(tint.r, tint.g, tint.b) },
     uMP: { value: new THREE.Vector4(P.weather, P.lichen, P.moss, P.streaks) },

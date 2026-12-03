@@ -1,3 +1,6 @@
+// 叶片 + 树皮材质族（归属：vegetation；其他模块可引用）。移植自 athenaion（MIT），改为北京乡土树种：
+//   针叶：bai（侧柏/桧柏）、pine（油松）、baipi（白皮松）；阔叶：willow（垂柳）、huai（国槐）、elm（榆）、
+//   ginkgo（银杏）、wutong（梧桐）、peach（桃杏）、bamboo（竹）、shrub（灌木）。
 // Foliage + bark material family (owned by the vegetation agent; others may import).
 //
 //   foliageMaterials(species)  → { blob, card }  opaque clump material and alpha-tested card material
@@ -104,7 +107,8 @@ const FOL_AO = /* glsl */ `
 cgAO = mix(0.45, 1.0, clamp(vFol.x, 0.0, 1.0)) * uAmb;
 // foliage: rough, sub-pixel leaves → much weaker sky reflection than a smooth surface
 reflectedLight.indirectSpecular *= 0.3 * cgAO;
-reflectedLight.directSpecular *= 0.6;
+// 叶片卡片的边缘法线在逆光时会产生白色闪点：直射高光压到很弱
+reflectedLight.directSpecular *= 0.22;
 `;
 
 // cheap sun transmission through thin outer foliage (back-lit glow)
@@ -126,13 +130,21 @@ const FOL_EMISSIVE = /* glsl */ `
 // r5b (colour): base albedo / ambient / interior darkening lowered (≈ ×0.7 gain, ×0.85 amb, ×0.8 deepK; ×0.62 made near shaded cypresses read black, shot 6): graded foliage
 // was OkLab L 0.36-0.47 vs refs 0.21-0.33 and the grade had to pull greens down; sunlit tips of broadleaf / shrubs warmer
 // and more saturated (vegetation request), less blue in the crown interiors
+// 每个树种：color × 图集 × gain ≈ 线性反照率；柳/槐偏黄绿，松柏偏蓝黑绿（ART_BIBLE：0.04–0.15）
 const SPECIES = {
-  cypress: { relief: 0.6, amb: 1.0, gain: 3.0, up: 0.18, color: '#aaa996', rough: 0.8, tip: [1.45, 1.25, 0.6], deep: [1.0, 0.95, 0.78], dry: [1.1, 1.0, 0.8], tipAmt: 0.9, deepK: 0.42, transl: 0.5, vari: 1.25 },
-  olive: { amb: 1.1, gain: 1.2, up: 0.3, color: '#86847a', rough: 0.62, tip: [1.12, 1.1, 0.98], deep: [0.85, 0.95, 1.0], dry: [1.08, 1.04, 0.9], tipAmt: 0.45, deepK: 0.38, transl: 0.55, vari: 0.7 },
-  broad: { amb: 1.1, gain: 2.2, up: 0.3, color: '#8e9470', rough: 0.6, tip: [1.4, 1.3, 0.68], deep: [0.8, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.75, deepK: 0.36, transl: 0.7, vari: 0.9 },
-  pine: { amb: 1.1, gain: 1.3, up: 0.3, color: '#929a78', rough: 0.7, tip: [1.2, 1.15, 0.85], deep: [0.8, 0.95, 0.92], dry: [1.1, 1.0, 0.8], tipAmt: 0.55, deepK: 0.34, transl: 0.5, vari: 0.8 },
-  shrub: { amb: 1.1, gain: 2.3, up: 0.3, color: '#8a9270', rough: 0.72, tip: [1.4, 1.3, 0.68], deep: [0.8, 0.95, 0.9], dry: [1.15, 1.02, 0.75], tipAmt: 0.75, deepK: 0.34, transl: 0.5, vari: 1.0 },
+  bai: { relief: 0.6, amb: 1.0, gain: 2.6, up: 0.18, color: '#a3a896', rough: 0.8, tip: [1.35, 1.3, 0.75], deep: [0.95, 1.0, 0.95], dry: [1.08, 1.02, 0.85], tipAmt: 0.85, deepK: 0.42, transl: 0.45, vari: 1.1 },
+  pine: { amb: 1.05, gain: 1.65, up: 0.3, color: '#949e86', rough: 0.7, tip: [1.25, 1.22, 0.8], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.82], tipAmt: 0.6, deepK: 0.34, transl: 0.45, vari: 0.8 },
+  baipi: { amb: 1.05, gain: 1.9, up: 0.3, color: '#9aa68a', rough: 0.7, tip: [1.25, 1.22, 0.85], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.85], tipAmt: 0.6, deepK: 0.36, transl: 0.45, vari: 0.8 },
+  willow: { amb: 1.1, gain: 1.35, up: 0.35, color: '#a8ac86', rough: 0.6, tip: [1.3, 1.25, 0.7], deep: [0.85, 0.95, 0.85], dry: [1.12, 1.05, 0.8], tipAmt: 0.7, deepK: 0.4, transl: 0.85, vari: 0.8 },
+  huai: { amb: 1.1, gain: 2.0, up: 0.3, color: '#9aa07a', rough: 0.6, tip: [1.38, 1.3, 0.7], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.75, deepK: 0.36, transl: 0.7, vari: 0.9 },
+  elm: { amb: 1.1, gain: 2.0, up: 0.3, color: '#949a74', rough: 0.6, tip: [1.35, 1.28, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.12, 1.02, 0.78], tipAmt: 0.7, deepK: 0.36, transl: 0.65, vari: 0.9 },
+  ginkgo: { amb: 1.1, gain: 1.4, up: 0.3, color: '#9aa47e', rough: 0.55, tip: [1.3, 1.28, 0.72], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.06, 0.78], tipAmt: 0.7, deepK: 0.38, transl: 0.8, vari: 0.8 },
+  wutong: { amb: 1.1, gain: 1.7, up: 0.3, color: '#9ca27c', rough: 0.55, tip: [1.3, 1.26, 0.72], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.04, 0.8], tipAmt: 0.7, deepK: 0.36, transl: 0.85, vari: 0.85 },
+  peach: { amb: 1.1, gain: 1.7, up: 0.3, color: '#a0a49c', rough: 0.6, tip: [1.15, 1.15, 1.0], deep: [0.85, 0.95, 0.9], dry: [1.05, 1.0, 0.95], tipAmt: 0.5, deepK: 0.4, transl: 0.7, vari: 0.9 },
+  bamboo: { amb: 1.1, gain: 1.6, up: 0.3, color: '#a0a87e', rough: 0.55, tip: [1.3, 1.26, 0.7], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.05, 0.75], tipAmt: 0.7, deepK: 0.38, transl: 0.85, vari: 0.9 },
+  shrub: { amb: 1.1, gain: 2.1, up: 0.3, color: '#8a9270', rough: 0.72, tip: [1.38, 1.3, 0.7], deep: [0.8, 0.95, 0.9], dry: [1.15, 1.02, 0.75], tipAmt: 0.75, deepK: 0.34, transl: 0.5, vari: 1.0 },
 };
+SPECIES.thicket = SPECIES.shrub;
 
 const _cache = new Map();
 
@@ -148,14 +160,14 @@ function folUniforms(sp) {
 }
 
 /**
- * @param {string} species cypress | olive | broad | pine | shrub
+ * @param {string} species 见 SPECIES
  * @param {THREE.Texture} map atlas
  * @returns {{blob: THREE.Material, card: THREE.Material}}
  */
 export function foliageMaterials(species, map) {
   const key = 'fol:' + species + ':' + map.uuid;
   if (_cache.has(key)) return _cache.get(key);
-  const sp = SPECIES[species] || SPECIES.broad;
+  const sp = SPECIES[species] || SPECIES.huai;
   const mk = (card) => {
     const m = proceduralMaterial({
       name: `foliage-${species}-${card ? 'card' : 'blob'}`,
@@ -200,7 +212,7 @@ vec2 vgD = vgCam.xz; float vgL = length(vgD); vgD = vgL > 1e-4 ? vgD / vgL : vec
 vec3 vgRight = vec3(vgD.y, 0.0, -vgD.x);
 transformed = vec3(0.0, position.y, 0.0) + vgRight * position.x;
 float vgU = aAux.x, vgV = aAux.y;
-float vgCv = uBBShape > 1.5 ? 0.82 : uBBShape > 0.5 ? 0.6 : 0.5;          // crown centre height
+float vgCv = uBBShape > 5.5 ? 0.55 : uBBShape > 4.5 ? 0.6 : uBBShape > 3.5 ? 0.62 : uBBShape > 2.5 ? 0.5 : uBBShape > 1.5 ? 0.72 : uBBShape > 0.5 ? 0.6 : 0.5;          // crown centre height
 vec3 vgN = normalize(vgRight * vgU * 0.85 + vec3(0.0, 0.25 + 1.1 * (vgV - vgCv), 0.0) + vec3(vgD.x, 0.0, vgD.y) * 0.55);
 objectNormal = vgN;
 transformedNormal = vgN;
@@ -217,25 +229,51 @@ vFol = vec4(uBBShape < 0.5 ? 0.28 + 0.42 * vgV : 0.4 + 0.55 * smoothstep(0.0, 0.
 vAux = aAux;
 `;
 
+// 剪影：0 尖塔/火焰（桧柏、侧柏）1 团状（槐、榆、梧桐、桃杏）2 平顶层片（油松）3 矮丘（灌木）
+//       4 垂柳（圆顶 + 垂到低处的柳丝裙）5 竹丛（上部散开的羽状）6 卵圆尖顶（银杏、白皮松）
 const BB_SHAPE = /* glsl */ `
 {
   float u = vAux.x, v = vAux.y;
   float n = cgVnoise2(vec2(u * 2.6, v * (uBBShape < 0.5 ? 9.0 : 4.0)) + cgSeed * 37.0);
   float a;
-  if (uBBShape < 0.5) {            // cypress flame
-    float w = 0.98 * pow(sin(3.14159 * min(1.0, v * 0.82 + 0.08)), 0.5) * (1.0 - 0.42 * v);
+  if (uBBShape < 0.5) {
+    float w = 0.98 * pow(sin(3.14159 * min(1.0, v * 0.82 + 0.08)), 0.5) * (1.0 - 0.55 * v);
     a = step(abs(u), w * (0.78 + 0.4 * n));
-  } else if (uBBShape < 1.5) {     // rounded broadleaf / olive dome on a short trunk
+  } else if (uBBShape < 1.5) {
+    float n2 = cgVnoise2(vec2(u * 7.0, v * 7.0) + cgSeed * 19.0);
     float d = length(vec2(u, (v - 0.6) / 0.42));
-    a = max(step(d, 0.9 + 0.28 * (n - 0.5)), step(abs(u), 0.07) * step(v, 0.3));
-    if (d > 0.9 + 0.28 * (n - 0.5)) diffuseColor.rgb *= 0.45;
-  } else if (uBBShape < 2.5) {     // umbrella pine: flat crown on a tall bare trunk
-    float d = length(vec2(u, (v - 0.84) / 0.17));
-    a = max(step(d, 0.92 + 0.3 * (n - 0.5)), step(abs(u), 0.05) * step(v, 0.75));
-    if (d > 0.92 + 0.3 * (n - 0.5)) diffuseColor.rgb *= 0.45;
-  } else {                          // low mound (shrub / thicket)
+    float edge = 0.88 + 0.34 * (n - 0.5) + 0.16 * (n2 - 0.5);
+    a = max(step(d, edge), step(abs(u), 0.07) * step(v, 0.3));
+    if (d > edge) diffuseColor.rgb *= 0.45;
+  } else if (uBBShape < 2.5) {
+    // 油松：几层扁平的叶片（层片状），树干在层间露出
+    float tier = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float cy = 0.86 - fk * 0.2, hw = 0.95 - fk * 0.12 + 0.1 * cgHash12(vec2(cgSeed * 7.0, fk));
+      float off = (cgHash12(vec2(fk, cgSeed * 3.0)) - 0.5) * 0.5;
+      float d = length(vec2((u - off * 0.4) / hw, (v - cy) / 0.085));
+      tier = max(tier, step(d, 0.95 + 0.4 * (n - 0.5)));
+    }
+    a = max(tier, step(abs(u + 0.06 * sin(v * 6.0 + cgSeed * 5.0)), 0.05) * step(v, 0.85));
+    if (tier < 0.5) diffuseColor.rgb *= 0.45;
+  } else if (uBBShape < 3.5) {
     float d = length(vec2(u, v / 0.95));
     a = step(d, 0.88 + 0.3 * (n - 0.5));
+  } else if (uBBShape < 4.5) {
+    // 垂柳：上半圆顶，下半竖向的柳丝条（锯齿状下缘）
+    float d = length(vec2(u, (v - 0.62) / 0.4));
+    float strands = cgVnoise2(vec2(u * 14.0 + cgSeed * 11.0, 0.5));
+    float skirt = step(abs(u), 0.92) * step(0.12 + 0.45 * strands * (1.0 - abs(u) * 0.6), v) * step(v, 0.7);
+    a = max(max(step(d, 0.92 + 0.22 * (n - 0.5)), skirt), step(abs(u), 0.06) * step(v, 0.4));
+  } else if (uBBShape < 5.5) {
+    // 竹丛：秆基收拢，中上部蓬松，顶端圆收
+    float w = mix(0.3, 0.95, smoothstep(0.0, 0.5, v)) * (1.0 - 0.85 * smoothstep(0.72, 1.0, v));
+    a = step(abs(u), w * (0.75 + 0.45 * n));
+  } else {
+    // 卵圆尖顶
+    float w = 0.95 * pow(sin(3.14159 * min(1.0, v * 0.95 + 0.04)), 0.7) * (1.0 - 0.25 * v);
+    a = max(step(abs(u), w * (0.8 + 0.35 * n)) * step(0.18, v), step(abs(u), 0.06) * step(v, 0.3));
   }
   diffuseColor.a = a;
 }
@@ -245,18 +283,18 @@ const BB_HEAD = /* glsl */ `
 uniform float uBBShape;
 `;
 
+const BB_SHAPES = { bai: 0, huai: 1, elm: 1, wutong: 1, peach: 1, pine: 2, shrub: 3, thicket: 3, willow: 4, bamboo: 5, ginkgo: 6, baipi: 6 };
 /** far-LOD impostor material for a species (shares the foliage colour pipeline) */
 export function billboardMaterial(species, map) {
   const key = 'bb:' + species + ':' + map.uuid;
   if (_cache.has(key)) return _cache.get(key);
-  const spKey = species === 'thicket' ? 'shrub' : species;
-  const sp = SPECIES[spKey] || SPECIES.broad;
-  const shape = species === 'cypress' ? 0 : species === 'pine' ? 2 : species === 'shrub' || species === 'thicket' ? 3 : 1;
+  const sp = SPECIES[species] || SPECIES.huai;
+  const shape = BB_SHAPES[species] ?? 1;
   const u = folUniforms(sp);
   u.uBBShape = { value: shape };
   const m = proceduralMaterial({
     name: `foliage-${species}-bb`,
-    params: { color: col(sp.color), roughness: sp.rough, metalness: 0, map, side: THREE.DoubleSide, alphaTest: 0.5, vertexColors: false },
+    params: { color: col(sp.color), roughness: Math.max(0.9, sp.rough), metalness: 0, map, side: THREE.DoubleSide, alphaTest: 0.5, vertexColors: false },
     uniforms: u,
     vertexHead: VERT_HEAD + 'uniform float uBBShape;\n',
     vertexPre: BB_VERT,
@@ -272,14 +310,22 @@ export function billboardMaterial(species, map) {
   return m;
 }
 
+// a 亮面、b 次色、c 裂隙色、lichen 地衣/斑块色；scale = 纹理密度（环向, 纵向，每米）；plates 片状程度；
+// patchy > 0：白皮松那样的迷彩剥落斑块；nodes > 0：竹节间距（米）
 const BARK = {
-  // a: lit base, b: secondary, c: fissure colour, lichen
-  olive: { a: '#706a5f', b: '#575046', c: '#221d18', lichen: '#a29d86', scale: [5.0, 1.4], plates: 0.25, gnarl: 1.0, rough: 0.92 },
-  broad: { a: '#5b5248', b: '#463d34', c: '#1d1915', lichen: '#9c9a84', scale: [9.0, 3.0], plates: 0.6, gnarl: 0.4, rough: 0.9 },
-  pine: { a: '#7a5a44', b: '#5a4232', c: '#211a15', lichen: '#8f8a76', scale: [3.0, 1.6], plates: 1.0, gnarl: 0.2, rough: 0.88 },
-  cypress: { a: '#6a5a4b', b: '#4f4136', c: '#241d17', lichen: '#9a9580', scale: [12.0, 0.8], plates: 0.0, gnarl: 0.3, rough: 0.9 },
-  shrub: { a: '#5a4f42', b: '#433a30', c: '#1e1a15', lichen: '#8a8670', scale: [10.0, 3.0], plates: 0.3, gnarl: 0.2, rough: 0.9 },
+  pine: { a: '#685044', b: '#4a3830', c: '#2a201a', lichen: '#7a7266', scale: [5.0, 2.6], plates: 0.7, rough: 0.9 },
+  baipi: { a: '#d2cdbd', b: '#8e9a80', c: '#4a4a3c', lichen: '#a88f68', scale: [2.2, 1.4], plates: 0.9, patchy: 1, rough: 0.8 },
+  bai: { a: '#6e6253', b: '#4f453a', c: '#221d18', lichen: '#8e8a78', scale: [12.0, 0.8], plates: 0.0, rough: 0.9 },
+  willow: { a: '#5e574c', b: '#46403a', c: '#1c1915', lichen: '#8e8c78', scale: [6.0, 1.0], plates: 0.15, rough: 0.92 },
+  huai: { a: '#4e4840', b: '#3a352f', c: '#181512', lichen: '#8c8a76', scale: [7.0, 1.4], plates: 0.35, rough: 0.92 },
+  elm: { a: '#56504a', b: '#403a34', c: '#1a1714', lichen: '#8c8a76', scale: [8.0, 1.6], plates: 0.3, rough: 0.92 },
+  ginkgo: { a: '#6a645a', b: '#4e4a42', c: '#1e1c18', lichen: '#9a9682', scale: [7.0, 1.2], plates: 0.25, rough: 0.9 },
+  wutong: { a: '#74806a', b: '#5e6a54', c: '#3a4034', lichen: '#9aa088', scale: [3.0, 1.0], plates: 0.05, rough: 0.7 },
+  peach: { a: '#5a3a32', b: '#432a25', c: '#1e1412', lichen: '#7e6e62', scale: [9.0, 6.0], plates: 0.2, rough: 0.7 },
+  bamboo: { a: '#7d8c46', b: '#5f7034', c: '#3c4424', lichen: '#a6a46a', scale: [4.0, 0.5], plates: 0.0, nodes: 0.32, rough: 0.45 },
+  shrub: { a: '#5a4f42', b: '#433a30', c: '#1e1a15', lichen: '#8a8670', scale: [10.0, 3.0], plates: 0.3, rough: 0.9 },
 };
+BARK.thicket = BARK.shrub;
 
 const BARK_HEAD = /* glsl */ `
 varying vec4 vFol;
@@ -290,6 +336,8 @@ uniform vec3 uBarkC;
 uniform vec3 uLichen;
 uniform vec2 uBarkScale;
 uniform float uPlates;
+uniform float uPatchy;
+uniform float uNodes;
 float vgBarkH(vec2 b){
   // b.x around (m), b.y along (m)
   vec3 v = cgVoronoi2(vec2(b.x * uBarkScale.x, b.y * uBarkScale.y));
@@ -313,6 +361,18 @@ c = mix(c, uLichen, smoothstep(0.62, 0.78, li) * 0.55);
 // moss/damp near the root and on the underside
 float base = 1.0 - smoothstep(0.0, 0.18, vFol.w);
 c = mix(c, c * vec3(0.55, 0.62, 0.42), base * 0.6 * smoothstep(0.3, 0.7, cgVnoise2(b * 5.0)));
+if (uPatchy > 0.0) {
+  // 白皮松：大块剥落斑（灰白 / 灰绿 / 赭黄），斑块边缘暗线
+  vec3 pv = cgVoronoi2(vec2(b.x * 3.4, b.y * 2.2) + 5.0);
+  vec3 pc = pv.z < 0.4 ? uBarkA : pv.z < 0.75 ? uBarkB : uLichen;
+  c = mix(c, pc * (0.9 + 0.2 * cgVnoise2(b * 9.0)), uPatchy * smoothstep(0.02, 0.12, pv.y - pv.x));
+}
+if (uNodes > 0.0) {
+  // 竹节：节环略亮略凸，节下一圈白粉
+  float f = fract(b.y / uNodes);
+  c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.025, f)) + 0.18 * (1.0 - smoothstep(0.0, 0.08, abs(f - 0.04)));
+  c = mix(c, vec3(0.55, 0.56, 0.48), 0.3 * smoothstep(0.96, 1.0, f));
+}
 c *= 0.9 + 0.2 * cgSeed;
 c *= mix(0.55, 1.0, clamp(vFol.x, 0.0, 1.0));
 diffuseColor.rgb = c;
@@ -340,7 +400,7 @@ cgAO = mix(0.4, 1.0, smoothstep(0.05, 0.5, vgBarkH(vAux))) * mix(0.5, 1.0, clamp
 export function barkMaterial(species) {
   const key = 'bark:' + species;
   if (_cache.has(key)) return _cache.get(key);
-  const b = BARK[species] || BARK.broad;
+  const b = BARK[species] || BARK.huai;
   const m = proceduralMaterial({
     name: `bark-${species}`,
     params: { color: 0xffffff, roughness: b.rough, metalness: 0 },
@@ -349,6 +409,7 @@ export function barkMaterial(species) {
       uBarkA: { value: srgbVec(b.a) }, uBarkB: { value: srgbVec(b.b) }, uBarkC: { value: srgbVec(b.c) },
       uLichen: { value: srgbVec(b.lichen) },
       uBarkScale: { value: new THREE.Vector2(...b.scale) }, uPlates: { value: b.plates },
+      uPatchy: { value: b.patchy || 0 }, uNodes: { value: b.nodes || 0 },
     },
     vertexHead: VERT_HEAD,
     vertexPre: VERT_WIND,

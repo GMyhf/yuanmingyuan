@@ -1,0 +1,287 @@
+// 喷泉水花 / 水雾 / 落水白沫：实例化软粒子，全部喷泉一次 draw call。
+// 着色方法移植改写自 athenaion src/water/mist.js（MIT）：世界空间噪声决定密度（重叠的粒子融成一团，
+// 不像贴片），太阳按 Henyey-Greenstein 相函数前向散射 + 天空环境光，预乘 alpha 输出并套用大气透视。
+//
+// 粒子种类（iP.w）：
+//   0 水滴拖影 —— 沿速度方向拉长的细亮线（运动模糊），弹道运动
+//   1 水花团   —— 颗粒状的破碎水团（水柱顶部、破碎段）
+//   2 细雾     —— 大而淡的雾团，随风缓慢漂移、上升
+//   3 溅起水滴 —— 从落水点向上抛出的短命水滴
+//   4 白沫     —— 贴在水面的水平白沫圈（随寿命扩散、破碎）
+// 每个粒子循环寿命（确定性：只取决于 engine.time）；iW.xy 是寿命中可见的区间（例如竖直水柱的水滴只在接近顶点后才出现）。
+import * as THREE from 'three';
+import { ATMO_GLSL, atmoUniforms } from '../core/atmosphere.js';
+import { NOISE_GLSL } from '../core/glsl.js';
+import { SKY } from '../core/sky.js';
+import { G, posAt } from './jets.js';
+
+const VERT = /* glsl */`
+attribute vec3 iPos;   // 发射点
+attribute vec4 iV;     // 初速度 xyz (m/s), 尺寸 (m)
+attribute vec4 iP;     // 寿命 (s), 相位, 种子, 种类
+attribute vec4 iW;     // 可见区间起, 止, 密度, 重力倍数
+uniform float uTime;
+uniform vec3 uWind;
+uniform float uPixK;     // 一个像素在单位距离处的世界尺寸
+varying vec2 vUv; varying vec3 vW; varying vec3 vL; varying float vA; varying float vSeed; varying float vAge; varying float vKind; varying float vSize; varying vec2 vSun2;
+uniform vec3 uSunDir;
+void main(){
+  float life = max(iP.x, 0.05);
+  float age = fract(uTime / life + iP.y);
+  float t = age * life;
+  float kind = iP.w;
+  float g = ${G.toFixed(2)} * iW.w;
+  vec3 c = iPos + iV.xyz * t + vec3(0.0, -0.5 * g * t * t, 0.0);
+  if (kind > 1.5 && kind < 2.5) c += uWind * t + vec3(0.0, 0.25 * t, 0.0);
+  float size = iV.w;
+  if (kind > 0.5 && kind < 1.5) size *= 0.6 + 0.9 * age;
+  if (kind > 1.5 && kind < 2.5) size *= 0.7 + 0.8 * age;
+  vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+  vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+  vec2 q = position.xy;
+  // 三种几何一律算出，再按种类选（白沫面片朝下、拖影面片是镜像基：材质必须双面）
+  float isF = step(3.5, kind);
+  float isS = (1.0 - isF) * clamp(step(kind, 0.5) + step(2.5, kind) * step(kind, 3.5), 0.0, 1.0);
+  float isP = 1.0 - isF - isS;
+  // 白沫：水平面上的方片
+  float sF = size * (0.55 + 0.6 * age);
+  vec3 wpF = c + vec3(q.x * sF, 0.0, q.y * sF);
+  // 拖影：沿屏幕上的速度方向拉长（曝光时间内的位移 + 水滴本身大小）；细于 1.2 像素时放宽、按比例降低不透明度
+  vec3 vel = iV.xyz + vec3(0.0, -g * t, 0.0);
+  vec3 vv = (viewMatrix * vec4(vel, 0.0)).xyz;
+  vec2 ax = normalize(vv.xy + vec2(1e-4, 0.0));
+  vec3 dA = right * ax.x + up * ax.y, dS = right * -ax.y + up * ax.x;
+  float pix = length(c - cameraPosition) * uPixK;
+  float wEff = max(size, pix * 1.2);
+  float sLen = max(size * 1.5 + length(vv.xy) * 0.009, pix * 2.5);
+  vec3 wpS = c + dA * q.y * sLen + dS * q.x * wEff;
+  // 水花 / 雾：转动的面片
+  float ang = iP.z * 6.2831 + age * (iP.z - 0.5) * 1.5;
+  float ca = cos(ang), sa = sin(ang);
+  vec2 rq = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y);
+  vec3 wpP = c + right * rq.x * size + up * rq.y * size;
+  vec3 wp = wpF * isF + wpS * isS + wpP * isP;
+  float wk = mix(1.0, size / wEff, isS);
+  size = sF * isF + wEff * isS + size * isP;
+  vW = wp; vL = wp - iPos; vUv = position.xy * 2.0; vSeed = iP.z; vAge = age; vKind = kind; vSize = size;
+  float vis = smoothstep(iW.x, iW.x + 0.06, age) * (1.0 - smoothstep(iW.y - 0.08, iW.y, age));
+  float fin = kind > 1.5 && kind < 2.5 ? smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.45, 1.0, age)) : 1.0;
+  vA = iW.z * vis * fin * wk;
+  vec3 sv = (viewMatrix * vec4(normalize(uSunDir), 0.0)).xyz;
+  vSun2 = sv.xy;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+#ifndef SPRAY_DEBUG
+  if (vA < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+#endif
+}
+`;
+
+const FRAG = /* glsl */`
+${ATMO_GLSL}
+${NOISE_GLSL}
+uniform float uTime;
+uniform vec3 uSunIrr;
+uniform vec3 uSkyAmb;
+uniform vec4 uK;        // x 总不透明度, y 太阳增益, z 天空增益, w 白沫增益
+varying vec2 vUv; varying vec3 vW; varying vec3 vL; varying float vA; varying float vSeed; varying float vAge; varying float vKind; varying float vSize; varying vec2 vSun2;
+void main(){
+  float r2 = dot(vUv, vUv);
+  float a, lit = 1.0;
+  if (vKind > 3.5) {
+    // 白沫圈：中心翻涌、外圈破碎成泡沫纹
+    float r = sqrt(r2);
+    vec2 p = vL.xz * (6.0 / max(vSize, 0.2));
+    float n = cgVfbm2(p + vec2(vSeed * 13.0, uTime * 0.3), 4);
+    float n2 = cgVnoise2(p * 3.3 - vec2(uTime * 0.5, vSeed * 7.0));
+    float ring = smoothstep(0.35, 0.75, r + (n - 0.5) * 0.5) * (1.0 - smoothstep(0.75, 1.0, r + (n - 0.5) * 0.3));
+    float core = 1.0 - smoothstep(0.0, 0.45, r + (n - 0.5) * 0.4);
+    a = (core * 0.9 + ring * 0.6) * smoothstep(0.35, 0.65, n * 0.7 + n2 * 0.5) * (1.0 - vAge * 0.6);
+    a *= uK.w;
+    lit = 0.85;
+  } else if (vKind < 0.5 || (vKind > 2.5 && vKind < 3.5)) {
+    // 水滴拖影：细亮芯，两端渐细
+    // 一簇水滴：沿拖影方向串成几颗亮珠
+    float across = vUv.x, along = vUv.y;
+    float beads = 0.45 + 0.55 * cgVnoise2(vec2(vSeed * 37.0, along * 2.5 + vSeed * 11.0));
+    a = exp(-across * across * 4.0) * (1.0 - along * along) * beads * 1.6;
+    lit = 1.0;
+  } else {
+    if (r2 > 1.0) discard;
+    float f = (vKind < 1.5 ? 2.6 : 1.6) / max(vSize, 0.1);
+    vec3 np = vL * f + vec3(vSeed * 17.3, -uTime * 0.4 - vAge * 1.3, vSeed * 5.1);
+    float n = cgVfbm3(np, 4);
+    float n2 = cgVnoise3(np * 3.2 + vec3(0.0, uTime * 0.5, 0.0));
+    float billow = n * 0.75 + n2 * 0.25;
+    float dn = billow - r2 * (vKind < 1.5 ? 0.6 : 0.55) - vAge * (vKind < 1.5 ? 0.25 : 0.3) - (vKind < 1.5 ? 0.18 : 0.12);
+    float body = smoothstep(1.0, 0.75, r2);
+    // 水花：颗粒状（一簇小水滴），不是棉花团
+    a = vKind < 1.5 ? smoothstep(-0.05, 0.35, dn) * (0.6 + 0.4 * smoothstep(0.3, 0.8, cgVfbm3(np * 3.0, 2))) : smoothstep(-0.12, 0.4, dn);
+    a *= body;
+    float sl = length(vSun2);
+    float side = dot(vUv, vSun2 / max(sl, 1e-3)) * min(sl * 1.4, 1.0);
+    lit = clamp(0.65 + 0.35 * side + 0.5 * (billow - 0.55), 0.2, 1.0);
+    if (vKind > 1.5) lit = 0.75 + 0.25 * lit;
+  }
+  a *= vA * uK.x;
+  float dc = distance(cameraPosition, vW);
+  a *= smoothstep(0.3, 1.5, dc);
+#ifndef SPRAY_DEBUG
+  if (a < 0.002) discard;
+#endif
+  vec3 V = normalize(cameraPosition - vW);
+  float mu = dot(-V, normalize(uSunDir));
+  float gg = 0.65;
+  float hg = (1.0 - gg * gg) / pow(max(1.0 + gg * gg - 2.0 * gg * mu, 1e-3), 1.5) / 12.566;
+  vec3 sun = uSunIrr * 0.08;
+  vec3 col = uSkyAmb * uK.z * (0.8 + 0.4 * lit) + sun * uK.y * ((0.1 + 0.3 * lit) + min(2.0 * hg, 1.6));
+  vec3 A = atmoApply(vec3(0.0), vW);
+  vec3 B = atmoApply(vec3(1.0), vW) - A;
+  gl_FragColor = vec4(col * a * B + A * a, a);
+#ifdef SPRAY_DEBUG
+  gl_FragColor = vec4(vKind < 0.5 ? vec3(1,0,0) : vKind < 1.5 ? vec3(0,1,0) : vKind < 2.5 ? vec3(0,0,1) : vKind < 3.5 ? vec3(1,1,0) : vec3(1,0,1), 1.0) * (vA > 0.001 ? 1.0 : 0.3);
+#endif
+}
+`;
+
+/** 粒子收集器 */
+export class SprayBuilder {
+  constructor() { this.items = []; }
+  add(p) { this.items.push(p); }
+
+  /** 按一股已求解的喷泉生成水滴、水花、雾、溅水、白沫 */
+  addJet(J, rng, density = 1) {
+    const h = J.height;
+    const gauss = () => rng.gauss(0, 1);
+    const jitterV = (v, ang, sp) => {
+      const s = 1 + gauss() * sp;
+      return [v[0] * s + gauss() * ang * Math.hypot(...v), v[1] * s + gauss() * ang * 0.5 * Math.hypot(...v), v[2] * s + gauss() * ang * Math.hypot(...v)];
+    };
+    const flight = (p0y, v, lvl) => { const a = 0.5 * G, b = -v[1], c = lvl - p0y; const d = b * b - 4 * a * c; return d < 0 ? 0.3 : (-b + Math.sqrt(d)) / (2 * a); };
+    const spd = Math.hypot(...J.v0);
+    // 叠落：中央水柱的水滴落回盘中（盘沿高度），不是落到池面
+    const lvlC = J.kind === 'tier' ? J.lipY : J.level;
+    const big = J.kind === 'vertical' || J.kind === 'tier';
+    // ---- 水滴拖影
+    const nD = Math.round(Math.min(900, (big ? 120 + 90 * h : 50 + 30 * spd * J.T)) * density);
+    for (let i = 0; i < nD; i++) {
+      const src = J.kind === 'spray' ? J.subs[i % J.subs.length].v0 : J.v0;
+      // 竖直水柱：速度略分散 → 顶部散开成"菜花"，回落形成外鞘
+      const v = jitterV(src, big ? 0.035 : 0.022, big ? 0.06 : 0.03);
+      const T = flight(J.p0[1], v, lvlC);
+      const apex = Math.max(0, v[1] / G) / T;
+      const start = big ? apex * rng.range(0.55, 0.85) : rng.range(0.3, 0.6);
+      this.add({ pos: J.p0, vel: v, size: rng.range(0.01, 0.022) * (big ? 1.5 : 1), life: T, phase: rng.random(), seed: rng.random(), kind: 0, vis: [start, 0.985], density: rng.range(0.55, 1.0) });
+    }
+    // ---- 水花团（破碎段、顶部）
+    const nP = Math.round((big ? 8 + 4 * h : 4 + 3 * spd * J.T) * density);
+    for (let i = 0; i < nP; i++) {
+      const v = jitterV(J.kind === 'spray' ? J.subs[i % J.subs.length].v0 : J.v0, big ? 0.03 : 0.02, 0.05);
+      const T = flight(J.p0[1], v, lvlC);
+      const apex = Math.max(0, v[1] / G) / T;
+      const start = big ? apex * rng.range(0.7, 0.95) : rng.range(0.45, 0.75);
+      this.add({ pos: J.p0, vel: v, size: (big ? 0.16 + 0.04 * h : 0.08 + 0.015 * spd) * rng.range(0.7, 1.3), life: T, phase: rng.random(), seed: rng.random(), kind: 1, vis: [start, 0.97], density: rng.range(0.12, 0.28) });
+    }
+    // ---- 细雾：顶部与落水点
+    const nM = Math.round((big ? 3 + 1.2 * h : 2 + spd * 0.2) * density);
+    for (let i = 0; i < nM; i++) {
+      const atTop = big && i % 2 === 0;
+      const base = atTop ? posAt(J.p0, J.v0, J.apexT) : J.land;
+      const p = [base[0] + rng.gauss(0, 0.25 + 0.05 * h), base[1] + (atTop ? -0.3 * rng.random() * h * 0.3 : 0.1), base[2] + rng.gauss(0, 0.25 + 0.05 * h)];
+      this.add({ pos: p, vel: [rng.gauss(0, 0.1), 0.05, rng.gauss(0, 0.1)], size: (0.5 + 0.12 * h) * rng.range(0.8, 1.4), life: rng.range(5, 9), phase: rng.random(), seed: rng.random(), kind: 2, vis: [0, 1], density: (big ? 0.07 : 0.05) * rng.range(0.6, 1.2), gravity: 0 });
+    }
+    // ---- 落水溅起的水滴与白沫
+    const lands = [];
+    if (J.kind === 'spray') for (const S of J.subs) lands.push(posAt(J.p0, S.v0, S.T));
+    else if (J.kind === 'tier') {
+      // 水帘落水线：一圈，并在帘下加下落的水滴
+      const rr = J.rim + J.overV * J.fallT, n = Math.max(6, Math.round(rr * 8));
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + J.seed; lands.push([J.p0[0] + Math.cos(a) * rr, J.level, J.p0[2] + Math.sin(a) * rr]); }
+      const nV = Math.round((40 + 60 * J.rim) * density);
+      for (let i = 0; i < nV; i++) {
+        const a = rng.random() * Math.PI * 2, ov = J.overV * rng.range(0.8, 1.25);
+        this.add({ pos: [J.p0[0] + Math.cos(a) * J.rim, J.lipY, J.p0[2] + Math.sin(a) * J.rim], vel: [Math.cos(a) * ov, rng.range(-0.2, 0.05), Math.sin(a) * ov], size: rng.range(0.006, 0.012), life: J.fallT * 1.05, phase: rng.random(), seed: rng.random(), kind: 0, vis: [0.35, 0.97], density: rng.range(0.4, 0.8) });
+      }
+    }
+    else lands.push(J.land);
+    if (big && J.kind === 'vertical') { // 竖直水柱回落成一圈
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + J.seed; const rr = 0.05 + h * 0.04; lands.push([J.land[0] + Math.cos(a) * rr, J.level, J.land[2] + Math.sin(a) * rr]); }
+    }
+    const impactV = Math.sqrt(2 * G * Math.max(0.2, (big ? h : 0) + J.p0[1] - J.level));
+    for (const L of lands) {
+      const nS = Math.round((8 + impactV * 2) * density / Math.sqrt(lands.length));
+      for (let i = 0; i < nS; i++) {
+        const vy = rng.range(0.6, 1.0) * Math.min(3.2, 0.25 * impactV + 0.4) * (J.hit ? 0.5 : 1);
+        const a = rng.random() * Math.PI * 2, vh = rng.range(0.15, 0.6) * vy;
+        this.add({ pos: [L[0] + rng.gauss(0, 0.03), L[1], L[2] + rng.gauss(0, 0.03)], vel: [Math.cos(a) * vh, vy, Math.sin(a) * vh], size: rng.range(0.008, 0.016), life: J.hit ? Math.sqrt(2 * Math.max(0.2, L[1] - J.level) / G) + vy / G : (2 * vy) / G, phase: rng.random(), seed: rng.random(), kind: 3, vis: [0.02, 0.97], density: rng.range(0.4, 0.9) });
+      }
+      if (J.hit) {
+        // 射在铜像身上：溅成一团水花，并顺着身体滴落
+        for (let i = 0; i < 3; i++) this.add({ pos: [L[0] + rng.gauss(0, 0.04), L[1] + rng.gauss(0, 0.04), L[2] + rng.gauss(0, 0.04)], vel: [rng.gauss(0, 0.2), rng.range(0.0, 0.4), rng.gauss(0, 0.2)], size: 0.1, life: rng.range(0.4, 0.8), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 1], density: 0.5, gravity: 0.5 });
+        continue;
+      }
+      const fr = (0.12 + 0.03 * impactV) * (big ? 1.6 : 1);
+      for (let i = 0; i < 2; i++) this.add({ pos: [L[0], J.level + 0.012, L[2]], vel: [0, 0, 0], size: fr * (i ? 1.6 : 1), life: i ? 3.5 : 1.6, phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: i ? 0.35 : 0.7, gravity: 0 });
+    }
+    // 竖直水柱：顶部翻涌的水花团（固定在顶点附近轻微起伏）
+    if (big) {
+      const top = posAt(J.p0, J.v0, J.apexT);
+      for (let i = 0; i < Math.round(4 * density + 1); i++) {
+        this.add({ pos: [top[0] + rng.gauss(0, 0.04 * h), top[1] - rng.range(0.0, 0.08) * h, top[2] + rng.gauss(0, 0.04 * h)], vel: [rng.gauss(0, 0.15), rng.range(-0.3, 0.2), rng.gauss(0, 0.15)], size: 0.12 + 0.04 * h, life: rng.range(0.8, 1.4), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 1], density: 0.45, gravity: 0.2 });
+      }
+    }
+  }
+
+  build() {
+    const n = this.items.length;
+    if (!n) return null;
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = quad.index;
+    geo.setAttribute('position', quad.getAttribute('position'));
+    // 绘制顺序：白沫 → 雾 → 水花 → 水滴（大致由远及近的层次）
+    const order = { 4: 0, 2: 1, 1: 2, 0: 3, 3: 4 };
+    this.items.sort((a, b) => order[a.kind] - order[b.kind]);
+    const iPos = new Float32Array(n * 3), iV = new Float32Array(n * 4), iP = new Float32Array(n * 4), iW = new Float32Array(n * 4);
+    this.items.forEach((it, i) => {
+      iPos.set(it.pos, i * 3);
+      iV.set([...it.vel, it.size], i * 4);
+      iP.set([it.life, it.phase, it.seed, it.kind], i * 4);
+      iW.set([it.vis[0], it.vis[1], it.density, it.gravity ?? 1], i * 4);
+    });
+    geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 3));
+    geo.setAttribute('iV', new THREE.InstancedBufferAttribute(iV, 4));
+    geo.setAttribute('iP', new THREE.InstancedBufferAttribute(iP, 4));
+    geo.setAttribute('iW', new THREE.InstancedBufferAttribute(iW, 4));
+    geo.instanceCount = n;
+    this.uniforms = {
+      ...atmoUniforms(),
+      uTime: { value: 0 },
+      uWind: { value: new THREE.Vector3(0.25, 0, 0.12) },
+      uPixK: { value: 0.001 },
+      uSunIrr: SKY.uSunIrr,
+      uSkyAmb: { value: new THREE.Color(0.9, 1.0, 1.15) },
+      uK: { value: new THREE.Vector4(1.0, 1.0, 1.6, 1.0) },
+    };
+    const mat = new THREE.ShaderMaterial({
+      name: 'fountainSpray',
+      uniforms: this.uniforms,
+      vertexShader: VERT, fragmentShader: FRAG,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      fog: false,
+    });
+    if (this.debug) mat.defines = { SPRAY_DEBUG: 1 };   // ?sprayDebug=1：按种类着纯色
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = 'fountainSpray';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 10;
+    mesh.castShadow = false; mesh.receiveShadow = false;
+    mesh.userData.castShadow = false; mesh.userData.receiveShadow = false;
+    mesh.userData.noPatch = true;
+    this.mesh = mesh;
+    this.count = n;
+    return mesh;
+  }
+}

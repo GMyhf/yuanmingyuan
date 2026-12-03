@@ -1,0 +1,220 @@
+// 谐奇趣（西洋楼最早的建筑，1747–1751）：三层主楼（底层 + 二层带翼 + 中央三层，鱼鳞瓦庑殿顶），
+// 楼前双跑台阶与中央喷泉龛，南面海棠式大水池，两侧弧形游廊连八角楼厅，场院铺装与修剪圆锥树。
+// 局部坐标：原点 = 主楼南立面中点的地坪；+Z = 南（朝向镜头 6），x 向东。
+import * as THREE from 'three';
+import { XB } from './build.js';
+import { box, sweep, surface, lerp } from './geom.js';
+import { facade, entablatureProfile, bandProfile, plinthProfile, balustrade, stairs, moulding, wallWithHoles } from './elements.js';
+import { hipRoof } from './roof.js';
+import { polyPavilion } from './pavilion.js';
+import { pavedSlab, poolBasin, haitangOutline, flatPoly, offsetPoly, orient } from './site.js';
+import { finial, finialGeometry, shell, cScroll, cartouche, rosette, garland } from './ornament.js';
+import { addTopiary } from './topiary.js';
+
+const R4 = () => new THREE.Matrix4();
+
+/**
+ * @returns {{ B: XB, jets: [], pools: [], bbox: {min,max} }}（坐标均为局部）
+ */
+export function buildXieqiqu(o = {}) {
+  const d = o.detail ?? 1;
+  const B = new XB('谐奇趣', { detail: d, seed: 11 });
+  const jets = [], pools = [];
+  const yG = 0; // 地坪（场地铺装顶面）
+  // ------------------------------------------------------------------ 场院铺装
+  const yard = [[-44, -18], [44, -18], [44, 40], [-44, 40]];
+  pavedSlab(B.stone, yard, yG, yG - 1.2, 0.9);
+
+  // ------------------------------------------------------------------ 主楼
+  const W0 = 34, D0 = 14;
+  const h1 = 5.2, h2 = 6.0, h3 = 5.4, ent = { H: 0.95, P: 0.55, full: true };
+  const bay34 = Array(10).fill(3.4);
+  // 南立面
+  const storeysFront = [
+    { h: h1, order: 'tuscan', pil: { w: 0.7, p: 0.18 }, win: { w: 1.5, h: 2.9, sill: 0.9, top: 'arch', fw: 0.2 }, skip: [1, 2, 7, 8], inlay: true, ent: { H: 0.5, P: 0.3 } },
+    { h: h2, order: 'ionic', pil: { w: 0.75, p: 0.2, panel: true }, win: { w: 1.6, h: 3.3, sill: 0.8, top: 'rect', crown: 'shell', apron: true },
+      bayWin: { 4: { w: 1.6, h: 3.3, sill: 0.8, top: 'rect', crown: 'cartouche', apron: true }, 5: { w: 1.6, h: 3.3, sill: 0.8, top: 'rect', crown: 'cartouche', apron: true } }, ent },
+  ];
+  B.push(); B.translate(0, yG, 0);
+  facade(B, { x0: -W0 / 2, x1: W0 / 2, y0: 0, T: 0.9, bays: bay34, detail: d, storeys: storeysFront });
+  B.pop();
+  // 东、西、北三面（简化：同样的开间节奏，细节减半）
+  const sideSpec = (L, nb) => ({ x0: -L / 2, x1: L / 2, y0: 0, T: 0.9, bays: Array(nb).fill(L / nb), detail: d * 0.6, storeys: [
+    { h: h1, order: 'tuscan', pil: { w: 0.7, p: 0.18 }, win: { w: 1.4, h: 2.6, sill: 1.0, top: 'arch' }, ent: { H: 0.5, P: 0.3 } },
+    { h: h2, order: 'ionic', pil: { w: 0.75, p: 0.2, panel: true }, win: { w: 1.5, h: 3.1, sill: 0.8, top: 'rect', crown: 'shell' }, ent },
+  ] });
+  for (const [tx, tz, rot, L, nb] of [[W0 / 2, -D0 / 2, Math.PI / 2, D0, 4], [-W0 / 2, -D0 / 2, -Math.PI / 2, D0, 4], [0, -D0, Math.PI, W0, 10]]) {
+    B.push(); B.translate(tx, yG, tz); B.rotateY(rot); facade(B, sideSpec(L, nb)); B.pop();
+  }
+  const yWing = yG + h1 + 0.5 + h2 + ent.H; // 翼楼平顶
+  // 翼楼屋面（平台）+ 栏杆
+  for (const s of [-1, 1]) {
+    const x0 = s < 0 ? -W0 / 2 : 10, x1 = s < 0 ? -10 : W0 / 2;
+    box(B.stone, [x0, yWing - 0.3, -D0], [x1, yWing + 0.02, 0], 0, [0, 0, 0, 5.08]);
+    const path = s < 0 ? [[-10.2, 0.25], [-W0 / 2 - 0.25, 0.25], [-W0 / 2 - 0.25, -D0 - 0.25], [-10.2, -D0 - 0.25]] : [[10.2, -D0 - 0.25], [W0 / 2 + 0.25, -D0 - 0.25], [W0 / 2 + 0.25, 0.25], [10.2, 0.25]];
+    balustrade(B, path, yWing, 1.1, { postEvery: 2.6, finial: 'urn', finialH: 1.0, finialEvery: 2, solid: true, detail: d });
+  }
+  // 中央三层
+  const W3 = 20;
+  B.push(); B.translate(0, yWing, 0);
+  facade(B, { x0: -W3 / 2, x1: W3 / 2, y0: 0, T: 0.8, bays: [2.6, 4.93, 4.94, 4.93, 2.6], detail: d, storeys: [
+    { h: h3, order: 'ionic', pil: { w: 0.7, p: 0.22, panel: true, double: true }, win: { w: 1.6, h: 3.0, sill: 0.8, top: 'rect', crown: 'cartouche', apron: true }, skip: [0, 4], ent: { H: 0.85, P: 0.6, full: true } },
+  ] });
+  B.pop();
+  for (const [tx, tz, rot, L, nb] of [[W3 / 2, -D0 / 2, Math.PI / 2, D0, 3], [-W3 / 2, -D0 / 2, -Math.PI / 2, D0, 3], [0, -D0, Math.PI, W3, 5]]) {
+    B.push(); B.translate(tx, yWing, tz); B.rotateY(rot);
+    facade(B, { x0: -L / 2, x1: L / 2, y0: 0, T: 0.8, bays: Array(nb).fill(L / nb), detail: d * 0.5, storeys: [{ h: h3, order: 'ionic', pil: { w: 0.7, p: 0.2 }, win: { w: 1.5, h: 2.8, sill: 0.8, top: 'rect', crown: 'shell' }, ent: { H: 0.85, P: 0.6, full: true } }] });
+    B.pop();
+  }
+  const yRoof = yWing + h3 + 0.85;
+  // 主楼庑殿顶（鱼鳞瓦，四角涡卷顶饰）
+  B.push(); B.translate(0, 0, -D0 / 2);
+  hipRoof(B, W3 + 0.4, D0 + 0.4, 6.2, { y0: yRoof, over: 0.9, mat: 'roofS', trim: 'roofY', lift: 0.5, flare: 0.3, hipK: 1.15, ridgeH: 0.9, finialH: 1.9, detail: d });
+  B.pop();
+  // 屋脊中央的巴洛克涡卷饰（ref6：正脊上的卷草顶饰）
+  {
+    const mb = B.m('roofY');
+    mb.push(); mb.translate(0, yRoof + 6.2 + 0.9, -D0 / 2);
+    for (const s of [-1, 1]) cScroll(mb, [s * 0.2, 1.3], [s * 1.6, 0.1], 0.45, { side: s, kind: 'S', w: 0.28, t: 0.3 });
+    mb.translate(0, 1.2, 0.1); shell(mb, 0.8, { depth: 0.3, detail: d });
+    mb.pop();
+  }
+  // 屋檐四角卷饰
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const mb = B.m('roofY');
+    mb.push(); mb.translate(sx * (W3 / 2 + 1.2), yRoof + 0.6, -D0 / 2 + sz * (D0 / 2 + 1.2)); mb.rotateY(Math.atan2(sx, sz));
+    cScroll(mb, [0, 1.4], [0, 0], 0.4, { side: 1, kind: 'S', w: 0.3, t: 0.3 });
+    mb.pop();
+  }
+
+  // ------------------------------------------------------------------ 楼前平台 + 双跑台阶 + 喷泉龛
+  const yT = yG + h1 + 0.5; // 平台面 = 二层地面
+  const tz0 = 0, tz1 = 7.0, tx = 6.0;
+  box(B.marble, [-tx, yG - 0.2, tz0 - 0.5], [tx, yT - 0.25, tz1], 0, [0.1, 0.1, 0.3, 3.05]);
+  box(B.stone, [-tx - 0.15, yT - 0.25, tz0 - 0.5], [tx + 0.15, yT, tz1 + 0.15], 0.03, [0, 0.5, 0, 5.08]);
+  moulding(B.marble, bandProfile(0.4, 0.18), orient([[-tx, tz0], [tx, tz0], [tx, tz1], [-tx, tz1]]), yT - 0.9, { closed: true });
+  // 平台正面：拱形喷泉龛（三龛），雕饰与雕像台
+  B.push(); B.translate(0, yG, tz1);
+  wallWithHoles(B, -tx, tx, 0, yT - 0.9, 0.2, [{ x0: -1.3, x1: 1.3, y0: 0.6, y1: 2.6, top: 'arch', kind: 'niche', depth: 1.2 }, { x0: -4.6, x1: -3.0, y0: 0.9, y1: 2.4, top: 'arch', kind: 'niche', depth: 0.6 }, { x0: 3.0, x1: 4.6, y0: 0.9, y1: 2.4, top: 'arch', kind: 'niche', depth: 0.6 }]);
+  for (const cx of [-2.1, 2.1, -5.4, 5.4]) {
+    const mb = B.carved;
+    mb.push(); mb.translate(cx, 1.0, 0.02); cartouche(mb, 0.95, 1.9, { detail: d * 0.7 }); mb.pop();
+  }
+  { const mb = B.carved; mb.push(); mb.translate(0, 3.0, 0.05); shell(mb, 1.25, { depth: 0.4, detail: d }); mb.pop(); }
+  B.pop();
+  // 平台栏杆（前 + 两侧回转）
+  balustrade(B, [[-tx + 0.2, tz0 + 3.6], [-tx + 0.2, tz1 - 0.2], [tx - 0.2, tz1 - 0.2], [tx - 0.2, tz0 + 3.6]], yT, 1.05, { postEvery: 2.2, finial: 'urn', finialH: 1.2, solid: true, detail: d });
+  // 两跑台阶：沿 ±X 向外下行（台阶正面朝外）
+  for (const s of [-1, 1]) {
+    B.push(); B.translate(s * tx, yG, 1.9); B.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
+    // 局部：台阶上行方向为 -Z，即朝向平台
+    B.translate(0, 0, 0);
+    const len = (yT - yG) / 0.16 * 0.33;
+    B.pop();
+    B.push(); B.translate(s * (tx + len), yG, 1.9); B.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
+    stairs(B.stone, 3.2, 0, yT - yG, { rise: 0.16, tread: 0.33, cheeks: false });
+    // 台阶下的实心台体（侧墙）
+    box(B.marble, [-1.7, 0, -len], [1.7, 0.01, 0], 0, [0.2, 0, 0, 0]);
+    B.pop();
+    // 台阶外侧栏杆（倾斜）
+    const x0 = s * tx, x1 = s * (tx + len);
+    const zz = 1.9 + 1.75;
+    balustrade(B, [[x0, zz], [x1, zz]], (x) => yG + lerp(yT - yG, 0.0, Math.abs(x - x0) / len), 1.0, { postEvery: 2.6, finial: 'pine', finialH: 0.9, detail: d * 0.8 });
+    // 台阶侧墙（三角实体）
+    const mb = B.marble;
+    const p0 = [x0, yG, 0.25], p1 = [x1, yG, 0.25];
+    mb.push();
+    const tri = (z, flip) => { const a = [x0, yT, z], b = [x0, yG, z], c = [x1, yG, z]; if ((s > 0) !== flip) mb.triP(a, b, c); else mb.triP(a, c, b); };
+    tri(zz + 0.05, false); tri(0.25, true);
+    mb.pop();
+    void p0; void p1;
+  }
+
+  // ------------------------------------------------------------------ 海棠式水池
+  const poolC = [0, 19.5];
+  const outline = haitangOutline(poolC[0], poolC[1], 16, 8.5, 120, 4, 0.14);
+  const lvl = poolBasin(B, outline, yG, { rim: 0.65, curbW: 0.6 });
+  pools.push({ name: '谐奇趣海棠池', outline: offsetPoly(orient(outline), -0.6), level: lvl });
+  // 池中：中央高喷 + 两只大花瓶台（顶部叠层喷） + 一圈弧形喷 + 石雕（简化为石块）
+  jets.push({ pos: [0, lvl + 0.3, poolC[1]], dir: [0, 1, 0], height: 9, kind: 'vertical', pool: '谐奇趣海棠池' });
+  for (const s of [-1, 1]) {
+    const vx = s * 6.2, vz = poolC[1] + 3.5;
+    // 花瓶台座
+    box(B.marble, [vx - 0.9, yG - 0.6, vz - 0.9], [vx + 0.9, yG + 1.4, vz + 0.9], 0.04, [0.2, 0.3, 0.3, 0]);
+    box(B.marble, [vx - 1.05, yG + 1.4, vz - 1.05], [vx + 1.05, yG + 1.65, vz + 1.05], 0.04, [0.1, 0.5, 0.3, 0]);
+    const mb = B.carved; mb.push(); mb.translate(vx, yG + 1.65, vz); finial(mb, 3.0, 'urn', { detail: d }); mb.pop();
+    jets.push({ pos: [vx, yG + 1.65 + 3.0, vz], dir: [0, 1, 0], height: 2.5, kind: 'tier', pool: '谐奇趣海棠池' });
+  }
+  for (let i = 0; i < 9; i++) {
+    const x = (i - 4) * 2.3;
+    jets.push({ pos: [x, yG + 0.9, tz1 + 0.6], dir: [0, 0.55, 1], height: 2.0, kind: 'arc', pool: '谐奇趣海棠池' });
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const x = poolC[0] + Math.sin(a) * 11, z = poolC[1] - Math.cos(a) * 5.4;
+    jets.push({ pos: [x, lvl + 0.15, z], dir: [-Math.sin(a) * 0.4, 1, Math.cos(a) * 0.4], height: 1.6, kind: 'spray', pool: '谐奇趣海棠池' });
+  }
+
+  // ------------------------------------------------------------------ 弧形游廊 + 八角楼厅
+  for (const s of [-1, 1]) {
+    const cx = s * 17, cz = 23, rx = 14.5, rz = 20.5;
+    const N = 8;
+    for (let i = 0; i < N; i++) {
+      const t0 = i / N, t1 = (i + 1) / N;
+      const P = (t) => { const a = (t * Math.PI) / 2; return [cx + s * Math.sin(a) * rx, cz - Math.cos(a) * rz]; };
+      const A = P(t0), Bp = P(t1);
+      const L = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+      const mx = (A[0] + Bp[0]) / 2, mz = (A[1] + Bp[1]) / 2;
+      // 立面朝向椭圆中心（庭院）
+      const dx = Bp[0] - A[0], dz = Bp[1] - A[1];
+      let nx = -dz / L, nz = dx / L;
+      if ((cx - mx) * nx + (cz - mz) * nz < 0) { nx = -nx; nz = -nz; }
+      const rot = Math.atan2(nx, nz);
+      B.push(); B.translate(mx, yG, mz); B.rotateY(rot);
+      facade(B, { x0: -L / 2 - 0.05, x1: L / 2 + 0.05, y0: 0, T: 4.2, bays: [L + 0.1], detail: d * 0.9, storeys: [
+        { h: 6.0, order: 'ionic', pil: { w: 0.6, p: 0.2 }, win: { w: 1.7, h: 4.2, sill: 0.4, top: 'arch', kind: 'window', crown: i % 2 ? 'shell' : null }, ent: { H: 0.7, P: 0.45, full: true } },
+      ] });
+      // 屋面平台 + 栏杆
+      box(B.stone, [-L / 2 - 0.05, 6.4, -4.2], [L / 2 + 0.05, 6.72, 0.2], 0, [0, 0, 0, 0]);
+      balustrade(B, [[-L / 2, 0.15], [L / 2, 0.15]], 6.7, 0.95, { postEvery: L, finial: i % 2 ? 'urn' : 'pine', finialH: 0.85, detail: d * 0.7 });
+      B.pop();
+    }
+    // 八角楼厅
+    const px = s * 32.5, pz = 29;
+    B.push(); B.translate(px, yG, pz);
+    polyPavilion(B, {
+      n: 8, r: 5.6, detail: d,
+      base: { h: 0.55 },
+      storeys: [
+        { h: 7.2, order: 'corinthian', cols: 'pair', colD: 0.6, win: { w: 1.8, h: 3.4, sill: 1.4, top: 'rect', crown: 'cartouche' }, doorWin: { w: 2.3, h: 4.6, sill: 0.1, top: 'arch', kind: 'door', crown: 'shell' }, door: [0, 2, 4, 6], inlay: false, ent: { H: 1.1, P: 0.7 } },
+        { h: 4.4, order: 'ionic', facePil: { w: 0.55, p: 0.15, panel: true }, win: { w: 1.5, h: 2.6, sill: 0.8, top: 'rect', crown: 'scroll' }, ent: { H: 0.75, P: 0.5 } },
+      ],
+      roof: { H: 5.6, prof: 'helmet', mat: 'roofS', trim: 'roofY', drum: 0.6, finial: 'urn', finialH: 2.2, over: 0.7 },
+    });
+    B.pop();
+    // 小圆水池（楼厅前）
+    const sc = [s * 23, 26.5];
+    const ring = [];
+    for (let k = 0; k < 40; k++) { const a = (k / 40) * Math.PI * 2; ring.push([sc[0] + Math.sin(a) * 2.6, sc[1] - Math.cos(a) * 2.6]); }
+    const lv2 = poolBasin(B, ring, yG, { rim: 0.5, curbW: 0.4 });
+    pools.push({ name: `谐奇趣小池${s < 0 ? '西' : '东'}`, outline: offsetPoly(orient(ring), -0.4), level: lv2 });
+    { const mb = B.carved; mb.push(); mb.translate(sc[0], yG - 0.4, sc[1]); finial(mb, 1.8, 'ball', { detail: d * 0.7 }); mb.pop(); }
+    jets.push({ pos: [sc[0], yG + 0.95, sc[1]], dir: [0, 1, 0], height: 2.2, kind: 'spray', pool: `谐奇趣小池${s < 0 ? '西' : '东'}` });
+  }
+
+  // ------------------------------------------------------------------ 前沿栏杆（临湖）与码头台阶
+  balustrade(B, [[-44, 39.4], [-3.2, 39.4]], yG, 1.0, { postEvery: 2.8, finial: 'pine', finialEvery: 3, finialH: 0.8, solid: true, detail: d * 0.8 });
+  balustrade(B, [[3.2, 39.4], [44, 39.4]], yG, 1.0, { postEvery: 2.8, finial: 'pine', finialEvery: 3, finialH: 0.8, solid: true, detail: d * 0.8 });
+  B.push(); B.translate(0, yG - 1.2, 40 + 1.2 / 0.15 * 0.33); stairs(B.stone, 6.0, 0, 1.2, { rise: 0.15, tread: 0.33, cheeks: false }); B.pop();
+
+  // ------------------------------------------------------------------ 修剪树
+  let v = 0;
+  for (const s of [-1, 1]) {
+    for (const [x, z, h, k] of [[17.5, 12, 3.6, 'cone'], [18.5, 32, 3.2, 'cone'], [12, 31, 2.6, 'tiered'], [26, 15, 2.8, 'cone'], [9, 12.5, 2.2, 'sphere'], [36.5, 37, 3.4, 'cone'], [27, 37, 2.8, 'tiered']]) {
+      // 方形花盆台
+      box(B.marble, [s * x - 0.55, yG, z - 0.55], [s * x + 0.55, yG + 0.55, z + 0.55], 0.03, [0.2, 0.4, 0.3, 0]);
+      addTopiary(B, k, [s * x, yG + 0.5, z], h, { variant: v++, detail: d });
+    }
+  }
+  return { B, jets, pools, bbox: { min: [-45, -1, -19], max: [45, 26, 41] } };
+}

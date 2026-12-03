@@ -1,0 +1,259 @@
+// 地面材质：一个世界空间程序化着色器覆盖全部地形。
+//  园内：自然草地（大中小三级杂色、团块深浅、裸土斑、野花点）、湖滨土路、湿岸泥带、水下淤泥与水草、
+//        青石驳岸（陡面画条石砌筑，岸顶压一道青石压面）、建筑台地（夯土/修剪草地，铺装由各景区自己做）。
+//  园外：初夏的麦田棋盘（黄熟与青绿相间）、田埂、村落树团、土路。
+//  远山：林地/灌丛/裸岩/黄土按坡度、高度、曲率混合；宏观法线扰动补足远处网格缺失的冲沟细节。
+// 反照率为线性值（植被 0.04–0.15）。掩膜纹理见 masks.js（R 水体 SDF，G 驳岸，B 土路距离，A 台地）。
+import * as THREE from 'three';
+import { proceduralMaterial } from '../core/materials.js';
+
+const HEAD = /* glsl */`
+uniform sampler2D uTerMask;
+uniform vec4 uTerBox;     // x0, z0, x1, z1
+float tRough;
+vec3 tBump;
+
+// 园区外轮廓（与 heightfield.gardenSD 一致）
+float tRoundRect(vec2 p, vec2 c, vec2 h, float r){ vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+float tGardenSD(vec2 p){ return min(tRoundRect(p, vec2(275.0, -25.0), vec2(925.0, 675.0), 40.0), tRoundRect(p, vec2(1675.0, 175.0), vec2(475.0, 875.0), 40.0)); }
+
+// 值噪声 fbm 的梯度（数值差分），用于法线扰动
+vec2 tGrad(vec2 p, int oct){
+  float e = 0.05;
+  float c = cgVfbm2(p, oct);
+  return vec2(cgVfbm2(p + vec2(e, 0.0), oct) - c, cgVfbm2(p + vec2(0.0, e), oct) - c) / e;
+}
+
+// 条石砌筑：行高 hRow，每块长随机；返回 (灰缝 0..1, 块 id)
+vec2 tAshlar(vec2 uv, float hRow){
+  float row = floor(uv.y / hRow);
+  float fy = fract(uv.y / hRow);
+  float len = 0.9 + 0.6 * cgHash11(row * 7.13);
+  float u = uv.x / len + cgHash11(row * 3.71) * 3.0;
+  float col = floor(u);
+  float fx = fract(u);
+  float id = cgHash12(vec2(col, row));
+  float jx = 0.035 / len, jy = 0.05;
+  float m = 1.0 - smoothstep(0.0, jx, fx) * smoothstep(0.0, jx, 1.0 - fx) * smoothstep(0.0, jy, fy) * smoothstep(0.0, jy, 1.0 - fy);
+  return vec2(m, id);
+}
+`;
+
+const COLOR = /* glsl */`
+vec2 xz = cgP.xz;
+float dist = length(cameraPosition - cgP);
+// 细节随距离淡出（避免远处闪烁）
+float fNear = 1.0 - smoothstep(60.0, 260.0, dist);
+float fMid = 1.0 - smoothstep(400.0, 2200.0, dist);
+float slope = 1.0 - cgN.y;
+
+// ---- 掩膜
+vec2 muv = (xz - uTerBox.xy) / (uTerBox.zw - uTerBox.xy);
+bool inBox = muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0;
+vec4 tm = inBox ? texture2D(uTerMask, muv) : vec4(1.0, 0.0, 1.0, 0.0);
+float sdf = tm.r * 64.0 - 16.0;
+float revet = tm.g;
+float trailD = tm.b * 8.0;
+float pad = tm.a;
+float gsd = tGardenSD(xz);
+
+// ---- 草地（园内）：大中小多级杂色，近处有草丛团簇与细碎叶片明暗
+float nL = cgVfbm2(xz * 0.0065, 4);                 // 150 m 级：干湿片区
+float nM = cgVfbm2(xz * 0.045 + 7.3, 4);            // 20 m 级：团块
+float nS = cgVfbm2(xz * 0.42 + 1.7, 3);             // 2 m 级：草丛
+vec3 lush = vec3(0.046, 0.084, 0.026);
+vec3 fresh = vec3(0.062, 0.098, 0.030);
+vec3 dry = vec3(0.092, 0.094, 0.042);
+vec3 dark = vec3(0.030, 0.052, 0.020);
+vec3 grass = mix(lush, fresh, smoothstep(0.3, 0.7, cgVfbm2(xz * 0.015 + 2.0, 3)));
+grass = mix(grass, dry, smoothstep(0.45, 0.78, nL) * 0.55);
+grass = mix(grass, dark, smoothstep(0.55, 0.78, nM) * 0.5);
+grass *= mix(1.0, 0.8 + 0.4 * nS, mix(0.4, 1.0, fMid));
+// 草丛团簇（0.3–1 m）：扭曲的胞元，明暗幅度小、随机，避免规则斑点
+vec2 wq = xz * 1.8 + 0.6 * vec2(cgVnoise2(xz * 0.7), cgVnoise2(xz * 0.7 + 9.1));
+vec3 tv = cgVoronoi2(wq);
+float tuft = smoothstep(0.6, 0.0, tv.x) * (0.5 + tv.z);
+grass *= mix(1.0, 0.9 + 0.16 * tuft + 0.1 * (cgVnoise2(xz * 5.0) - 0.5), fNear);
+// 细碎叶片：多尺度高频噪声，只在近处
+float fClose = 1.0 - smoothstep(6.0, 40.0, dist);
+float blade = 0.6 * cgVnoise2(xz * vec2(31.0, 23.0)) + 0.4 * cgVnoise2(xz * vec2(13.0, 17.0) + 3.0);
+grass *= mix(1.0, 0.8 + 0.4 * blade, fClose * 0.7);
+grass = mix(grass, grass * vec3(1.18, 1.1, 0.78), smoothstep(0.72, 0.85, blade) * fClose * 0.45);   // 枯叶尖
+// 杂草/矮灌丛斑（1–3 m 的深绿团）
+vec3 wv = cgVoronoi2(xz * 0.35 + 3.3 + 0.8 * vec2(cgVnoise2(xz * 0.4), cgVnoise2(xz * 0.4 + 4.0)));
+float weed = (1.0 - smoothstep(0.1, 0.3, wv.x + 0.35 * (cgVfbm2(xz * 1.1, 3) - 0.5))) * step(0.86, wv.z) * (1.0 - pad);
+grass = mix(grass, vec3(0.028, 0.05, 0.02) * (0.8 + 0.4 * nS), weed * 0.6);
+// 裸土斑：坡上与磨损处，边缘被草打碎
+vec3 loess = vec3(0.16, 0.128, 0.09);
+vec3 soil = mix(loess, vec3(0.10, 0.08, 0.058), 0.3 + 0.5 * cgVfbm2(xz * 0.3, 3));
+float edgeN = cgVfbm2(xz * 0.9, 3);
+float bare = smoothstep(0.80, 0.90, cgVfbm2(xz * 0.035 + 3.1, 4) + 0.18 * (edgeN - 0.5)) * 0.6;
+bare = max(bare, smoothstep(0.18, 0.36, slope) * smoothstep(0.5, 0.72, nM + 0.3 * (edgeN - 0.5)) * 0.8);
+bare *= mix(0.6, 1.0, smoothstep(0.35, 0.65, edgeN));
+// 野花：近处成簇的小点（白、黄、紫）
+vec3 fl = cgVoronoi2(xz * 9.0);
+float flowerZone = smoothstep(0.55, 0.7, cgVfbm2(xz * 0.08 + 11.0, 3)) * (1.0 - pad);
+float flower = (1.0 - smoothstep(0.08, 0.16, fl.x)) * step(0.7, fl.z) * flowerZone * (1.0 - smoothstep(15.0, 70.0, dist));
+vec3 flowerCol = fl.z > 0.93 ? vec3(0.50, 0.48, 0.40) : (fl.z > 0.83 ? vec3(0.42, 0.33, 0.05) : vec3(0.20, 0.11, 0.28));
+vec3 col = mix(grass, soil, bare);
+col = mix(col, flowerCol, flower * (1.0 - bare) * 0.85);
+// 台地：修剪过的草地（更匀、更绿），基址边缘略显夯土
+col = mix(col, mix(lush * 1.1, grass, 0.35), pad * 0.6);
+float rough = 0.92;
+
+// ---- 湖滨土路
+if (trailD < 7.5) {
+  float w = 1.05 + 0.35 * cgVnoise2(xz * 0.15);
+  float tr = 1.0 - smoothstep(w - 0.35, w + 0.45 + 0.4 * nS, trailD);
+  vec3 dirt = mix(vec3(0.20, 0.155, 0.105), vec3(0.15, 0.115, 0.08), cgVfbm2(xz * 1.3, 3));
+  // 碎石点
+  dirt = mix(dirt, vec3(0.26, 0.24, 0.21), step(0.82, cgVnoise2(xz * 9.0)) * 0.6 * fNear);
+  // 路肩：草被踩稀
+  col = mix(col, mix(col, dirt, 0.45), (1.0 - smoothstep(w, w + 1.4, trailD)) * 0.6);
+  col = mix(col, dirt, tr);
+  rough = mix(rough, 0.95, tr);
+}
+
+// ---- 岸带：湿泥、潮湿草根、水下淤泥
+float y = cgP.y;
+if (sdf < 4.0 && inBox) {
+  vec3 mud = mix(vec3(0.062, 0.052, 0.038), vec3(0.09, 0.075, 0.052), cgVfbm2(xz * 0.8, 3));
+  float wet = 1.0 - smoothstep(0.06, 0.32 + 0.3 * nS, y);
+  col = mix(col, col * 0.75, (1.0 - smoothstep(0.3, 2.5, sdf)) * 0.5);   // 近岸草更深
+  col = mix(col, mud, wet * (1.0 - revet * 0.7));
+  rough = mix(rough, 0.5, wet * 0.85);
+  // 水下：淤泥 + 水草团块
+  float under = smoothstep(0.0, -0.4, y);
+  vec3 silt = mix(vec3(0.085, 0.08, 0.055), vec3(0.04, 0.055, 0.03), smoothstep(0.45, 0.7, cgVfbm2(xz * 0.12, 3)));
+  col = mix(col, silt, under);
+  rough = mix(rough, 0.55, under);
+}
+
+// ---- 青石驳岸：陡面画条石，岸顶一道压面石
+if (revet > 0.02 && sdf > -3.0 && sdf < 3.5) {
+  float face = smoothstep(0.25, 0.5, slope) * revet;
+  vec2 uvx = vec2(abs(cgN.x) > abs(cgN.z) ? cgP.z : cgP.x, cgP.y + 0.05);
+  vec2 ash = tAshlar(uvx, 0.34);
+  vec3 stone = vec3(0.105, 0.112, 0.115) * (0.75 + 0.45 * ash.y) * (0.85 + 0.3 * cgVfbm2(cgP.xz * 2.0 + cgP.y, 3));
+  // 雨渍：自上而下的竖向暗纹
+  stone *= 1.0 - 0.25 * smoothstep(0.55, 0.8, cgVnoise2(vec2(uvx.x * 3.0, cgP.y * 0.4)));
+  stone = mix(stone, vec3(0.05, 0.05, 0.045), ash.x * 0.8);
+  // 水位线附近的青苔与水渍
+  stone = mix(stone, vec3(0.05, 0.065, 0.035), (1.0 - smoothstep(0.0, 0.35, y)) * 0.6);
+  col = mix(col, stone, face);
+  rough = mix(rough, 0.7, face);
+  // 岸顶压面石：岸线内 0.6–1.5 m 一条青石
+  float cap = revet * (1.0 - smoothstep(0.08, 0.2, slope)) * smoothstep(0.6, 0.75, sdf) * (1.0 - smoothstep(1.05, 1.2, sdf));
+  vec2 cs = tAshlar(vec2(cgP.x + cgP.z, sdf * 3.0), 1.0);
+  vec3 capCol = vec3(0.12, 0.125, 0.125) * (0.8 + 0.35 * cs.y) * (0.85 + 0.3 * cgVfbm2(xz * 0.7, 3));
+  col = mix(col, mix(capCol, vec3(0.06), cs.x * 0.5), cap);
+  rough = mix(rough, 0.6, cap);
+}
+
+// ---- 园外：麦田棋盘、田埂、村落
+float outside = smoothstep(30.0, 160.0, gsd);
+if (outside > 0.0) {
+  // 田块：大区方向随区块旋转，条田 40×110 m
+  vec2 reg = floor(xz / 900.0);
+  float ang = (cgHash12(reg) - 0.5) * 0.5;
+  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
+  vec2 q = R * xz;
+  vec2 fsz = vec2(42.0, 115.0) * (0.8 + 0.5 * cgHash12(reg + 3.1));
+  vec2 fid = floor(q / fsz);
+  vec2 ff = fract(q / fsz);
+  float h1 = cgHash12(fid + reg * 17.0);
+  vec3 wheatRipe = vec3(0.19, 0.155, 0.07);
+  vec3 wheatGreen = vec3(0.075, 0.098, 0.034);
+  vec3 veg = vec3(0.052, 0.082, 0.03);
+  vec3 fallow = vec3(0.135, 0.11, 0.078);
+  float h2 = cgHash11(h1 * 91.0);
+  vec3 crop = h1 < 0.3 ? mix(wheatRipe, wheatGreen, h2 * 0.7) : (h1 < 0.7 ? mix(wheatGreen, wheatRipe, h2 * 0.35) : (h1 < 0.88 ? veg : fallow));
+  // 大片区的整体色调（同一村的地块相近），压低棋盘感
+  vec3 regTone = mix(wheatGreen, wheatRipe, 0.25 + 0.4 * cgVfbm2(xz * 0.0012, 3));
+  crop = mix(crop, regTone, 0.35);
+  crop *= 0.88 + 0.24 * cgVfbm2(xz * 0.05 + h1 * 10.0, 3);
+  // 垄沟条纹（近处）
+  crop *= 1.0 - 0.12 * fMid * step(0.5, fract(q.x / 1.6));
+  // 田埂
+  vec2 eb = min(ff, 1.0 - ff) * fsz;
+  float bund = 1.0 - smoothstep(0.6, 1.6, min(eb.x, eb.y));
+  crop = mix(crop, vec3(0.09, 0.10, 0.05), bund * 0.8);
+  // 村落：成团的树与灰瓦屋顶
+  vec3 vv = cgVoronoi2(xz / 520.0);
+  float village = (1.0 - smoothstep(0.12, 0.2, vv.x + 0.06 * cgVfbm2(xz * 0.02, 3))) * step(0.35, vv.z);
+  // 零散树丛
+  vec3 gv = cgVoronoi2(xz / 110.0 + 0.35 * vec2(cgVfbm2(xz * 0.01, 3), cgVfbm2(xz * 0.01 + 5.0, 3)));
+  float grove = 1.0 - smoothstep(0.0, 0.05, gv.x - 0.16 + 0.22 * (cgVfbm2(xz * 0.045, 4) - 0.5));
+  village = max(village, grove * step(0.6, gv.z) * 0.75);
+  float treesN = cgVfbm2(xz * 0.06, 4);
+  // 树冠：约 7 m 的胞元，冠心暗、冠隙露出地面；边缘被树冠打碎
+  vec3 cr = cgVoronoi2(xz / 7.0);
+  float crown = 1.0 - smoothstep(0.35, 0.65, cr.x);
+  vec3 vcol = mix(vec3(0.034, 0.052, 0.024), vec3(0.05, 0.068, 0.032), cr.z) * (0.75 + 0.35 * crown);
+  vcol = mix(vcol, vec3(0.028, 0.045, 0.02), smoothstep(0.5, 0.7, treesN) * 0.5);
+  float vm = village * mix(crown, 1.0, smoothstep(0.4, 0.9, village)) * mix(1.0, 0.6 + 0.4 * crown, 1.0 - fMid);
+  crop = mix(crop, mix(vec3(0.09, 0.085, 0.07), vcol, 0.4 + 0.6 * crown), vm);
+  // 树行：沿田块长边的防护林带
+  float treeLine = (1.0 - smoothstep(1.5, 4.5, eb.x)) * step(0.7, cgHash12(fid.yx + 5.0));
+  crop = mix(crop, vec3(0.03, 0.048, 0.022), treeLine * 0.85);
+  col = mix(col, crop, outside);
+  rough = mix(rough, 0.95, outside);
+}
+
+// ---- 远山：林地 / 灌丛 / 裸岩 / 黄土
+float mtn = smoothstep(25.0, 90.0, y) * smoothstep(400.0, 1200.0, gsd);
+if (mtn > 0.0) {
+  float n1 = cgVfbm2(xz * 0.004, 5);
+  float n2 = cgVfbm2(xz * 0.03 + 9.0, 4);
+  vec3 forest = mix(vec3(0.028, 0.042, 0.022), vec3(0.045, 0.058, 0.03), n2);
+  vec3 scrub = mix(vec3(0.085, 0.082, 0.05), vec3(0.06, 0.07, 0.038), n2);
+  vec3 rock = mix(vec3(0.20, 0.19, 0.17), vec3(0.15, 0.145, 0.135), cgVfbm2(xz * 0.02, 3));
+  vec3 m = mix(forest, scrub, smoothstep(0.35, 0.65, n1 + 0.25 * smoothstep(300.0, 1000.0, y)));
+  m = mix(m, loess * 0.9, smoothstep(0.55, 0.75, n2) * (1.0 - smoothstep(150.0, 400.0, y)) * 0.6);
+  float rk = smoothstep(0.32, 0.55, slope + 0.25 * (n2 - 0.5)) * 0.85;
+  m = mix(m, rock, rk);
+  col = mix(col, m, mtn);
+  rough = mix(rough, 0.9, mtn);
+}
+
+diffuseColor.rgb = col;
+tRough = rough;
+
+// ---- 法线扰动：近处草丛，远山宏观冲沟
+vec2 g = vec2(0.0);
+g += tGrad(xz * 0.5, 2) * 0.05 * fNear;
+g += tGrad(xz * 3.0, 2) * 0.03 * (1.0 - smoothstep(10.0, 60.0, dist));
+g += tGrad(xz * 0.06, 3) * 0.05 * fMid * (1.0 - outside);
+g += tGrad(xz * 0.0025, 4) * 0.6 * mtn;
+g += tGrad(xz * 0.012, 3) * 0.25 * mtn;
+tBump = vec3(-g.x, 0.0, -g.y);
+`;
+
+export function terrainMaterial(maskTex, box) {
+  const mat = proceduralMaterial({
+    name: 'terrainGround',
+    params: { color: 0xffffff, roughness: 0.92, metalness: 0 },
+    uniforms: {
+      uTerMask: { value: maskTex },
+      uTerBox: { value: new THREE.Vector4(box[0], box[1], box[2], box[3]) },
+    },
+    head: HEAD,
+    color: COLOR,
+    roughness: 'roughnessFactor = tRough;',
+    normal: 'cgBump = tBump;',
+  });
+  return mat;
+}
+
+/** 掩膜纹理（RGBA8，线性过滤 + mipmap） */
+export function maskTexture(m) {
+  const tex = new THREE.DataTexture(m.data, m.width, m.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = true;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  return tex;
+}

@@ -1,10 +1,23 @@
 // 圆明园地形高度场（CPU 解析函数，地形网格、水体、植被散布等模块都依赖它）。
 // 归属：terrain。其他模块只读。
 //
-// 构成：平原地坪 GROUND → 叠山土阜 HILLS → 湖面/河道下挖（waterSDF < 0 为水）→ 园外远景山体。
-// 本版为阶段 0 的基础实现，terrain 代理会替换细节（岸线、驳岸、远山侵蚀等），但保持导出签名不变。
-import { noiseA, noiseB, noiseC, smoothstep, clamp, lerp, smin } from '../core/noise.js';
+// 构成：
+//   平原地坪 GROUND（园外缓缓抬高）→ 叠山土阜 HILLS（8–20 m 的土山，长条起伏）
+//   → 平整台地 PADS（各景区建筑基地：抹平噪声与土山）
+//   → 水体下挖（waterSDF < 0 为水；岸线分"自然缓坡"与"青石驳岸"两类，revetAt() 给出驳岸权重）
+//   → 园外远景（西山、军都山、百望山、玉泉山、万寿山；带侵蚀感的山脊）。
+//
+// 性能：waterSDF 在园区范围内用 2 m 栅格缓存（首次调用时构建，约 1–2 s），双线性插值；
+// 园外返回解析值。所有函数确定性（种子噪声），node 与浏览器皆可运行（不依赖 three）。
+import { Simplex, noiseA, noiseB, noiseC, smoothstep, clamp, lerp, smin } from '../core/noise.js';
 import * as L from './layout.js';
+
+const nShore = new Simplex(2101);  // 岸线摆动
+const nRev = new Simplex(2102);    // 驳岸/缓坡分段
+const nHill = new Simplex(2103);   // 土山形体
+const nBed = new Simplex(2104);    // 湖底
+const nMtn = new Simplex(2105);    // 远山
+const nMtn2 = new Simplex(2106);
 
 // ------------------------------------------------------------ 2D 距离工具（与 athenaion 同名同义）
 export function sdPolygon(px, pz, poly) {
@@ -54,67 +67,396 @@ export function sdRoundRect(px, pz, cx, cz, hx, hz, r) {
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
 }
 
-// ------------------------------------------------------------ 水体
-/** 水体有符号距离（米）：< 0 在水中，> 0 在岸上。岸线加少量噪声，避免几何感太强。 */
-export function waterSDF(x, z) {
-  let d = sdEllipse(x, z, L.HOUHU.center[0], L.HOUHU.center[1], L.HOUHU.radii[0], L.HOUHU.radii[1]);
-  d = Math.min(d, sdEllipse(x, z, L.QIANHU.center[0], L.QIANHU.center[1], L.QIANHU.radii[0], L.QIANHU.radii[1]));
-  // 福海（减去蓬岛瑶台三岛）
-  let f = sdRoundRect(x, z, L.FUHAI.center[0], L.FUHAI.center[1], L.FUHAI.half[0], L.FUHAI.half[1], L.FUHAI.corner);
-  for (const [ix, iz, r] of L.PENGDAO_YAOTAI.islands) f = Math.max(f, r - Math.hypot(x - ix, z - iz));
-  d = Math.min(d, f);
-  // 方壶胜境前的湖湾
-  d = Math.min(d, sdPolygon(x, z, L.FANGHU_SHENGJING.bay));
-  // 河道
-  for (const c of L.CANALS) d = Math.min(d, distPolyline(x, z, c.points).d - c.width / 2);
-  // 西洋楼方河
+/** 线段胶囊 */
+function sdCapsule(px, pz, ax, az, bx, bz, r) {
+  const ex = bx - ax, ez = bz - az;
+  const t = clamp(((px - ax) * ex + (pz - az) * ez) / (ex * ex + ez * ez), 0, 1);
+  return Math.hypot(px - ax - ex * t, pz - az - ez * t) - r;
+}
+
+// ------------------------------------------------------------ 平整台地（建筑基地）
+// 景区建筑所在的基地：土山与地面起伏在此抹平到 GROUND，岸线做青石驳岸。
+// rect: [cx, cz, 半宽, 半深]；circle: [cx, cz, r]
+export const PADS = [
+  { name: '大宫门', rect: [0, 600, 95, 50] },
+  { name: '正大光明', rect: [0, 530, 115, 90] },
+  { name: '九州清晏', rect: [0, 177.5, 120, 57.5] },
+  ...L.NINE_ISLANDS.filter((s) => s.id !== 1).map((s) => ({ name: s.name, circle: [s.center[0], s.center[1], 40] })),
+  { name: '上下天光', circle: [L.SHANGXIA_TIANGUANG.center[0], L.SHANGXIA_TIANGUANG.center[1] - 6, 34] },
+  ...L.PENGDAO_YAOTAI.islands.map(([x, z, r], i) => ({ name: '蓬岛瑶台' + i, circle: [x, z, r + 4] })),
+  { name: '方壶胜境', rect: [L.FANGHU_SHENGJING.center[0], L.FANGHU_SHENGJING.center[1] - 10, 90, 62] },
+  { name: '西洋楼', rect: [1670, -560, 425, 102] },
+  { name: '黄花阵', rect: [L.XIYANGLOU.huanghuazhen.center[0], L.XIYANGLOU.huanghuazhen.center[1], 58, 42] },
+];
+for (const p of PADS) {
+  if (p.rect) { const [cx, cz, hx, hz] = p.rect; p.bb = [cx - hx, cz - hz, cx + hx, cz + hz]; }
+  else { const [cx, cz, r] = p.circle; p.bb = [cx - r, cz - r, cx + r, cz + r]; }
+}
+
+/** 到最近平整台地的有符号距离（< 0 在台地内）；超过 maxD 时返回 maxD */
+export function padSD(x, z, maxD = 120) {
+  let d = maxD;
+  for (const p of PADS) {
+    const b = p.bb;
+    if (x < b[0] - d || x > b[2] + d || z < b[1] - d || z > b[3] + d) continue;
+    const s = p.rect ? sdRoundRect(x, z, p.rect[0], p.rect[1], p.rect[2], p.rect[3], 6) : Math.hypot(x - p.circle[0], z - p.circle[1]) - p.circle[2];
+    if (s < d) d = s;
+  }
+  return d;
+}
+/** 台地权重：台地内 1，外缘 30 m 内渐变到 0 */
+export function padMask(x, z) { return 1 - smoothstep(0, 30, padSD(x, z, 40)); }
+
+// ------------------------------------------------------------ 园区与水域定义
+// 长春园、绮春园水系与园内若干小池（layout 未给出形体，terrain 负责；water 模块按 waterSDF 取形）
+export const CHANGCHUN = {
+  lake: { center: [1680, -95], half: [385, 285], corner: 130 },
+  // 含经堂主岛（长春园中心）与湖中小岛 [cx, cz, 半宽, 半深, 圆角] / [cx, cz, r]
+  islands: [
+    { rect: [1690, -80, 205, 150, 40] },
+    { circle: [1560, 20, 70] }, { circle: [1830, -190, 60] },
+    { circle: [1345, -110, 46] },   // 海岳开襟（圆岛）
+    { circle: [1990, -300, 36] },
+    { circle: [1460, 140, 30] },
+  ],
+};
+export const QICHUN = {
+  lakes: [[1430, 520, 150, 95], [1790, 470, 190, 110], [1640, 790, 230, 125], [1990, 860, 125, 95], [1360, 900, 90, 70]],
+  islands: [[1450, 525, 45], [1800, 470, 70], [1610, 800, 80], [1990, 860, 40]],
+  links: [[[1560, 510], [1620, 480]], [[1720, 560], [1680, 680]], [[1520, 860], [1440, 880]], [[1860, 820], [1930, 840]], [[1960, 540], [2010, 760]]],
+};
+// 园内其他小池（西部、北部、东南），[cx, cz, rx, rz]
+export const PONDS = [
+  [-390, -300, 72, 52], [420, 360, 85, 52], [-120, -520, 80, 46], [300, -470, 70, 45],
+];
+
+/** 驳岸基础权重：建筑基地附近、九州诸岛、蓬岛为青石驳岸，其余以自然缓坡为主 */
+function revetBase(x, z) {
+  let r = 0.18;
+  const pd = padSD(x, z, 60);
+  r = Math.max(r, 1 - smoothstep(12, 50, pd));
+  const dh = Math.hypot(x, z);
+  if (dh < 300) r = Math.max(r, 0.6 * (1 - smoothstep(260, 300, dh)));       // 九州诸岛
+  if (Math.hypot(x - 820, z + 60) < 90) r = 1;                                 // 蓬岛瑶台
+  if (x > 1220 && x < 2140 && z > -440 && z < 260) r = Math.max(r, 0.42);      // 长春园
+  if (Math.abs(x) < 130 && z > 230 && z < 370) r = Math.max(r, 0.75);          // 前湖
+  return r;
+}
+/** 驳岸权重 0..1（1 = 青石驳岸，0 = 自然缓坡），带分段噪声 */
+export function revetAt(x, z) {
+  const v = revetBase(x, z) + 0.32 * nRev.fbm2(x / 75, z / 75, 3);
+  return smoothstep(0.42, 0.58, v);
+}
+
+// ---- 后湖与九岛：环湖一圈陆地按九个岛心做 Voronoi 分割（岛间窄水道），外围一圈河道。
+// 九州清晏岛以 layout 的矩形为准（矩形优先），其余八岛为楔形。
+const RING = L.NINE_ISLANDS.map((s) => (s.id === 1 ? { id: 1, rect: [0, 177.5, 124, 61, 30] } : { id: s.id, c: s.center }));
+function ringSiteD(i, x, z) {
+  const s = RING[i];
+  // 矩形岛的距离加偏置：镂月开云、茹古涵今的岛心离九州清晏矩形角只有约 15 m，偏置把水道推向矩形一侧
+  if (s.rect) return sdRoundRect(x, z, s.rect[0], s.rect[1], s.rect[2], s.rect[3], s.rect[4]) + 20;
+  return Math.hypot(x - s.c[0], z - s.c[1]);
+}
+const CHANNEL = 12, MOAT = 18;
+/** 九州外环（外河外岸）的轮廓 SDF */
+function ringOuter(x, z) { return sdEllipse(x, z, 0, -12, 287, 270) + 6 * nShore.fbm2(x / 120 + 2.2, z / 120, 2); }
+function jiuzhouWater(x, z) {
+  // 扭曲坐标让水道不成直线
+  const wx = x + 6 * nShore.noise2(x / 70 + 4.1, z / 70), wz = z + 6 * nShore.noise2(x / 70, z / 70 - 3.7);
+  let d1 = 1e9, d2 = 1e9;
+  for (let i = 0; i < RING.length; i++) {
+    const d = ringSiteD(i, wx, wz);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  const cw = CHANNEL + 3 * nShore.noise2(x / 45, z / 45);
+  const outer = ringOuter(x, z);
+  // 岛 = 外环内缩 MOAT 的范围，减去岛间水道（< 0 为岛）
+  const island = Math.max(outer + MOAT, 0.5 * (cw - (d2 - d1)));
+  let lake = sdEllipse(x, z, L.HOUHU.center[0], L.HOUHU.center[1], L.HOUHU.radii[0], L.HOUHU.radii[1]);
+  // 上下天光：湖面北伸到楼前，楼临水
+  const st = L.SHANGXIA_TIANGUANG.center;
+  lake = smin(lake, sdRoundRect(x, z, st[0], st[1] + 24, 70, 14, 10), 14);
+  return Math.min(lake, Math.max(outer, -island));
+}
+
+function fuhaiWater(x, z) {
+  const F = L.FUHAI;
+  let f = sdRoundRect(x, z, F.center[0], F.center[1], F.half[0], F.half[1], F.corner);
+  // 岸线大湾：低频起伏让方湖不显呆板
+  f += 7 * nShore.fbm2(x / 160 + 3.1, z / 160, 2);
+  const P = L.PENGDAO_YAOTAI.islands;
+  for (let i = 0; i < P.length; i++) {
+    const [ix, iz, r] = P[i];
+    const s = i === 0 ? sdRoundRect(x, z, ix, iz, r, r * 0.9, 12) : Math.hypot(x - ix, z - iz) - r;
+    f = Math.max(f, -s);
+  }
+  // 方壶胜境：建筑台地为伸入水中的半岛，东、西、南三面临水（layout 的 bay 在其南面）
+  const fc = L.FANGHU_SHENGJING.center;
+  let bay = Math.min(sdRoundRect(x, z, fc[0], fc[1] + 35, 128, 105, 34), sdPolygon(x, z, L.FANGHU_SHENGJING.bay));
+  bay = Math.max(bay, -sdRoundRect(x, z, fc[0], fc[1] - 30, 90, 78, 8));
+  return smin(f, bay, 25);
+}
+
+function changchunWater(x, z) {
+  const C = CHANGCHUN;
+  let d = sdRoundRect(x, z, C.lake.center[0], C.lake.center[1], C.lake.half[0], C.lake.half[1], C.lake.corner);
+  d += 9 * nShore.fbm2(x / 140 + 7.7, z / 140, 2);
+  for (const is of C.islands) {
+    const s = is.rect ? sdRoundRect(x, z, is.rect[0], is.rect[1], is.rect[2], is.rect[3], is.rect[4]) : Math.hypot(x - is.circle[0], z - is.circle[1]) - is.circle[2];
+    d = Math.max(d, -(s + 4 * nShore.noise2(x / 40, z / 40)));
+  }
+  return d;
+}
+
+function qichunWater(x, z) {
+  const Q = QICHUN;
+  let d = 1e9;
+  for (const [cx, cz, rx, rz] of Q.lakes) d = Math.min(d, sdEllipse(x, z, cx, cz, rx, rz));
+  for (const l of Q.links) d = Math.min(d, distPolyline(x, z, l).d - 8);
+  d += 8 * nShore.fbm2(x / 110 + 1.3, z / 110, 2);
+  for (const [cx, cz, r] of Q.islands) d = Math.max(d, r - Math.hypot(x - cx, z - cz) + 5 * nShore.noise2(x / 35, z / 35));
+  return d;
+}
+
+// 各组成部分的包围盒（外扩），用于跳过远处的计算
+const CANAL_BB = L.CANALS.map((c) => {
+  const xs = c.points.map((p) => p[0]), zs = c.points.map((p) => p[1]);
+  return [Math.min(...xs) - c.width - 20, Math.min(...zs) - c.width - 20, Math.max(...xs) + c.width + 20, Math.max(...zs) + c.width + 20];
+});
+const inBB = (x, z, b) => x > b[0] && x < b[2] && z > b[1] && z < b[3];
+
+/** 未加岸线噪声的精确水体 SDF（米）：< 0 在水中 */
+function waterCore(x, z) {
+  let d = 1e9;
+  if (x > -400 && x < 400 && z > -400 && z < 400) d = Math.min(d, jiuzhouWater(x, z));
+  if (x > -200 && x < 200 && z > 180 && z < 420) d = Math.min(d, sdEllipse(x, z, L.QIANHU.center[0], L.QIANHU.center[1], L.QIANHU.radii[0], L.QIANHU.radii[1]));
+  if (x > 520 && x < 1120 && z > -580 && z < 240) d = Math.min(d, fuhaiWater(x, z));
+  for (let i = 0; i < L.CANALS.length; i++) {
+    if (!inBB(x, z, CANAL_BB[i])) continue;
+    const c = L.CANALS[i];
+    d = Math.min(d, distPolyline(x, z, c.points).d - c.width / 2);
+  }
+  for (const [cx, cz, rx, rz] of PONDS) {
+    if (Math.abs(x - cx) < rx + 40 && Math.abs(z - cz) < rz + 40) d = Math.min(d, sdEllipse(x, z, cx, cz, rx, rz));
+  }
+  if (x > 1240 && x < 2120 && z > -440 && z < 250) d = Math.min(d, changchunWater(x, z));
+  if (x > 1180 && x < 2180 && z > 340 && z < 1050) d = Math.min(d, qichunWater(x, z));
+  // 西洋楼方河（规整石砌水池，不加噪声）
   const fh = L.XIYANGLOU.fanghe;
-  d = Math.min(d, sdRoundRect(x, z, fh.center[0], fh.center[1], fh.size[0] / 2, fh.size[1] / 2, 2));
-  return d + 3.0 * noiseB.fbm2(x / 60, z / 60, 3);
+  const fd = sdRoundRect(x, z, fh.center[0], fh.center[1], fh.size[0] / 2, fh.size[1] / 2, 2);
+  if (fd < 30) return Math.min(d + shoreNoise(x, z), fd);
+  return d;
+}
+
+function shoreNoise(x, z) {
+  const amp = lerp(4.0, 1.2, revetAt(x, z));
+  return amp * nShore.fbm2(x / 55, z / 55, 3) + 0.8 * noiseB.noise2(x / 14, z / 14) * (amp / 4);
+}
+
+/** 不经缓存的精确水体 SDF */
+export function waterSDFExact(x, z) {
+  const d = waterCore(x, z);
+  if (d > 40) return d; // 远离岸线：噪声无关紧要
+  const fh = L.XIYANGLOU.fanghe;
+  if (Math.abs(x - fh.center[0]) < fh.size[0] / 2 + 30 && Math.abs(z - fh.center[1]) < fh.size[1] / 2 + 30) return d;
+  return d + shoreNoise(x, z);
+}
+
+// ---- 2 m 栅格缓存（园区范围）
+export const WATER_GRID = { x0: -800, z0: -820, x1: 2240, z1: 1120, cell: 2 };
+let WG = null;
+function buildWaterGrid() {
+  const G = WATER_GRID;
+  const nx = Math.round((G.x1 - G.x0) / G.cell) + 1, nz = Math.round((G.z1 - G.z0) / G.cell) + 1;
+  const data = new Float32Array(nx * nz);
+  // 先用 8 m 粗网格判断是否远离岸线，远处直接取粗值（核心 SDF 已足够），近岸精确计算
+  const C = 8, k = C / G.cell;
+  const cnx = Math.ceil((nx - 1) / k) + 1, cnz = Math.ceil((nz - 1) / k) + 1;
+  const coarse = new Float32Array(cnx * cnz);
+  for (let j = 0; j < cnz; j++) for (let i = 0; i < cnx; i++) coarse[j * cnx + i] = waterCore(G.x0 + i * C, G.z0 + j * C);
+  for (let j = 0; j < nz; j++) {
+    const z = G.z0 + j * G.cell;
+    for (let i = 0; i < nx; i++) {
+      const x = G.x0 + i * G.cell;
+      const ci = Math.min(cnx - 1, Math.round(i / k)), cj = Math.min(cnz - 1, Math.round(j / k));
+      const c = coarse[cj * cnx + ci];
+      data[j * nx + i] = c > 60 ? c : waterSDFExact(x, z);
+    }
+  }
+  WG = { nx, nz, data };
+  return WG;
+}
+
+/** 水体有符号距离（米）：< 0 在水中，> 0 在岸上。由 terrain 定义，water 等模块据此取形。 */
+export function waterSDF(x, z) {
+  const G = WATER_GRID;
+  if (x <= G.x0 || x >= G.x1 || z <= G.z0 || z >= G.z1) return Math.max(waterCore(x, z), 50);
+  const g = WG || buildWaterGrid();
+  const fx = (x - G.x0) / G.cell, fz = (z - G.z0) / G.cell;
+  const i = Math.min(g.nx - 2, Math.floor(fx)), j = Math.min(g.nz - 2, Math.floor(fz));
+  const tx = fx - i, tz = fz - j, d = g.data, o = j * g.nx + i;
+  return (d[o] * (1 - tx) + d[o + 1] * tx) * (1 - tz) + (d[o + g.nx] * (1 - tx) + d[o + g.nx + 1] * tx) * tz;
 }
 
 export function isWater(x, z) { return waterSDF(x, z) < 0; }
 
-// ------------------------------------------------------------ 地形
-function hills(x, z) {
-  let h = 0;
-  for (const [hx, hz, r, hh] of L.HILLS) {
-    const q = Math.hypot(x - hx, z - hz) / r;
-    if (q < 1.6) {
-      const w = 1 - smoothstep(0, 1.6, q);
-      h = Math.max(h, hh * w * w * (3 - 2 * w) * (0.85 + 0.3 * noiseA.fbm2(x / 35, z / 35, 3)));
-    }
-  }
-  return h;
+/** 水体 SDF 的 2 m 栅格（只读；等值线提取、掩膜纹理用）：{ x0, z0, cell, nx, nz, data } */
+export function waterGrid() {
+  const g = WG || buildWaterGrid();
+  return { x0: WATER_GRID.x0, z0: WATER_GRID.z0, cell: WATER_GRID.cell, nx: g.nx, nz: g.nz, data: g.data };
 }
 
-/** 园外远景：西山（西侧南北走向的山脉）、玉泉山、万寿山。园内返回 0。 */
+// ------------------------------------------------------------ 土山
+// HILLS 项：[x, z, 半径, 高, 拉长倍数=1, 走向角(罗盘度)=0]；拉长的是长条土岗（园林里分隔景区的"岗"）
+const HILLS_N = L.HILLS.map((h, i) => {
+  const [x, z, r, hh, st = 1, ang = 0] = h;
+  const a = (ang * Math.PI) / 180;
+  const ext = r * Math.max(st, 1) * 1.7;
+  return { x, z, r, hh, st, ux: Math.sin(a), uz: -Math.cos(a), seed: i * 13.7, bb: [x - ext, z - ext, x + ext, z + ext], exempt: padSD(x, z) < 0 };
+});
+/** 土山高度（未经台地抹平与水体下挖）。exempt = true 时只算台地内的特例山（线法山） */
+export function hillsAt(x, z, exempt = false) {
+  let h = 0;
+  for (const H of HILLS_N) {
+    if (H.exempt !== exempt) continue;
+    if (x < H.bb[0] || x > H.bb[2] || z < H.bb[1] || z > H.bb[3]) continue;
+    const dx = x - H.x, dz = z - H.z;
+    const u = dx * H.ux + dz * H.uz, v = -dx * H.uz + dz * H.ux;
+    // 外形扭曲，避免圆锥感
+    const w1 = nHill.noise2(x / 70 + H.seed, z / 70), w2 = nHill.noise2(x / 70 - H.seed, z / 70 + 5.3);
+    let q = Math.hypot(u / (H.r * H.st), v / H.r) + 0.22 * w1 + 0.08 * w2;
+    if (q >= 1.6) continue;
+    const w = 1 - q / 1.6;
+    // 山脊沿走向起伏（鞍部与次峰）
+    const along = H.st > 1.2 ? 0.72 + 0.28 * nHill.noise2(u / (H.r * 0.9) + H.seed, 3.7) : 1;
+    let hv = H.hh * along * w * w * (3 - 2 * w) * (0.86 + 0.24 * noiseA.fbm2(x / 38, z / 38, 3));
+    // 冲沟：小尺度的负向起伏，坡上明显、顶上和脚下弱
+    hv -= 0.9 * Math.abs(nHill.noise2(x / 22, z / 22)) * Math.sin(Math.PI * w) * Math.min(1, H.hh / 10);
+    if (hv > h) h = smax0(h, hv, 1.5);
+  }
+  return Math.max(0, h);
+}
+function smax0(a, b, k) { return -smin(-a, -b, k); }
+
+// ------------------------------------------------------------ 园外远景
+// 园区外轮廓（圆明、长春、绮春三园合成的矩形并集）的有符号距离
+export function gardenSD(x, z) {
+  return Math.min(sdRoundRect(x, z, 275, -25, 925, 675, 40), sdRoundRect(x, z, 1675, 175, 475, 875, 40));
+}
+
+/** 远山包络 + 侵蚀纹理。单条山脉：沿 spine 折线、宽 width、峰高 height[lo,hi] */
+function rangeAt(x, z, R) {
+  const { d, t } = distPolyline(x, z, R.spine);
+  const w = R.width;
+  if (d > w * 2.6) return 0;
+  const peak = lerp(R.height[0], R.height[1], 0.5 + 0.5 * nMtn.fbm2(t * R.waves, 0.37 + R.seed, 2));
+  const dd = d * (1 + 0.35 * nMtn2.noise2(x / 5000 + R.seed, z / 5000));
+  return peak * Math.exp(-((dd / w) ** 2));
+}
+
+/** 大山包络（西山、军都山）：farfield.js 以此为抬升场做侵蚀 */
+export function mountainEnvelope(x, z) {
+  const F = L.FAR;
+  let env = 0;
+  for (const k of ['xishan', 'jundushan']) {
+    const R = F[k];
+    if (!R) continue;
+    env = Math.max(env, rangeAt(x, z, { spine: R.spine || [R.from, R.to], width: R.width || 3000, height: R.height, waves: R.waves || 4, seed: R.seed || 0 }));
+  }
+  return env * smoothstep(500, 1800, gardenSD(x, z));
+}
+
+// ---- 侵蚀后的远山网格（terrain 模块构建后注册；未注册时用解析近似）
+let FG = null;
+export function setFarGrid(g) { FG = g; }
+function cubic(p0, p1, p2, p3, t) {
+  return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+}
+function sampleFar(x, z) {
+  const g = FG;
+  const fx = (x - g.x0) / g.cell, fz = (z - g.z0) / g.cell;
+  if (fx < 1 || fz < 1 || fx > g.nx - 3 || fz > g.nz - 3) return 0;
+  const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, d = g.data, nx = g.nx;
+  const row = (jj) => { const o = jj * nx; return cubic(d[o + i - 1], d[o + i], d[o + i + 1], d[o + i + 2], tx); };
+  return Math.max(0, cubic(row(j - 1), row(j), row(j + 1), row(j + 2), tz));
+}
+
+/** 园外远景：西山、军都山、百望山、玉泉山、万寿山。园内返回 0。 */
 export function farLand(x, z) {
   const F = L.FAR;
+  const gs = gardenSD(x, z);
+  if (gs < 500) return 0;
   let h = 0;
-  // 西山：沿 from→to 线的山脊，向东逐渐降低
-  const { d, t } = distPolyline(x, z, [F.xishan.from, F.xishan.to]);
-  const west = x < lerp(F.xishan.from[0], F.xishan.to[0], t);
-  const peak = lerp(F.xishan.height[0], F.xishan.height[1], 0.5 + 0.5 * noiseC.noise2(t * 3.0, 0.7));
-  const r = noiseA.ridged2(x / 2600, z / 2600, 5);
-  h = Math.max(h, peak * Math.exp(-((d / (west ? 4200 : 2200)) ** 2)) * (0.55 + 0.6 * r));
-  for (const k of ['yuquanshan', 'wanshoushan']) {
-    const m = F[k];
-    const q = Math.hypot((x - m.center[0]) / m.radius[0], (z - m.center[1]) / m.radius[1]);
-    if (q < 1.5) h = Math.max(h, m.height * Math.max(0, 1 - q * q / 2.25) ** 1.4 * (0.9 + 0.2 * noiseB.noise2(x / 150, z / 150)));
+  if (FG) {
+    h = sampleFar(x, z);
+    // 网格以下的细部：小冲沟与岩坎（幅度随山高）
+    if (h > 5) h += h * 0.05 * (nMtn.ridged2(x / 900, z / 900, 3) - 0.45) + Math.min(h, 200) * 0.04 * nMtn2.noise2(x / 260, z / 260);
+  } else {
+    const env = mountainEnvelope(x, z);
+    if (env > 1) h = env * clamp(0.3 + 0.55 * noiseA.ridged2(x / 5200, z / 5200, 4), 0.05, 1.1);
   }
-  // 园区遮罩：三园范围内远景高度为 0（以园区中心为圆心，2.6 km 内为 0，4 km 外为 1）
-  const pr = Math.hypot(x - 700, z - 100);
-  return h * smoothstep(2600, 4000, pr);
+  // 低山丘：百望山、玉泉山、万寿山（土石小山，圆浑）
+  for (const k of ['baiwangshan', 'yuquanshan', 'wanshoushan']) {
+    const m = F[k];
+    if (!m) continue;
+    const q = Math.hypot((x - m.center[0]) / m.radius[0], (z - m.center[1]) / m.radius[1]);
+    if (q > 1.6) continue;
+    let base = m.height * Math.max(0, 1 - (q * q) / 2.56) ** 1.6 * (0.88 + 0.22 * nMtn2.fbm2(x / 260, z / 260, 3));
+    if (m.pagoda) {
+      // 玉峰塔所在主峰：塔址处为峰顶
+      const dp = Math.hypot(x - m.pagoda[0], z - m.pagoda[1]);
+      base = Math.max(base, m.height * 1.08 * Math.exp(-((dp / (m.radius[0] * 0.55)) ** 2)));
+    }
+    h = Math.max(h, base);
+  }
+  return h * smoothstep(500, 1800, gs);
+}
+
+// ------------------------------------------------------------ 地形
+/** 园外地坪：平原向外缓缓抬高（北京西北郊的冲积扇） */
+function plainAt(x, z) {
+  const gs = gardenSD(x, z);
+  if (gs <= 0) return 0;
+  const k = smoothstep(0, 900, gs);
+  return k * (2.2 + 1.4 * noiseC.fbm2(x / 1800, z / 1800, 3)) + smoothstep(2000, 14000, gs) * 18;
+}
+
+/** 平地（未下挖水体）的高度：地坪 + 起伏 + 土山，台地处抹平 */
+export function groundAt(x, z) {
+  const pad = padMask(x, z);
+  const micro = 0.32 * noiseA.fbm2(x / 80, z / 80, 4) + 0.12 * noiseB.noise2(x / 19, z / 19);
+  return L.GROUND + Math.max((1 - pad) * (micro + hillsAt(x, z)), hillsAt(x, z, true)) + plainAt(x, z);
+}
+
+/** 岸坡剖面：s = waterSDF，g = 平地高度，r = 驳岸权重 */
+function bankProfile(x, z, s, g, r) {
+  const depth = 1.7 + 0.7 * nBed.fbm2(x / 90, z / 90, 3);
+  let hn, hr;
+  if (s >= 0) {
+    // 自然缓坡：坡宽随岸上高度增加；近水处略陡、坡顶圆缓
+    const wn = 6 + 3.5 * (0.5 + 0.5 * nRev.noise2(x / 30, z / 30)) + 2.2 * Math.max(0, g - L.GROUND);
+    const t = clamp(s / wn, 0, 1);
+    hn = g * (1 - (1 - t) * (1 - t));
+    // 青石驳岸：0.8 m 内从水下直立到地坪（石块由 rockery 摆放，地形着色给出石面兜底）
+    hr = s > 0.8 ? g : lerp(-0.35, g, smoothstep(0, 0.8, s));
+  } else {
+    const ws = -s;
+    hn = -depth * Math.pow(smoothstep(0, 22, ws), 0.8);
+    hr = -0.35 - (depth - 0.35) * smoothstep(0, 7, ws);
+  }
+  return lerp(hn, hr, r);
 }
 
 export function heightAt(x, z) {
-  const ground = L.GROUND + 0.35 * noiseA.fbm2(x / 80, z / 80, 4) + hills(x, z);
-  const w = waterSDF(x, z);
-  // 岸坡：岸线外 0~8 m 降到水面，水下继续降到湖底 -2.2 m
-  let h = w > 0 ? lerp(0.25, ground, smoothstep(0, 8, w)) : lerp(0.25, -2.2, smoothstep(0, 14, -w));
+  const g = groundAt(x, z);
+  let h = g;
+  const s = waterSDF(x, z);
+  if (s < 40) {
+    const wn = 6 + 3.5 + 2.2 * Math.max(0, g - L.GROUND);
+    if (s < wn + 1) h = bankProfile(x, z, s, g, revetAt(x, z));
+  }
   const far = farLand(x, z);
-  return far > 0 ? Math.max(h, smin(far, 2000, 50)) : h;
+  return far > 0 ? h + far : h;
 }
 
 export function normalAt(x, z, e = 1) {

@@ -1,4 +1,4 @@
-// Stone material family (OWNED by the terrain agent): natural limestone rock and dressed limestone,
+// Stone material family（归属：rockery；terrain 引用 STONE_GLSL/rockMaterial，保持兼容）: natural limestone rock and dressed limestone,
 // plus a procedural boulder generator. Everything is world-space procedural (no textures).
 //
 //   import { limestoneMaterial, rockMaterial, createRock } from '../materials/stone.js';
@@ -517,3 +517,169 @@ export function createRock(rng, opts = {}) {
   geo.computeBoundingSphere();
   return geo;
 }
+
+// ===================================================================================================
+// 中式园林叠石材质（归属：rockery）：太湖石、黄石、青石。
+//   import { taihuMaterial, huangshiMaterial, qingshiMaterial } from '../materials/stone.js';
+//   taihuMaterial()      灰白、水蚀圆润、浅窝密布、孔洞内深暗、少量青苔与黑色地衣
+//   huangshiMaterial()   棕黄、平整断面、细裂隙网、铁锈色斑与灰白风化顶面
+//   qingshiMaterial()    青灰、层理细线、近水处湿暗 + 水线藻带 + 青苔（驳岸）
+// 选项：tint、scale（特征尺度倍率）、moss、lichen、streaks、wetBelow（世界 y，默认 0.18：常水位上方湿痕）、
+//       bump、variation（每个实例的明暗差）、roughness。几何体可带 aCavity（0..1，孔洞/凹处深度）。
+// 以上三个函数只新增导出，不改动 rockMaterial / limestoneMaterial / STONE_GLSL（terrain 依赖它们）。
+export const CN_STONE_GLSL = /* glsl */ `
+#ifndef CN_STONE_INCLUDED
+#define CN_STONE_INCLUDED
+vec3 cnAlb; float cnRgh; float cnH; float cnAO;
+// kind: 0 太湖石, 1 黄石, 2 青石
+void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, vec4 A, vec4 B) {
+  float sc = A.x;
+  vec3 q = p * sc;
+  float fp = max(length(fwidth(p)) * sc, 1e-4);
+  float kind = B.z;
+  float upw = clamp(n.y, 0.0, 1.0), vert = 1.0 - abs(n.y);
+  float isT = 1.0 - step(0.5, kind), isH = step(0.5, kind) * (1.0 - step(1.5, kind)), isQ = step(1.5, kind);
+
+  // ---- 大色块（米级）与中频斑驳（10–40 cm）
+  float m1 = stFbm(q * 0.45 + seed * 17.0, 3, fp * 0.45, 0.5);
+  float m2 = stFbm(q * 2.2 + 5.0, 3, fp * 2.2, 0.6);
+  vec3 c = mix(C0, C1, smoothstep(-0.35, 0.45, m1));
+  c *= 1.0 + (seed - 0.5) * B.w;
+  c *= 1.0 + 0.16 * m2;
+  // 风化顶面：朝上的面偏灰白（黄石）/ 偏浅（青石、太湖石）
+  c = mix(c, C2, smoothstep(0.55, 0.95, upw) * (0.35 + 0.3 * m1) * (0.6 + 0.4 * isH));
+
+  float h = 0.0;
+  // 细起伏（1–5 cm），按像素足迹带限
+  h += 0.006 / sc * stFbm(q * 6.0, 4, fp * 6.0 * 2.5, 0.6);
+  float cupW = 1.0 - smoothstep(0.015, 0.05, fp);
+  // 太湖石：水蚀浅窝（弹子窝），窝内略暗
+  if (isT > 0.5 && cupW > 0.0) {
+    vec3 fpo; vec3 cc = stCell(q * 7.0 + 3.1, fpo);
+    float cup = (1.0 - smoothstep(0.0, 0.42, cc.x)) * step(0.3, cc.z);
+    h -= 0.012 / sc * cup * cup * cupW;
+    c *= 1.0 - 0.22 * cup * cupW;
+    vec3 cc2 = stCell(q * 19.0 + 1.7, fpo);
+    float pore = (1.0 - smoothstep(0.0, 0.3, cc2.x)) * step(0.55, cc2.z) * (1.0 - smoothstep(0.005, 0.02, fp));
+    h -= 0.003 / sc * pore; c *= 1.0 - 0.3 * pore;
+  }
+  // 黄石：断面上的裂隙网（稀疏、部分开口）+ 平面斜切（法线按胞元倾斜）
+  if (isH > 0.5) {
+    vec3 fpo; vec3 cc = stCell(q * vec3(1.3, 0.9, 1.3), fpo);
+    float cw = 0.02 + fp * 0.9;
+    float open = step(0.7, cgHash13(fpo * 3.7 + 1.0)) * smoothstep(0.0, 0.5, cgSnoise(q * 0.5 + 2.0));
+    float crk = (1.0 - smoothstep(0.0, cw, cc.y - cc.x)) * open * (1.0 - smoothstep(0.1, 0.4, fp));
+    c *= 1.0 - 0.35 * crk;
+    cav = max(cav, crk * 0.35);
+    c *= 1.0 + (cc.z - 0.5) * 0.3;   // 每个断面的色调差
+    // 灰褐风化斑（大片）
+    c = mix(c, vec3(0.24, 0.21, 0.17), smoothstep(0.1, 0.6, stFbm(q * 0.6 + 13.0, 3, fp * 0.6, 0.5)) * 0.45);
+    // 铁锈色斑与竖向锈痕
+    float rust = smoothstep(0.2, 0.7, stFbm(q * 0.9 + 9.0, 3, fp * 0.9, 0.5));
+    c = mix(c, c * vec3(0.78, 0.55, 0.36), rust * 0.55);
+  }
+  // 青石：水平层理细线 + 白色钙质结壳点
+  if (isQ > 0.5) {
+    float yb = q.y * 9.0 + 1.2 * cgSnoise(vec3(q.xz * 0.7, 2.0));
+    float lnW = (1.0 - smoothstep(0.01, 0.05, fp)) * vert;
+    float lnZ = smoothstep(-0.2, 0.5, cgSnoise(q * 0.6 + 3.0));   // 层理只在部分区域显现
+    c *= 1.0 - 0.10 * (1.0 - smoothstep(0.0, 0.12, abs(fract(yb) - 0.5))) * lnW * lnZ;
+    h -= 0.004 / sc * (1.0 - smoothstep(0.0, 0.15, abs(fract(yb) - 0.5))) * lnW * lnZ;
+    float crust = smoothstep(0.62, 0.85, cgSnoise(q * 1.7 + 4.0) * 0.7 + 0.3 * cgSnoise(q * 6.0)) * (1.0 - smoothstep(0.02, 0.08, fp));
+    c = mix(c, vec3(0.34, 0.34, 0.32), crust * 0.25);
+  }
+
+  // ---- 竖向雨痕（自上而下的暗条）
+  float sk = cgSnoise(vec3(q.x * 2.2, q.y * 0.12, q.z * 2.2)) * 0.6 + cgSnoise(vec3(q.x * 6.0, q.y * 0.3, q.z * 6.0)) * 0.4;
+  c = mix(c, c * vec3(0.55, 0.56, 0.56), smoothstep(0.15, 0.65, sk) * A.w * smoothstep(0.2, 0.8, vert));
+
+  // ---- 凹处与孔洞：发暗、偏绿褐（太湖石孔内几乎全黑）
+  float cv = clamp(cav, 0.0, 1.0);
+  c *= 1.0 - (0.55 - 0.1 * isT) * cv * cv - 0.15 * cv;
+  c = mix(c, vec3(0.05, 0.05, 0.035), cv * cv * 0.3);
+
+  // ---- 地衣：黑色点簇 + 灰白结壳
+  float lm = smoothstep(0.1, 0.6, stFbm(q * 0.6 + 4.0, 3, fp * 0.6, 0.5) + 0.25 * upw);
+  float spW = 1.0 - smoothstep(0.015, 0.06, fp);
+  float dots = smoothstep(0.35, 0.7, cgSnoise(q * 14.0 + 3.0)) * spW;
+  c = mix(c, vec3(0.06, 0.06, 0.055), dots * lm * A.z * 0.65);
+  c *= 1.0 - 0.12 * lm * A.z * (1.0 - spW);
+  float pale = smoothstep(0.45, 0.75, cgSnoise(q * 2.7 + 11.0)) * lm * A.z;
+  c = mix(c, vec3(0.50, 0.50, 0.47), pale * 0.3);
+
+  // ---- 青苔：朝上的面 + 凹处，近地面/近水更多
+  float mossN = stFbm(q * 0.8 + 21.0, 3, fp * 0.8, 0.5);
+  float nearGround = 1.0 - smoothstep(B.x + 0.4, B.x + 2.2, p.y);
+  float moss = smoothstep(0.35, 0.8, upw * 0.8 + cv * 0.55 + 0.45 * mossN + 0.2 * nearGround) * A.y;
+  vec3 mossC = mix(vec3(0.05, 0.075, 0.022), vec3(0.12, 0.13, 0.045), smoothstep(-0.3, 0.6, mossN));
+  c = mix(c, mossC, moss * 0.8);
+  h += moss * 0.006 / sc;
+
+  // ---- 近水湿痕与藻带（水线 B.x 以下湿暗，水线附近一条绿褐藻带）
+  float wl = B.x + 0.10 * cgSnoise(vec3(q.xz * 0.9, 1.0)) + 0.05 * cgSnoise(q * 4.0);
+  float wet = 1.0 - smoothstep(wl - 0.02, wl + 0.30, p.y);
+  c = mix(c, c * vec3(0.45, 0.47, 0.45), wet);
+  float algae = smoothstep(wl - 0.55, wl - 0.15, p.y) * (1.0 - smoothstep(wl - 0.1, wl + 0.08, p.y));
+  c = mix(c, vec3(0.055, 0.07, 0.035), algae * 0.75);
+
+  cnAlb = max(c, vec3(0.0));
+  cnRgh = mix(mix(0.88, 0.72, isT), 0.28, wet * (1.0 - algae * 0.5));
+  cnH = h * B.y;
+  cnAO = 1.0 - 0.8 * cv - 0.2 * moss * upw;
+}
+#endif
+`;
+
+const CN_FRAG_HEAD = /* glsl */ `
+uniform vec3 uCnTint; uniform vec3 uCnC0; uniform vec3 uCnC1; uniform vec3 uCnC2;
+uniform vec4 uCnA; uniform vec4 uCnB;
+varying float vStCav;
+${STONE_GLSL}
+${CN_STONE_GLSL}
+`;
+const CN_COLOR_HOOK = /* glsl */ `
+cnShade(cgP, cgN, cgSeed, vStCav, uCnC0, uCnC1, uCnC2, uCnA, uCnB);
+diffuseColor.rgb = cnAlb * uCnTint * diffuseColor.rgb;
+cgAO = cnAO;
+`;
+const CN_ROUGH_HOOK = /* glsl */ `roughnessFactor = clamp(cnRgh * roughnessFactor / 0.88, 0.05, 1.0);`;
+const CN_NORMAL_HOOK = /* glsl */ `cgBump = stBumpNormal(cgP, cgN, cnH) - cgN;`;
+
+const CN_KIND = {
+  // 线性反照率：太湖石灰白偏冷（≈0.40），黄石棕黄，青石青灰
+  taihu: { kind: 0, c0: [0.235, 0.245, 0.255], c1: [0.155, 0.17, 0.185], c2: [0.29, 0.295, 0.295], scale: 1, moss: 0.35, lichen: 0.4, streaks: 0.6, wetBelow: 0.18, bump: 1, variation: 0.22, roughness: 0.88 },
+  huang: { kind: 1, c0: [0.25, 0.18, 0.105], c1: [0.18, 0.13, 0.08], c2: [0.25, 0.22, 0.175], scale: 1, moss: 0.45, lichen: 0.7, streaks: 0.65, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
+  qing: { kind: 2, c0: [0.15, 0.16, 0.165], c1: [0.105, 0.115, 0.125], c2: [0.20, 0.205, 0.20], scale: 1, moss: 0.55, lichen: 0.5, streaks: 0.5, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
+};
+function makeCnStone(name, kindKey, opts) {
+  const o = { ...CN_KIND[kindKey], ...opts };
+  const tint = o.tint instanceof THREE.Color ? o.tint.clone() : new THREE.Color(o.tint ?? 0xffffff);
+  const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+  const uniforms = {
+    uCnTint: { value: tint },
+    uCnC0: { value: v3(o.c0) }, uCnC1: { value: v3(o.c1) }, uCnC2: { value: v3(o.c2) },
+    uCnA: { value: new THREE.Vector4(o.scale, o.moss, o.lichen, o.streaks) },
+    uCnB: { value: new THREE.Vector4(o.wetBelow, o.bump, o.kind, o.variation) },
+    uStOne: ST_ONE,
+  };
+  const mat = proceduralMaterial({
+    name,
+    params: { color: 0xffffff, roughness: o.roughness, metalness: 0, side: o.side ?? THREE.FrontSide },
+    uniforms,
+    vertexHead: VERT_HEAD,
+    vertexPre: VERT_PRE,
+    head: CN_FRAG_HEAD,
+    color: CN_COLOR_HOOK,
+    roughness: CN_ROUGH_HOOK,
+    normal: CN_NORMAL_HOOK,
+    ao: AO_HOOK,
+  });
+  mat.userData.stone = uniforms;
+  return mat;
+}
+/** 太湖石（孤赏石、湖岸点石、峰石） */
+export function taihuMaterial(opts = {}) { return makeCnStone('stoneTaihu', 'taihu', opts); }
+/** 黄石（叠山、蹬道、山洞） */
+export function huangshiMaterial(opts = {}) { return makeCnStone('stoneHuangshi', 'huang', opts); }
+/** 青石（驳岸、条石） */
+export function qingshiMaterial(opts = {}) { return makeCnStone('stoneQingshi', 'qing', opts); }

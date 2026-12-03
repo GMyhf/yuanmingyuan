@@ -1,0 +1,194 @@
+// 屋面瓦材质：琉璃瓦（黄/绿/蓝/紫/黑）与布瓦（灰筒瓦，不上釉）。剪边屋面用 field + edge 两种釉色。
+// 归属：chinese-arch 代理。其他模块只引用，不修改。
+//
+//   import { tileMaterial } from '../materials/glazed.js';
+//   tileMaterial({ field: 'yellow' })                      // 满铺黄琉璃
+//   tileMaterial({ field: 'green', edge: 'yellow' })       // 黄琉璃剪边、绿琉璃心
+//   tileMaterial({ field: 'grey' })                        // 布瓦（灰筒瓦）
+//
+// 约定的几何属性（src/arch-cn/roof.js 写入；其他模块自制瓦面时照此写）：
+//   uv.x = 瓦垄坐标（整数处是筒瓦中心，半整数处是板瓦沟心）   uv.y = 沿坡向下的弧长（米，自屋脊向檐口增大或反之皆可）
+//   aux.x = 凹陷/积灰  aux.y = 棱边  aux.z = 剪边标志（>0.5 用 edge 釉色）
+//   aux.w = 部件：0 板瓦底面（着色器画板瓦搭接与沟槽）  1 筒瓦  2 脊件（脊筒子、吻兽）  3 勾头滴水
+// 釉色不均：每块瓦独立的色相/明度/粗糙度抖动，低频窑变色斑，沿坡流下的雨痕与积尘，剪边。
+import * as THREE from 'three';
+import { proceduralMaterial, cached } from '../core/materials.js';
+import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, NOISE_TEX_HEAD, noiseTexture } from './marble.js';
+
+export const GLAZE = {
+  yellow: { c: [0.56, 0.36, 0.05], rough: 0.22, glazed: 1 },
+  green: { c: [0.06, 0.22, 0.09], rough: 0.22, glazed: 1 },
+  blue: { c: [0.03, 0.07, 0.24], rough: 0.22, glazed: 1 },
+  purple: { c: [0.16, 0.05, 0.14], rough: 0.24, glazed: 1 },
+  black: { c: [0.02, 0.02, 0.022], rough: 0.2, glazed: 1 },
+  grey: { c: [0.105, 0.108, 0.112], rough: 0.82, glazed: 0 },
+};
+
+const VHEAD = AUX_VERTEX_HEAD + /* glsl */ `varying vec2 vCnUv;`;
+const VPRE = AUX_VERTEX_PRE + /* glsl */ `vCnUv = uv;`;
+
+const HEAD = /* glsl */ `
+${NOISE_TEX_HEAD}
+varying vec4 vCgAux;
+varying vec2 vCnUv;
+uniform vec3 uField, uEdge;
+uniform vec4 uTP;   // x 瓦长(m), y 场釉是否上釉, z 剪边是否上釉, w 种子
+uniform vec2 uRough; // 场/边 基础粗糙度
+float cnTileGlazed;
+float cnTileRough;
+// 余切标架：由屏幕导数求得 uv 在世界空间的切向
+void cnFrame(vec3 N, out vec3 T, out vec3 B){
+  vec3 dp1 = dFdx(vCgWorldPos), dp2 = dFdy(vCgWorldPos);
+  vec2 du1 = dFdx(vCnUv), du2 = dFdy(vCnUv);
+  vec3 dp2p = cross(dp2, N), dp1p = cross(N, dp1);
+  T = dp2p * du1.x + dp1p * du2.x;
+  B = dp2p * du1.y + dp1p * du2.y;
+  float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+  T *= im; B *= im;
+}
+`;
+
+const COLOR = /* glsl */ `
+  float part = vCgAux.w;
+  float isEdge = step(0.5, vCgAux.z);
+  vec3 base = mix(uField, uEdge, isEdge);
+  cnTileGlazed = mix(uTP.y, uTP.z, isEdge);
+  cnTileRough = mix(uRough.x, uRough.y, isEdge);
+  float L = uTP.x;
+  float col = floor(vCnUv.x + 0.5);
+  float row = floor(vCnUv.y / L);
+  if (part > 1.5 && part < 2.5) { L *= 1.9; row = floor(vCnUv.y / L); } // 脊筒子更长
+  float h1 = cgHash12(vec2(col, row) + uTP.w);
+  float h2 = cgHash12(vec2(row * 1.37 + 5.1, col * 0.71) + uTP.w);
+  float h3 = cgHash12(vec2(col * 3.1 + 1.7, row * 2.3));
+  if (part > 1.5) { vec4 rn = cgN4(cgP * 1.7 + 3.0); h1 = rn.x; h2 = rn.y; h3 = 0.5; }
+  vec3 p = cgP + uTP.w * 7.0;
+  vec4 lo = cgN4(p * 0.18), mi = cgN4(cgR1 * p * 0.9);
+  // 每块瓦的釉色/烧成差异
+  vec3 c = base;
+  if (cnTileGlazed > 0.5) {
+    c *= 0.80 + 0.36 * h1;
+    c.r *= 1.0 + 0.16 * (h2 - 0.5);
+    c.g *= 1.0 + 0.12 * (h3 - 0.5);
+    // 窑变：少量瓦偏深偏褐
+    c = mix(c, c * vec3(0.62, 0.55, 0.5), step(0.93, h2) * 0.8);
+    // 低频不均
+    c *= 0.88 + 0.22 * lo.x;
+  } else {
+    // 布瓦：灰黑、偏蓝灰或偏暖灰，大片低频不均
+    c *= 0.72 + 0.52 * h1;
+    c = mix(c, c * vec3(0.92, 0.97, 1.08), h2);
+    c *= 0.82 + 0.34 * lo.x;
+  }
+  float fv = fract(vCnUv.y / L);
+  float fu = vCnUv.x - col; // -0.5..0.5，0 = 筒瓦中心
+  if (part > 1.5 && part < 2.5) {
+    // 脊筒子接缝 + 当沟/压当条的横向分层（截面 uv.x = 轮廓位置 0..1）
+    c *= 1.0 - 0.45 * smoothstep(0.025, 0.0, min(fv, 1.0 - fv));
+    float band = abs(fract(vCnUv.x * 10.0) - 0.5);
+    c *= 0.9 + 0.1 * smoothstep(0.0, 0.2, band);
+  }
+  if (part < 0.5) {
+    // 板瓦：沟心略亮（被雨水冲刷），靠近筒瓦处阴暗积尘；每块下端搭接处有暗线
+    float ch = abs(fu) * 2.0;                      // 0 沟心 → 1 筒瓦边
+    c *= 0.78 + 0.22 * (1.0 - ch * ch);
+    c *= 1.0 - 0.35 * smoothstep(0.08, 0.0, fv);
+  } else if (part < 1.5) {
+    // 筒瓦接缝（熊头）：接缝处一圈细暗线 + 灰浆
+    float j = smoothstep(0.03, 0.0, fv) + smoothstep(0.97, 1.0, fv) * 0.5;
+    c = mix(c, vec3(0.22, 0.21, 0.19), j * 0.55);
+  }
+  // 沿坡流下的雨痕与积尘（沿瓦垄方向拉长）
+  float streak = cgN4(vec3(vCnUv.x * 2.3, vCnUv.y * 0.16, uTP.w)).x;
+  float dust = smoothstep(0.45, 0.85, streak) * 0.5 + smoothstep(0.55, 0.9, mi.y) * 0.4;
+  vec3 dustC = vec3(0.30, 0.28, 0.25) * (cnTileGlazed > 0.5 ? 1.0 : 0.6);
+  c = mix(c, dustC, dust * (cnTileGlazed > 0.5 ? 0.22 : 0.12));
+  // 积尘：朝上的面更多
+  c = mix(c, dustC, clamp(cgN.y, 0.0, 1.0) * 0.08 * (0.5 + lo.z));
+  // 缝隙
+  c = mix(c, vec3(0.03), clamp(vCgAux.x, 0.0, 1.0) * 0.5);
+  diffuseColor.rgb *= c;
+  cnTileRough = clamp(cnTileRough + 0.25 * dust + (cnTileGlazed > 0.5 ? 0.1 * (h3 - 0.5) + 0.35 * step(0.9, h3) : 0.1 * (h2 - 0.5)), 0.08, 0.95);
+`;
+
+const ROUGH = /* glsl */ `roughnessFactor = cnTileRough;`;
+
+const NORMAL = /* glsl */ `
+  {
+    float part = vCgAux.w;
+    vec3 T, B; cnFrame(cgN, T, B);
+    float L = uTP.x;
+    float col = floor(vCnUv.x + 0.5);
+    float fu = vCnUv.x - col;
+    float fv = fract(vCnUv.y / L);
+    // 视距淡出，避免远处闪烁
+    float dist = length(cameraPosition - cgP);
+    float fadeD = 1.0 - smoothstep(25.0, 140.0, dist);
+    vec2 g = vec2(0.0);
+    if (part < 0.5) {
+      // 板瓦凹弧：h = -cos(2π fu') → 斜率；搭接台阶
+      g.x = sin(6.2831 * (fu + 0.5)) * 0.55;
+      g.y = -smoothstep(0.1, 0.0, fv) * 1.2 + 0.12;
+    } else if (part < 1.5) {
+      // 筒瓦接缝：熊头处的凸起
+      g.y = (smoothstep(0.0, 0.03, fv) - smoothstep(0.03, 0.07, fv)) * 2.0;
+    }
+    vec3 n = (g.x * T + g.y * B) * 0.35 * fadeD;
+    vec4 mi = cgN4(cgP * 9.0);
+    n += (mi.xyz - 0.5) * (cnTileGlazed > 0.5 ? 0.03 : 0.12);
+    cgBump = n - cgN * dot(n, cgN);
+  }
+`;
+const AO = /* glsl */ `
+  {
+    float part = vCgAux.w;
+    float col = floor(vCnUv.x + 0.5);
+    float fu = abs(vCnUv.x - col) * 2.0;
+    cgAO = 1.0 - 0.6 * clamp(vCgAux.x, 0.0, 1.0);
+    if (part < 0.5) cgAO *= 0.6 + 0.4 * (1.0 - fu * fu * fu);
+  }
+`;
+
+function glaze(k) { return GLAZE[k] || GLAZE.grey; }
+
+/**
+ * @param {object} o
+ * @param {string} [o.field='grey'] 场心釉色 yellow|green|blue|purple|black|grey
+ * @param {string} [o.edge]          剪边釉色（默认同 field）
+ * @param {number} [o.tileLen=0.33]  瓦长（米），决定接缝间距
+ * @param {number} [o.seed]
+ */
+export function tileMaterial(o = {}) {
+  const field = o.field || 'grey', edge = o.edge || field;
+  const L = o.tileLen ?? 0.33;
+  const key = `tile:${field}:${edge}:${L}:${o.seed ?? 0}`;
+  return cached(key, () => {
+    const F = glaze(field), E = glaze(edge);
+    const anyGlazed = F.glazed || E.glazed;
+    const m = proceduralMaterial({
+      name: `tile-${field}${edge !== field ? '-' + edge : ''}`,
+      type: anyGlazed ? 'physical' : 'standard',
+      params: anyGlazed
+        ? { color: 0xffffff, roughness: 0.25, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.18 }
+        : { color: 0xffffff, roughness: 0.82, metalness: 0 },
+      uniforms: {
+        uField: { value: new THREE.Vector3(...F.c) },
+        uEdge: { value: new THREE.Vector3(...E.c) },
+        uTP: { value: new THREE.Vector4(L, F.glazed, E.glazed, o.seed ?? 0) },
+        uRough: { value: new THREE.Vector2(F.rough, E.rough) },
+        uNoise3D: { value: noiseTexture() },
+      },
+      vertexHead: VHEAD, vertexPre: VPRE,
+      head: HEAD, color: COLOR, roughness: ROUGH, normal: NORMAL, ao: AO,
+    });
+    return m;
+  });
+}
+
+/** 屋面配色名 → { field, edge }。'yellow_green_edge' = 黄琉璃剪边绿心；'green_yellow_edge' 反之 */
+export function tileSpec(name = 'grey') {
+  if (typeof name === 'object') return { field: name.field || 'grey', edge: name.edge || name.field || 'grey' };
+  const m = /^(\w+?)_(\w+?)_edge$/.exec(name);
+  if (m) return { field: m[2], edge: m[1] };
+  return { field: name, edge: name };
+}

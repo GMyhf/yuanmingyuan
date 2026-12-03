@@ -1,0 +1,1 @@
+createPoolWater(opts) 与 registry.water 接口已稳定（见 src/water/surface.js 与 src/modules/water.js 文件头）。

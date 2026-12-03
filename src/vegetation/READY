@@ -1,0 +1,22 @@
+植被 API（第 1 轮，稳定）
+
+src/modules/vegetation.js        build(engine) / test(engine)
+src/vegetation/library.js        buildLibrary(sys, engine) -> { pine[], baipi[], bai[], willow[], huai[], elm[], ginkgo[], wutong[], peach[], bamboo[], shrub[], thicket[] }
+src/vegetation/instances.js      VegSystem：addVariant(def)、add(variant, x, y, z, yaw, scale, {tint, width, up | tilt})、finalize()、update(camera)
+                                 （每个变体 4 级几何 LOD + billboard；按当前镜头投影像素高度分级，逐实例剔除，阴影体扩展）
+src/vegetation/trees.js          buildTree(species, seed)：huai | elm | ginkgo | wutong | peach | baipi | shrub | thicket
+src/vegetation/pine.js           buildPine(seed, 'old' | 'tiered' | 'leaning')：油松（层片状云片）
+src/vegetation/juniper.js        buildJuniper(seed, style)：侧柏 / 桧柏（kuai, kuaiOld, kuaiYoung, cebai, cebaiOld）
+src/vegetation/willow.js         buildWillow(seed)：垂柳（局部 +X 为倾斜方向，scatter 让它朝向水面）
+src/vegetation/bamboo.js         buildBamboo(seed)：竹丛
+src/vegetation/atlas.js          coniferAtlas()、leafAtlas()、willowAtlas()（canvas 绘制、保覆盖率 mip）
+src/materials/foliage.js         foliageMaterials(species, atlas)、barkMaterial(species)、billboardMaterial(species, atlas)、windDepthMaterial、WIND
+
+读取（均可选）：
+  engine.slots.specimen_tree = [{ pos:[x,y,z], species|tag: 'pine'|'cypress'|'juniper'|'locust'|'huai'|'willow'|'peach'|'ginkgo'|'wutong'|'baipi'|'elm'|'bamboo'|'shrub', size: 树高 m }]
+    （也接受 engine.slots.tree，或任意 slots 数组中 tag === 'specimen_tree' 的挂点；挂点树不查占地，按给定 y 种植）
+  engine.footprints：树冠离建筑占地 ≥ 0.6×冠幅；'trail' 只要求树干离路 ≥ 1 m
+  engine.registry.terrain.shores：沿岸线种垂柳
+  heightfield：heightAt / waterSDF / hillsAt / padSD / gardenSD / farLand / PADS
+输出：engine.registry.vegetation = VegSystem（variants[].inst = 已放置实例）
+调试 URL 参数：vegLod=n（强制 LOD，4 = billboard）、vegDensity=x、vegTris=n、vegNoShadow=1、vegNoCards=1、vegNoAtmo=1、vegFar=k（园外树带半径倍数）

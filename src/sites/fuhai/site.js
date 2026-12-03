@@ -1,0 +1,72 @@
+// 福海景区总装：蓬岛瑶台、方壶胜境、沿岸景点。每个分区一个 Kit（按材质合并网格，便于视锥剔除）。
+import { Kit } from './kit.js';
+import { buildPengdao } from './pengdao.js';
+import { buildFanghu } from './fanghu.js';
+import { buildShore } from './shore.js';
+import { makeSurfaceAt } from './ctx.js';
+import * as L from '../../world/layout.js';
+
+/** 世界模式测试视角（--test fuhai --params fh=world --view n） */
+export const TEST_VIEWS = [
+  { pos: [830, 70, 300], target: [820, 4, -60], fov: 34 },                 // 0 = 镜头 4
+  { pos: [850, 95, -140], target: [900, 8, -420], fov: 40 },               // 1 = 镜头 5
+  { pos: [790, 26, 40], target: [818, 6, -40], fov: 40 },                  // 2 蓬岛近景（南偏西）
+  { pos: [905, 20, -2], target: [858, 4, -58], fov: 42 },                  // 3 蓬岛东侧（东小岛、平桥）
+  { pos: [880, 40, -300], target: [900, 6, -420], fov: 42 },               // 4 方壶近景
+  { pos: [760, 24, -80], target: [778, 4, -118], fov: 44 },                // 5 北岛玉宇与曲桥
+  { pos: [820, 420, 520], target: [820, 0, -110], fov: 50 },               // 6 福海全景（沿岸景点）
+  { pos: [1010, 30, -120], target: [1062, 4, -180], fov: 42 },             // 7 接秀山房
+  { pos: [1036, 7, -160], target: [1062, 3, -176], fov: 45 },              // 8 接秀山房近景
+  { pos: [792, 72, 92], target: [826, 2, -64], fov: 34 },                  // 9 建议的镜头 4 机位
+  { pos: [848, 88, -222], target: [906, 6, -446], fov: 42 },              // 10 建议的镜头 5 机位
+  { pos: [812, 24, -356], target: [770, 4, -408], fov: 46 },               // 11 方壶西侧：拱桥与爬山廊
+  { pos: [902, 14, -330], target: [900, 6, -392], fov: 50 },               // 12 方壶前台与中亭（近景）
+];
+
+export async function buildFuhai(engine) {
+  const kits = [], sites = [];
+  // arch-cn 就绪（READY）则用其建筑；?fhTemp=1 强制用临时生成器
+  let arch = null;
+  if (!engine.params.get('fhTemp')) {
+    try { arch = await import('./arch.js'); } catch (e) { console.warn('[fuhai] arch-cn 不可用，使用临时建筑：', String(e).slice(0, 120)); }
+  }
+  engine.registry.fuhaiArch = arch;
+  const timing = {};
+  let t = performance.now();
+  const kp = new Kit('pengdao');
+  sites.push(...buildPengdao(engine, kp));
+  kits.push(kp);
+  timing.pengdao = Math.round(performance.now() - t);
+  t = performance.now();
+  const kf = new Kit('fanghu');
+  sites.push(...buildFanghu(engine, kf));
+  kits.push(kf);
+  timing.fanghu = Math.round(performance.now() - t);
+  t = performance.now();
+  const ks = new Kit('shore');
+  sites.push(...buildShore(engine, ks));
+  kits.push(ks);
+  timing.shore = Math.round(performance.now() - t);
+
+  let tris = 0, meshes = 0;
+  for (const k of kits) { const g = k.finish(engine); tris += k.tris; meshes += g.children.length; }
+  // arch-cn 建筑按分区合并（每区十来个 draw call）
+  if (arch) {
+    const byKit = new Map();
+    for (const s of sites) { if (!s.groups.length) continue; const key = s.kit.name; if (!byKit.has(key)) byKit.set(key, []); byKit.get(key).push(...s.groups); }
+    for (const [name, groups] of byKit) {
+      const merged = arch.ARCH.mergeByMaterial(groups, { name: 'fuhai-arch-' + name });
+      engine.add(merged);
+      merged.traverse((m) => { if (m.isMesh) { meshes++; const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); } });
+    }
+  }
+  engine.registry.fuhai = {
+    islands: L.PENGDAO_YAOTAI.islands,
+    /** 福海各台基/岛面/院落的顶面高度；不在范围内返回 null */
+    surfaceAt: makeSurfaceAt(sites),
+    sites: sites.map((s) => ({ name: s.name, origin: s.o })),
+    timing,
+  };
+  console.log(`[fuhai] timing ${JSON.stringify(timing)}`);
+  return { tris, meshes };
+}

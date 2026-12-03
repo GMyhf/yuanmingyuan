@@ -1,0 +1,52 @@
+// FUHAI：福海景区——湖心蓬岛瑶台（一大两小三岛）、东北岸方壶胜境、沿岸景点（平湖秋月、接秀山房、涵虚朗鉴、雷峰夕照等）。
+// 归属：fuhai 代理。构件实现见 src/sites/fuhai/*。
+// 导出：build(engine)、test(engine)。
+// 发布：engine.registry.fuhai = { islands, surfaceAt(x,z), sites }；slots：lantern / plaque / rock / specimen_tree / boat。
+import * as THREE from 'three';
+import { Kit } from '../sites/fuhai/kit.js';
+import { hall, gallery } from '../sites/fuhai/hall.js';
+import { TILE, WALL } from '../sites/fuhai/mats.js';
+
+export async function build(engine) {
+  const t0 = performance.now();
+  const { buildFuhai } = await import('../sites/fuhai/site.js');
+  const stats = await buildFuhai(engine);
+  console.log(`[fuhai] built in ${Math.round(performance.now() - t0)} ms, ${(stats.tris / 1e3).toFixed(0)} k tris, ${stats.meshes} meshes`);
+}
+
+/** 构件样张：几种屋顶与建筑类型排开 */
+function sampler(engine) {
+  const kit = new Kit('sampler');
+  const q = engine.quality.detail >= 1 ? 2 : 1.4;
+  const put = (x, z, s) => { kit.pushAll(x, 0, z, 0); hall(kit, { seg: q, ...s }); kit.popAll(); };
+  put(-30, 0, { w: 22, d: 11, bays: 7, roof: 'xieshan', tile: TILE.yellow, trim: TILE.green, dougong: true, porch: true, front: 'lattice', back: 'wall', side: 'wall', plinth: 1.0, beasts: 5 });
+  put(0, 0, { w: 16, d: 10, bays: 5, roof: 'juanpeng', tile: TILE.gray, front: 'window', back: 'wall', side: 'wall', wall: WALL.white });
+  put(26, 0, { w: 15, d: 10, bays: 5, stories: 2, roof: 'xieshan', tile: TILE.green, trim: TILE.yellow, front: 'lattice', back: 'window', side: 'wall', dougong: true });
+  put(-30, 24, { w: 6, d: 6, bays: 1, roof: 'cuanjian', sides: 4, double: true, tile: TILE.blue, trim: TILE.yellow, front: 'open', back: 'open', side: 'open', rail: true, plinth: 0.8 });
+  put(-14, 24, { w: 5, d: 5, bays: 1, roof: 'cuanjian', sides: 6, tile: TILE.yellow, front: 'open', back: 'open', side: 'open', plinth: 0.6 });
+  put(6, 24, { w: 18, d: 12, bays: 5, roof: 'wudian', double: true, tile: TILE.yellow, dougong: true, front: 'lattice', back: 'wall', side: 'wall', plinth: 1.4 });
+  gallery(kit, [20, 22], [44, 22], 0, { tile: TILE.green, trim: TILE.yellow });
+  kit.finish(engine);
+}
+
+export async function test(engine) {
+  const mode = engine.params.get('fh') || 'kit';
+  if (mode === 'kit') {
+    sampler(engine);
+    return { views: [
+      { pos: [10, 22, 70], target: [2, 5, 10], fov: 42 },
+      { pos: [-45, 9, 40], target: [-25, 6, 15], fov: 40 },
+      { pos: [40, 14, 10], target: [20, 7, -2], fov: 45 },
+    ] };
+  }
+  // 世界模式：地形 + 水 + 福海，隐藏测试地面
+  const g = engine.scene.getObjectByName('testGround');
+  if (g) g.visible = false;
+  for (const name of ['terrain', 'water']) {
+    try { const m = await import(`./${name}.js`); await m.build(engine); } catch (e) { console.log(`[fuhai:test] ${name} 不可用`, String(e).slice(0, 80)); }
+  }
+  await build(engine);
+  const { TEST_VIEWS } = await import('../sites/fuhai/site.js');
+  return { views: TEST_VIEWS };
+}
+void THREE;

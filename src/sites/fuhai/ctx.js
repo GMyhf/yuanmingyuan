@@ -1,0 +1,168 @@
+// 场地上下文：建筑放置（局部→世界）、占地登记、挂点、地表高度登记（surfaceAt）。
+import { hall, gallery } from './hall.js';
+import { balustrade } from './masonry.js';
+import { pointInPoly } from './masonry.js';
+import { heightAt } from '../../world/heightfield.js';
+
+export class Site {
+  /**
+   * @param engine
+   * @param kit     Kit
+   * @param origin  [x, z] 世界坐标原点；rot 绕 Y 的旋转（局部 +z → 世界方向）
+   */
+  constructor(engine, kit, origin, rot = 0, name = '') {
+    this.engine = engine; this.kit = kit; this.o = origin; this.rot = rot; this.name = name;
+    this.c = Math.cos(rot); this.s = Math.sin(rot);
+    this.seg = engine.quality.detail >= 1 ? 1.6 : 1.1;
+    this.surfaces = []; // { poly(world), y }
+    this.arch = engine.registry.fuhaiArch || null; // arch-cn 适配模块（./arch.js），null = 用临时生成器
+    this.groups = [];   // arch-cn 建筑 Group（放置后，最终按材质合并）
+    this.lod = 'near';
+    this.marble = true; // 台明用汉白玉
+    this.count = 0;
+  }
+  archCtx() {
+    return { rng: this.engine.rng(`${this.name}-${this.count++}`), detail: this.engine.quality.detail * (this.lod === 'far' ? 0.6 : 1), lod: this.lod, marble: this.marble };
+  }
+  /** 局部 (x, z) → 世界 [X, Z] */
+  w(x, z) { return [this.o[0] + x * this.c + z * this.s, this.o[1] - x * this.s + z * this.c]; }
+  wp(pts) { return pts.map(([x, z]) => this.w(x, z)); }
+  /** 局部朝向（罗盘角，180 = 局部 +z）→ 世界 rotY */
+  rotOf(headingLocal = 180) { return Math.PI - (headingLocal * Math.PI) / 180 + this.rot; }
+  slot(kind, x, y, z, o = {}) {
+    const S = this.engine.slots;
+    const [X, Z] = this.w(x, z);
+    (S[kind] ||= []).push({ pos: [X, y, Z], tag: o.tag ?? kind, site: this.name, ...o });
+  }
+  fpRect(x, z, hw, hd, rotLocal = 0, tag = 'fuhai') {
+    const [X, Z] = this.w(x, z);
+    this.engine.footprints.addRect(X, Z, hw, hd, rotLocal + this.rot, tag);
+  }
+  fpPoly(polyLocal, tag = 'fuhai', cell = 4) {
+    // 以若干小矩形近似覆盖多边形
+    const P = polyLocal;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    for (let x = x0 + cell / 2; x < x1; x += cell) for (let z = z0 + cell / 2; z < z1; z += cell) {
+      if (pointInPoly(x, z, P)) this.fpRect(x, z, cell / 2, cell / 2, 0, tag);
+    }
+  }
+  surface(polyLocal, y) { this.surfaces.push({ poly: this.wp(polyLocal), y }); }
+  /** 局部坐标下的地形高度 */
+  hAt(x, z) { const [X, Z] = this.w(x, z); return heightAt(X, Z); }
+
+  /**
+   * 放一座建筑。x,z 局部；y 地面（台明底）高度；heading 局部罗盘（默认 180 朝局部 +z）
+   * 自动：占地、匾额挂点（明间檐下）、灯笼挂点（台阶两侧）
+   */
+  hall(x, y, z, heading, spec) {
+    if (this.arch && !spec.temp) return this.archHall(x, y, z, heading, spec);
+    const rotY = this.rotOf(heading);
+    const [X, Z] = this.w(x, z);
+    this.kit.pushAll(X, y, Z, rotY);
+    const res = hall(this.kit, { seg: this.seg, ...spec });
+    this.kit.popAll();
+    const pe = spec.plinthOut ?? 1.2;
+    const oh = spec.overhang ?? 1.5;
+    this.engine.footprints.addRect(X, Z, spec.w / 2 + pe + oh * 0.5, spec.d / 2 + pe + oh * 0.5, rotY, 'fuhai-building');
+    const plinth = spec.plinth ?? 0.6;
+    const colH = spec.colH ?? Math.min(4.6, Math.max(2.8, (spec.w / spec.bays) * 0.85));
+    const fwd = [Math.sin(rotY), Math.cos(rotY)];
+    const side = [Math.cos(rotY), -Math.sin(rotY)];
+    if (spec.plaque !== false && spec.bays >= 3) {
+      const d = spec.d / 2 + 0.25;
+      const S = this.engine.slots;
+      (S.plaque ||= []).push({ pos: [X + fwd[0] * d, y + plinth + colH + 0.35, Z + fwd[1] * d], facing: (heading + this.rot * -180 / Math.PI + 360) % 360, size: Math.min(3, spec.w / spec.bays * 0.55), tag: 'plaque', site: this.name, name: spec.name });
+    }
+    if (spec.lanterns) {
+      const d = spec.d / 2 + pe + 2.6;
+      const S = this.engine.slots;
+      for (const sx of [-1, 1]) {
+        const off = Math.min(spec.w * 0.3, 4.2) * sx;
+        (S.lantern ||= []).push({ pos: [X + fwd[0] * d + side[0] * off, y, Z + fwd[1] * d + side[1] * off], facing: 0, size: 1.6, tag: 'lantern', kind: 'stone', site: this.name });
+      }
+    }
+    return res;
+  }
+  /** arch-cn 建筑：生成、放置（登记占地与挂点）、收集待合并 */
+  archHall(x, y, z, heading, spec) {
+    const A = this.arch;
+    const [X, Z] = this.w(x, z);
+    const plinthDepth = spec.plinthDepth ?? 0;
+    // 深基础（坡地/岸边）：用自家虎皮石基座垫起，arch 建筑从基座顶开始
+    if (plinthDepth > 0.45) {
+      const hw = spec.w / 2 + 1.6, hd = spec.d / 2 + 1.6;
+      const rotY = this.rotOf(heading);
+      this.kit.pushAll(X, y, Z, rotY);
+      hall(this.kit, { ...spec, temp: true, onlyFoundation: true, foundation: [hw, hd, plinthDepth] });
+      this.kit.popAll();
+    }
+    const { group, upperY, upperSize } = A.archBuilding(spec, this.archCtx());
+    const worldHeading = (heading - (this.rot * 180) / Math.PI + 720) % 360;
+    A.ARCH.placeOnSite(this.engine, group, [X, y, Z], worldHeading);
+    this.groups.push(group);
+    if (spec.lanterns) {
+      // 石灯：踏跺前两侧
+      const rotY = group.rotation.y, fwd = [Math.sin(rotY), Math.cos(rotY)], side = [Math.cos(rotY), -Math.sin(rotY)];
+      const fp = group.userData.footprint || {};
+      const d = (fp.hd ?? spec.d / 2 + 1.2) + 2.4;
+      for (const sx of [-1, 1]) {
+        const off = Math.min(spec.w * 0.3, 4.2) * sx;
+        (this.engine.slots.lantern ||= []).push({ pos: [X + fwd[0] * d + side[0] * off, y, Z + fwd[1] * d + side[1] * off], facing: worldHeading, size: 1.6, tag: 'lantern', kind: 'stone', site: this.name });
+      }
+    }
+    if (upperY) {
+      // 平座红木栏杆（上层四周）
+      const [w2, d2] = upperSize;
+      const hw = w2 / 2 + 1.0, hd = d2 / 2 + 1.0;
+      const rot = group.rotation.y, c = Math.cos(rot), s = Math.sin(rot);
+      const P = [[-hw, hd], [hw, hd], [hw, -hd], [-hw, -hd]].map(([lx, lz]) => [X + lx * c + lz * s, Z - lx * s + lz * c]);
+      balustrade(this.kit, P, y + upperY, { closed: true, wood: true, h: 0.95 });
+    }
+    return { height: group.userData.height };
+  }
+  gallery(a, b, y, o = {}) {
+    if (this.arch && !o.temp && (o.stories ?? 1) === 1) {
+      const A = this.w(a[0], a[1]), B = this.w(b[0], b[1]);
+      const g = this.arch.archCorridor([[A[0], y, A[1]], [B[0], y, B[1]]], { d: o.d ?? 2.6, colH: o.colH ?? 2.7, tile: o.tile, trim: o.trim, plinth: o.plinth ?? 0.35 }, this.archCtx());
+      this.arch.ARCH.placeOnSite(this.engine, g, [0, 0, 0], 180);
+      this.groups.push(g);
+      return {};
+    }
+    if (this.arch && !o.temp) {
+      // 两层楼廊：按两层楼阁处理（沿 a→b 的长条建筑）
+      const L2 = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(3, Math.round(L2 / 3.2)) | 1;
+      // 正面取垂直于 a→b、且最接近 o.facing（默认 180 = 局部 +z）的方向
+      const dir = (Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180) / Math.PI;
+      const want = o.facing ?? 180;
+      const cands = [(dir + 90 + 720) % 360, (dir - 90 + 720) % 360];
+      const dAng = (h) => Math.abs(((h - want + 540) % 360) - 180);
+      const hdg = dAng(cands[0]) <= dAng(cands[1]) ? cands[0] : cands[1];
+      return this.archHall((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, hdg, { w: L2, d: o.d ?? 4, bays: n, stories: 2, roof: 'juanpeng', tile: o.tile, trim: o.trim, plinth: o.plinth ?? 0.35, colH: o.colH ?? 3.1, front: 'lattice', back: 'window', side: 'wall', steps: false, plaque: false, setback: 0.1 });
+    }
+    const A = this.w(a[0], a[1]), B = this.w(b[0], b[1]);
+    const r = gallery(this.kit, A, B, y, { seg: this.seg, ...o });
+    this.engine.footprints.addPath([A, B], (o.d ?? 2.6) / 2 + 1, 'fuhai-gallery');
+    return r;
+  }
+}
+
+/** 多个 Site 的地表登记合并为查询函数 */
+export function makeSurfaceAt(sites) {
+  const all = sites.flatMap((s) => s.surfaces);
+  const bb = all.map(({ poly }) => {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    return [x0, z0, x1, z1];
+  });
+  return (x, z) => {
+    let best = null;
+    for (let i = 0; i < all.length; i++) {
+      const b = bb[i];
+      if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
+      if (pointInPoly(x, z, all[i].poly) && (best === null || all[i].y > best)) best = all[i].y;
+    }
+    return best;
+  };
+}

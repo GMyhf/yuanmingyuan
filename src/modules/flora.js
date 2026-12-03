@@ -45,7 +45,8 @@ function library(q) {
   L.moss = [0, 1, 2].map((i) => [PL.mossCushion(R('m' + i), { r: 0.12 + i * 0.08, h: 0.025 + i * 0.01 }), null]);
   L.litter = [0, 1].map((i) => [PL.leafLitter(R('lt' + i), { n: 10 + i * 8, r: 0.35 + i * 0.25 }), null]);
   const PC = ['pink', 'red', 'white', 'purple', 'rose'];
-  L.peony = PC.map((c, i) => [PL.peony(R('pe' + i), { color: c, h: 0.85, r: 0.5, flowers: 8 + (i % 3) * 2, detail: det }), PL.peony(R('pe' + i), { color: c, h: 0.85, r: 0.5, flowers: 6, detail: 0.3 })]);
+  // 第 6 轮：牡丹加第三级远景粗级（detail 0.1，约为中级的 1/8），镜头 1 远处的几处牡丹台不再按中级画
+  L.peony = PC.map((c, i) => [PL.peony(R('pe' + i), { color: c, h: 0.85, r: 0.5, flowers: 8 + (i % 3) * 2, detail: det }), PL.peony(R('pe' + i), { color: c, h: 0.85, r: 0.5, flowers: 6, detail: 0.3 }), PL.peony(R('pe' + i), { color: c, h: 0.85, r: 0.5, flowers: 5, detail: 0.1 })]);
   L.shaoyao = ['pink', 'rose', 'white'].map((c, i) => [PL.peony(R('sy' + i), { color: c, herb: true, h: 0.75, r: 0.4, flowers: 10, detail: det }), null]);
   L.cabbage = [0, 1].map((i) => [PL.cabbage(R('cb' + i), { r: 0.15 + i * 0.03 }), null]);
   L.scallion = [[PL.scallions(R('sc'), { len: 1.0, n: 12 }), null]];
@@ -87,21 +88,27 @@ function potGeo(kind, lod = 0) {
 // 地被物种（铺地缝草、墙根杂草、草地野花、落叶）：投影像素下限
 const GROUND_KINDS = new Set(['grass', 'foxtail', 'rosette', 'flower', 'moss', 'litter']);
 const GROUND_CULL_PX = 12; // 约 0.3 m 的草丛在 4K 下 120 m 外只剩几像素的暗点（俯视镜头 1–5 全部在此之外）
+// 第 6 轮：细叶草（杂草、狗尾草）的包围盒有十几像素时，单根叶片仍远不足一像素，背光处读成成簇的黑点
+// （镜头 1 金水河南岸栏杆脚下，距机位约 85 m）。细叶类提高到 20 px：4K 下 0.3 m 草丛只在约 50 m 内出现。
+const THIN_CULL_PX = 20;
+const THIN_KINDS = new Set(['grass', 'foxtail']);
 
 /** 一组 InstSet 的小工厂（按物种变体） */
 class Sets {
   constructor(lib, M) { this.lib = lib; this.M = M; this.sets = new Map(); }
-  get(kind, v, pxNear = 14, pxMid = 2.5, mat = null) {
+  get(kind, v, pxNear = 14, pxMid = 2.5, mat = null, pxFar = 0) {
     const key = kind + v;
     let s = this.sets.get(key);
     if (!s) {
-      const [near, mid] = this.lib[kind][v];
+      const [near, mid, far] = this.lib[kind][v];
       const mm = mat || (kind === 'moss' ? this.M.moss : this.M.herb);
       const lv = [{ parts: [{ geo: near, mat: mm, depth: this.M.depth }], px: mid ? pxNear : pxMid }];
       if (mid) lv.push({ parts: [{ geo: mid, mat: mm, depth: this.M.depth }], px: pxMid });
+      // 可选第三级（远景粗级）：投影介于 pxFar 与 pxMid 之间；远景粗级不投影（几像素的花丛阴影看不出）
+      if (mid && far && pxFar > 0) lv.push({ parts: [{ geo: far, mat: mm, depth: this.M.depth }], px: pxFar, cast: false });
       // 第 5 轮：地被（草、苔、野花、落叶）投影小于 GROUND_CULL_PX 不画——亚像素的细叶在 4K 下只会是孤立的噪点
       const ground = GROUND_KINDS.has(kind);
-      s = new InstSet('flora-' + key, lv, { cast: kind !== 'moss' && kind !== 'litter', cull: ground ? GROUND_CULL_PX : 0 });
+      s = new InstSet('flora-' + key, lv, { cast: kind !== 'moss' && kind !== 'litter', cull: THIN_KINDS.has(kind) ? THIN_CULL_PX : ground ? GROUND_CULL_PX : 0 });
       // 真实尺寸（米）：近景几何包围盒的高、半宽取大者，用于按投影像素选 LOD
       near.computeBoundingBox();
       const bb = near.boundingBox;
@@ -135,13 +142,15 @@ export async function build(engine) {
   // 离各镜头（1–10）机位的最近距离：远处稀一些（镜头 11 是千米级鸟瞰，不计）
   const cams = SHOTS.filter((s) => s.id <= 10).map((s) => s.pos);
   const camD = (x, z) => { let d = 1e9; for (const p of cams) d = Math.min(d, Math.hypot(x - p[0], z - p[2])); return d; };
+  // 三维距离（含机位高度）：俯视镜头的水平距离会严重低估实际视距
+  const camD3 = (x, y, z) => { let d = 1e9; for (const p of cams) d = Math.min(d, Math.hypot(x - p[0], y - p[1], z - p[2])); return d; };
   const keepFar = (x, z, near = 60, far = 420) => IS_TEST ? 1 : Math.max(0.25, 1 - Math.max(0, camD(x, z) - near) / (far - near));
   const groundOk = (x, z) => (IS_TEST ? true : waterSDF(x, z) > 0.6);
   const ignoreSoft = ['paving', 'path', 'pond', 'bridge', 'pier', 'fuhai-revet', 'trail'];
   const onBuilding = (x, z, r = 0.05) => F.query(x, z, r, ignoreSoft).length > 0;
-  const addPlant = (kind, v, x, y, z, s, rot, pxN, pxM) => {
+  const addPlant = (kind, v, x, y, z, s, rot, pxN, pxM, pxF = 0) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot), new THREE.Vector3(s, s, s));
-    const set = sets.get(kind, v, pxN, pxM);
+    const set = sets.get(kind, v, pxN, pxM, null, pxF);
     set.add(m, set.unit * s);
     bump(kind);
   };
@@ -174,8 +183,8 @@ export async function build(engine) {
       const y = surf.h(x, z);
       if (Math.abs(y - heightAt(x, z)) > 3.5 && !IS_TEST) continue;
       const r = rng.random();
-      // 苔藓垫贴地发暗，远看是黑斑：只在机位 80 m 内放（远处改成杂草）
-      if (r < 0.3 && (IS_TEST || camD(x, z) < 80)) addPlant('moss', rng.int(0, 2), x, y, z, rng.range(0.7, 1.3), rng.range(0, 6.28), 10, 2);
+      // 苔藓垫贴地发暗，远看是黑斑：只在机位三维距离 50 m 内放（远处改成杂草；第 6 轮由水平 80 m 改为三维 50 m）
+      if (r < 0.3 && (IS_TEST || camD3(x, y, z) < 50)) addPlant('moss', rng.int(0, 2), x, y, z, rng.range(0.7, 1.3), rng.range(0, 6.28), 10, 2);
       else if (r < 0.3) addPlant('grass', rng.int(1, 3), x, y, z, rng.range(0.7, 1.1), rng.range(0, 6.28), 14, 2.5);
       else if (r < 0.42) addPlant('foxtail', rng.int(0, 1), x, y, z, rng.range(0.8, 1.15), rng.range(0, 6.28), 16, 2.5);
       else if (r < 0.5) addPlant('rosette', rng.int(0, 1), x, y, z, rng.range(0.8, 1.2), rng.range(0, 6.28), 6, 2);
@@ -278,7 +287,7 @@ export async function build(engine) {
         const px = x + lx * Math.cos(rot) + lz * Math.sin(rot), pz = z - lx * Math.sin(rot) + lz * Math.cos(rot);
         // 同一块花台以一两种颜色为主
         const v = rng.random() < 0.7 ? ci : rng.int(0, 4);
-        addPlant('peony', v, px, y0 + 0.01, pz, rng.range(0.8, 1.1), rng.range(0, 6.28), 30, 3);
+        addPlant('peony', v, px, y0 + 0.01, pz, rng.range(0.8, 1.1), rng.range(0, 6.28), 30, 12, 3);
       }
     } else if (k === 'vegetable_bed' || k === 'vegetable') {
       // 菜畦：3 × 1.3 m 的垄（土垄 + 青砖埂），垄上两行白菜或三行葱

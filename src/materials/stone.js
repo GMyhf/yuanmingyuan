@@ -653,7 +653,8 @@ const CN_KIND = {
   // r2：太湖石改为青灰（参考图峰石的冷灰青）；青石驳岸顶面不再发亮；黄石略压暗、偏灰
   // r5：太湖石再压暗约 30%、偏青绿灰（镜头 1 殿后石峰在 4K 下读成灰白"雕塑"；湖岸点石像漂浮物），苔痕加重
   taihu: { kind: 0, c0: [0.135, 0.158, 0.158], c1: [0.086, 0.104, 0.104], c2: [0.16, 0.176, 0.172], scale: 1, moss: 0.6, lichen: 0.3, streaks: 0.6, wetBelow: 0.18, bump: 1, variation: 0.22, roughness: 0.88 },
-  huang: { kind: 1, c0: [0.225, 0.165, 0.102], c1: [0.165, 0.122, 0.078], c2: [0.225, 0.2, 0.165], scale: 1, moss: 0.45, lichen: 0.7, streaks: 0.65, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
+  // r6：黄石压暗约 20%、风化顶面由灰白改为暖灰、苔多一些（director r6：土山上的黄石在俯视里读成一摞浅色砖块）
+  huang: { kind: 1, c0: [0.185, 0.137, 0.086], c1: [0.14, 0.104, 0.067], c2: [0.168, 0.152, 0.126], scale: 1, moss: 0.6, lichen: 0.7, streaks: 0.65, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
   qing: { kind: 2, c0: [0.14, 0.15, 0.155], c1: [0.1, 0.11, 0.12], c2: [0.155, 0.16, 0.16], scale: 1, moss: 0.55, lichen: 0.5, streaks: 0.5, wetBelow: 0.18, bump: 1, variation: 0.25, roughness: 0.88 },
 };
 function makeCnStone(name, kindKey, opts) {

@@ -45,8 +45,13 @@ export const SKY = {
   uCloudAmbient: { value: 2.1 },
   uCloudPowder: { value: 0.6 },
   uCloudErode: { value: 1.0 },     // detail-noise erosion of the cumulus edges (higher = more ragged, structured)
+  // lookdev r6：逐朵云的差异（镜头 11：同一高度、同一尺寸的平底积云读成复制粘贴的阵列）。
+  // x = 半径的对数抖动（云半径乘 2^(±x)），y = 云底抬升的最大值（m，每朵云在 0..y 间取值）。默认 0 = 关闭（与 r5 完全相同）
+  uCloudVar: { value: new THREE.Vector2(0, 0) },
   // ---- high cirrus / altocumulus streaks (refs 1, 3, 7): x amount, y altitude (m), z streak direction (rad)
   uCirrus: { value: new THREE.Vector3(0.12, 8500, 0.6) },
+  // lookdev r6：卷云成片出现的阈值（大尺度噪声 > 此值处才有卷云；越低卷云天区越大）。默认 0.8 = r5
+  uCirrusField: { value: 0.8 },
   uEnvPass: { value: 0 },
   uEnvScale: { value: 0.21 },       // IBL fill relative to the visible sky (art-directed contrast: deep shadows)
   uEnvBlue: { value: 0.1 },         // IBL bias toward the zenith blue (0 = neutral sky fill, higher = cooler shadows)
@@ -156,6 +161,7 @@ uniform vec2 uCloudWind;
 uniform float uCloudAmbient;
 uniform float uCloudPowder;
 uniform float uCloudErode;
+uniform vec2 uCloudVar;
 uniform float uSkyTime;
 `;
 const CU_GLSL = /* glsl */ `
@@ -178,15 +184,25 @@ float cuOne(vec2 p, vec2 id, float alt, float cell, float rot, vec2 off, float s
   vec2 hc = cgHash22(id + seed * 1.37 + 11.0);
   float hr = cgHash12(id * 1.91 + seed + 5.3);
   R = cell * mix(rr.x, rr.y, hr);
+  // r6：逐朵云的尺寸与云底差异（uCloudVar = 0 时不改变任何值）
+  float bo = 0.0;
+  if (uCloudVar.x > 0.0 || uCloudVar.y > 0.0) {
+    R = min(R * exp2(uCloudVar.x * (2.0 * cgHash12(id * 2.71 + seed + 9.1) - 1.0)), cell * 0.46);
+    bo = uCloudVar.y * cgHash12(id * 3.17 + seed + 2.3);
+  }
   // 中心在格内随机偏移；邻格也会被查询（2×2），所以云团可以越过格边
   vec2 c = (id + 0.5) * cell + (hc - 0.5) * max(cell - 2.2 * R, 0.0);
-  float H = min(R * hk * mix(0.65, 1.3, hc.x), uCloudThick);
-  h = (alt - uCloudBase) / H;
-  if (h <= 0.0 || h >= 1.0) return -9.0;
+  float H = min(R * hk * mix(0.65, 1.3, hc.x), uCloudThick - bo);
+  h = (alt - uCloudBase - bo) / H;
   vec2 d = p - c;
   float a = hc.y * 6.2831853;
   vec2 ax = vec2(cos(a), sin(a));
   float r = length(vec2(dot(d, ax) * 0.85, dot(d, vec2(-ax.y, ax.x)))) / R;
+  if (h <= 0.0 || h >= 1.0) {
+    // r6：云底抬升后，云下方的空层也在云层厚度内：返回保守的距离估计（以 R 计），否则粗步进会一步跨过整朵云、切出横条
+    if (bo > 0.0) return -max(max(-h, h - 1.0) * H / R, r - 1.0) - 0.02;
+    return -9.0;
+  }
   // 平底、约 25% 高度处最宽、穹顶
   float prof = sqrt(max(1.0 - h * h, 0.0)) * mix(0.82, 1.0, smoothstep(0.0, 0.25, h));
   return prof - r;
@@ -265,6 +281,7 @@ uniform float uSunDisk;
 uniform float uSunSize;
 ${CU_UNIFORMS}
 uniform vec3 uCirrus;
+uniform float uCirrusField;
 uniform float uEnvPass;
 uniform float uEnvScale;
 uniform float uEnvBlue;
@@ -368,7 +385,7 @@ void main() {
     vec4 n1 = textureLod(tCloudShape, vec3(q.x / 60000.0, q.y / 6000.0, 0.21), 0.0);
     vec4 n2 = textureLod(tCloudShape, vec3(q.x / 22000.0 + 0.3, q.y / 1600.0, 0.63), 0.0);
     vec4 n3 = textureLod(tCloudShape, vec3(q / 60000.0, 0.47), 0.0);
-    float field = smoothstep(0.8, 0.95, n3.r);                        // 成片出现，其余天区晴空
+    float field = smoothstep(uCirrusField, uCirrusField + 0.15, n3.r);                        // 成片出现，其余天区晴空
     float wisp = smoothstep(0.64, 0.92, n1.g * 0.8 + n2.b * 0.2) * mix(0.7, 1.0, smoothstep(0.62, 0.88, n2.g));
     float a = wisp * field * uCirrus.x;
     a *= smoothstep(0.03, 0.2, d.y) * (1.0 - smoothstep(30000.0, 110000.0, tc));

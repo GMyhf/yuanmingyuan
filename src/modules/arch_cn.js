@@ -25,13 +25,14 @@ export async function test(engine) {
   if (tv) {
     const v = tv.split(',').map(Number);
     const set = engine.params.get('set');
-    const r = await (set === '2' ? testSet2 : set === '3' ? testSet3 : set === '4' ? testSet4 : set === '5' ? testSet5 : async () => null)(engine, put, groups, det, t0);
+    const r = await (set === '2' ? testSet2 : set === '3' ? testSet3 : set === '4' ? testSet4 : set === '5' ? testSet5 : set === '6' ? testSet6 : async () => null)(engine, put, groups, det, t0);
     if (r) { r.views.push({ pos: v.slice(0, 3), target: v.slice(3, 6), fov: v[6] || 40 }); return r; }
   }
   if (engine.params.get('set') === '2') return testSet2(engine, put, groups, det, t0);
   if (engine.params.get('set') === '3') return testSet3(engine, put, groups, det, t0);
   if (engine.params.get('set') === '4') return testSet4(engine, put, groups, det, t0);
   if (engine.params.get('set') === '5') return testSet5(engine, put, groups, det, t0);
+  if (engine.params.get('set') === '6') return testSet6(engine, put, groups, det, t0);
   // 七开间歇山大殿（黄琉璃剪边绿心、五踩斗拱、和玺彩画、汉白玉台基栏杆）
   put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('hall7'), detail: det }), 0, 0, 0);
   // 卷棚歇山殿（灰瓦、苏式彩画、无斗拱、前廊）
@@ -193,6 +194,44 @@ function testSet5(engine, put, groups, det, t0) {
       { pos: [-12, 14, 42], target: [-10, 6, 26], fov: 50 },         // 4 绿 / 黄琉璃俯视（镜头 4/5 的俯角）
       { pos: [54, 4, 40], target: [56, 3, 22], fov: 55 },            // 5 园墙与门楼
       { pos: [29.5, 5.3, 4.5], target: [27, 6.4, -1], fov: 45 },     // 6 斗拱斗形（八角楼底层仰视）
+    ],
+  };
+}
+
+// 第六组（第 6 轮）：脊兽陈列——仙人骑凤 + 十种走兽 + 垂兽沿 z 排成一列（高 1 m，面朝 +Z，同戗脊上的朝向），
+// 旁边是放大的正吻（高 2.4 m）。用于逐件核对雕刻造型；q 由 detail 决定（≥ 0.9 细模）。
+async function testSet6(engine, put, groups, det, t0) {
+  const { Kit } = ARCH;
+  const { beastMesh, wenMesh, BEAST_ORDER } = await import('../arch-cn/beasts.js');
+  const kit = new Kit('beasts6', { tileKey: 'tile:yellow:yellow' });
+  const mb = kit.mb('tile');
+  const q = det >= 0.9 ? 1 : 0;
+  const aux = [0.1, 0.3, 0, 2];
+  const kinds = ['xianren', ...BEAST_ORDER, 'chuishou'];
+  let tris = 0;
+  kinds.forEach((k, i) => {
+    const b0 = mb.count, m = beastMesh(k, q);
+    tris += m.triangles;
+    mb.push(); mb.translate(0, 0, 6 - i * 1.3); mb.scale(k === 'chuishou' ? 1.3 : 1); mb.merge(m); mb.pop();
+    for (let j = b0; j < mb.count; j++) mb.A.a.set(aux, j * 4);
+  });
+  for (const [x, s] of [[-3, 1], [3, -1]]) {
+    const b0 = mb.count; mb.push(); mb.translate(x, 0, -2); if (s < 0) mb.scale(-1, 1, 1); mb.scale(2.4); mb.merge(wenMesh(0.3, q)); mb.pop();
+    for (let j = b0; j < mb.count; j++) mb.A.a.set(aux, j * 4);
+  }
+  const per = (qq) => `xianren ${beastMesh('xianren', qq).triangles}, wen ${wenMesh(0.3, qq).triangles}, long ${beastMesh('long', qq).triangles}, chuishou ${beastMesh('chuishou', qq).triangles}, 走兽均值 ${Math.round(BEAST_ORDER.reduce((a, k) => a + beastMesh(k, qq).triangles, 0) / BEAST_ORDER.length)}`;
+  console.log(`[arch_cn] set6 q${q} 合计 ${tris}；q1: ${per(1)}；q0: ${per(0)}`);
+  const g = kit.finalize();
+  engine.add(g);
+  console.log(`[arch_cn] set6 built in ${Math.round(performance.now() - t0)} ms, ${(g.userData.triangles / 1e3).toFixed(1)} k tris`);
+  return {
+    views: [
+      { pos: [9, 1.6, 0], target: [0, 0.5, 0], fov: 50 },            // 0 侧面一列（戗脊上的侧影）
+      { pos: [3.2, 1.4, 9.2], target: [0, 0.5, 5], fov: 34 },         // 1 仙人与前几只走兽 3/4 前视
+      { pos: [2.4, 0.9, 6.0], target: [0, 0.5, 6], fov: 30 },         // 2 仙人骑凤侧面特写
+      { pos: [-3, 1.6, 4.5], target: [-3, 1.4, -2], fov: 40 },        // 3 正吻正面（吻身浮雕）
+      { pos: [-7.5, 2.4, 2.0], target: [-3, 1.5, -2], fov: 36 },      // 4 正吻 3/4（吻尾鳍瓣）
+      { pos: [-0.6, 1.5, 9.5], target: [0, 0.45, 5.5], fov: 30 },     // 5 仙人正面
     ],
   };
 }

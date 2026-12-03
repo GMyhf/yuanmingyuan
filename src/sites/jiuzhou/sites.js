@@ -178,7 +178,7 @@ class Site {
   /** 铺地：mode 0/3 方砖海墁、1 条砖、2 卵石花街 */
   pave(x, z, hx, hz, o = {}) {
     const kind = o.mode === 1 ? 'path' : o.mode === 2 ? 'pebble' : 'paving';
-    this.gd.court(x, z, hx, hz, { y: o.y ?? 0.05, kind, curb: o.kerb ?? true, dirt: o.dirt ?? 0.22 });
+    this.gd.court(x, z, hx, hz, { y: o.y ?? 0.05, kind, curb: o.kerb ?? true, dirt: o.dirt ?? 0.22, ...(o.cell ? { cell: o.cell } : {}), ...(o.wear ? { wear: o.wear } : {}) });
     this.fpRect(x, z, hx, hz, o.mode === 1 ? 'path' : 'paving');
   }
   /** 甬路（中心条石 + 两侧条砖 + 牙子石），任意方向 */
@@ -354,7 +354,24 @@ function zhengda(engine, M) {
   // 配殿外侧到院墙是草地，成排白皮松、侧柏。
   const zc0 = hall.plat[1] + 4.0, zGate = 74;
   const CW = 25.5; // 中院半宽（到配殿前檐踏跺）
-  S.pave(0, (0 + zGate - 4.5) / 2, CW, (zGate - 4.5) / 2, { mode: 3, y: 0.04 });
+  // r6（director §8.1 镜头 1 第 2 条）：中院海墁是画面里最大的高亮块。顶点积尘整体压暗约 10%，1.5 m 尺度的
+  // 斑驳色差加大；御路两侧各约 2 m 的行走旧痕；殿前月台脚下 8 m 由深到浅过渡到院心
+  const zMid = (0 + zGate - 4.5) / 2;
+  // 约 7 m 尺度的平滑值噪声（确定性哈希 + 双线性），做大块的新旧色差
+  const h2 = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const vn = (x, z) => {
+    const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
+    const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+    return (h2(i, j) * (1 - sx) + h2(i + 1, j) * sx) * (1 - sz) + (h2(i, j + 1) * (1 - sx) + h2(i + 1, j + 1) * sx) * sz;
+  };
+  const wear = (lx, lz, b) => {
+    const zz = zMid + lz, ax = Math.abs(lx);
+    const trail = Math.max(0, 1 - Math.abs(ax - 4.6) / 1.6);          // 御路（半宽 3.25 m）外侧的旧痕带
+    const foot = Math.max(0, 1 - (zz - (zc0 - 4.0)) / 8.0);            // 月台前缘起 8 m
+    const big = vn(lx / 7 + 3.1, zz / 7 + 1.7);
+    return 0.17 + 0.16 * big * big + 0.08 * b + 0.15 * trail * (0.6 + 0.4 * b) + 0.14 * Math.min(1, foot);
+  };
+  S.pave(0, zMid, CW, (zGate - 4.5) / 2, { mode: 3, y: 0.04, cell: 1.5, wear });
   S.path(0, zc0 - 3.6, 0, zGate - 4, 6.5, { y: 0.1 });
   for (const sx of [-1, 1]) {
     // 东西配殿（五开间卷棚歇山，面向中院）
@@ -382,10 +399,11 @@ function zhengda(engine, M) {
   S.slot('rock', -10, 0.05, -20, { size: 4, tag: 'yellowstone' });
   S.slot('rock', 12, 0.05, -22, { size: 3, tag: 'yellowstone' });
 
-  // 出入贤良门：五开间门殿 + 两侧朝房，虎皮石墙
-  S.bld(0, zGate, 'S', { name: '出入贤良门', n: 5, mb: 4.6, dec: 0.9, d: 8, colH: 4.4, platH: 0.9, front: 'gate', back: 'gate', roof: 'xieshan', juan: true, steps: 'both', sideWalls: 'wall' });
+  // 出入贤良门：五开间门殿 + 两侧朝房，虎皮石墙。r6：前出廊 1.8 m——原来门墙与檐柱平齐，4K 下是一整片红墙；
+  // 门墙退到廊后，檐柱、额枋彩画和廊下阴影露出来（ref1 门殿是红柱、廊下门扇）。朝房、配房槛窗改绿边框（ref1）
+  S.bld(0, zGate, 'S', { name: '出入贤良门', n: 5, mb: 4.6, dec: 0.9, d: 8, colH: 4.4, platH: 0.9, porch: 1.8, front: 'gate', back: 'gate', roof: 'xieshan', juan: true, steps: 'both', sideWalls: 'wall' });
   for (const sx of [-1, 1]) {
-    S.bld(sx * 21.5, zGate + 0.5, 'S', { name: sx < 0 ? '西朝房' : '东朝房', n: 5, mb: 3.2, dec: 0.95, d: 6.4, colH: 3.3, platH: 0.45, front: 'windows', roof: 'yingshan', plaque: false, steps: 'none' });
+    S.bld(sx * 21.5, zGate + 0.5, 'S', { name: sx < 0 ? '西朝房' : '东朝房', n: 5, mb: 3.2, dec: 0.95, d: 6.4, colH: 3.3, platH: 0.45, front: 'windows', panelColor: C.green, roof: 'yingshan', plaque: false, steps: 'none' });
     if (sx < 0) { S.wall([[-30, zGate], [-46, zGate], [-46, 41.4]], { style: 'rubble', h: 3.4, t: 0.7 }); S.wall([[-46, 38.6], [-46, -48], [-22, -48]], { style: 'rubble', h: 3.4, t: 0.7 }); }
     else {
       S.wall([[30, zGate], [46, zGate], [46, 10]], { style: 'rubble', h: 3.4, t: 0.7 });
@@ -405,7 +423,7 @@ function zhengda(engine, M) {
   const pspans = river ? [[zGate + 5, river.zn0 - 1.2], [river.zs0 + 1.2, zDa - 6]] : [[zGate + 5, zDa - 6]];
   for (const [za, zb] of pspans) if (zb - za > 1) S.path(0, za, 0, zb, 6.5, { y: 0.1 });
   for (const sx of [-1, 1]) {
-    S.bld(sx * 34, (zGate + zDa) / 2 + 2, sx < 0 ? 'E' : 'W', { name: sx < 0 ? '西配房' : '东配房', n: 7, mb: 3.2, dec: 0.97, d: 6, colH: 3.2, platH: 0.45, front: 'windows', roof: 'yingshan', plaque: false, steps: 'none' });
+    S.bld(sx * 34, (zGate + zDa) / 2 + 2, sx < 0 ? 'E' : 'W', { name: sx < 0 ? '西配房' : '东配房', n: 7, mb: 3.2, dec: 0.97, d: 6, colH: 3.2, platH: 0.45, front: 'windows', panelColor: C.green, roof: 'yingshan', plaque: false, steps: 'none' });
   }
   // 大宫门：五开间，红墙，石狮
   S.bld(0, zDa, 'S', { name: '大宫门', n: 5, mb: 5.0, dec: 0.92, d: 10, colH: 4.8, platH: 1.1, front: 'gate', back: 'gate', roof: 'xieshan', dougong: true, steps: 'both', sideWalls: 'wall', wallColor: C.wallRed, beasts: 3 });
@@ -420,7 +438,7 @@ function zhengda(engine, M) {
     S.slot('lion', sx * 6.5, 0.05, zDa + 12, { size: 1.3, tag: 'lion' });
     S.slot('lantern', sx * 4.0, 0.1, zDa + 20, { size: 1, tag: 'stone_lantern' });
     // 门外东西朝房
-    S.bld(sx * 30, zDa + 30, sx < 0 ? 'E' : 'W', { name: '外朝房', n: 9, mb: 3.2, dec: 0.98, d: 6, colH: 3.2, platH: 0.45, front: 'windows', roof: 'yingshan', plaque: false, steps: 'none' });
+    S.bld(sx * 30, zDa + 30, sx < 0 ? 'E' : 'W', { name: '外朝房', n: 9, mb: 3.2, dec: 0.98, d: 6, colH: 3.2, platH: 0.45, front: 'windows', panelColor: C.green, roof: 'yingshan', plaque: false, steps: 'none' });
   }
   S.pave(0, zDa + 30, 26, 22, { mode: 3, y: 0.04 });
   S.path(0, zDa + 7, 0, zDa + 52, 7.5, { y: 0.1 });
@@ -553,14 +571,20 @@ function shangxia(engine, M) {
     lower: { n: 5, mb: 4.0, dec: 0.92, d: 12.5, colH: 4.6, platH: 0.16, porch: 1.9, front: 'doors', back: 'windows', sideWalls: 'windows', colColor: C.green, steps: 'none', panelColor: C.green },
     upper: { n: 5, mb: 4.0, dec: 0.92, d: 12.5, colH: 3.8, front: 'windows', back: 'windows', roof: 'xieshan', colColor: C.green, panelColor: C.green, sideWindows: true },
     waist: false, setback: 0, upperGallery: 1.2,
+    platformExtra: 0.45, // r6：楼身石台基只出柱外 0.45 m，其余是木挑台
     balcony: 0.9, railStyle: 'xunzhang', railPattern: 'gui', railColors: { frame: 'marble', lattice: 'green', accent: 'marble' },
   }, 'tower');
-  // 楼前（及楼身临水部分）木构平台
-  const dHW = T.plat[0] + 0.7;
-  const dz0 = zc - 2.5, dz1 = tz + T.plat[1] + 3.2;
-  gd.stiltDeck(0, (dz0 + dz1) / 2, dHW, (dz1 - dz0) / 2, { deckY: by, yW, postSp: 2.7 });
+  // 楼前（及楼身临水部分）木构平台。r6（director §8.1 镜头 3 第 3 条）：平台原比楼宽约 25%、浅灰方砖，
+  // 读成"码头上的亭子"。改为面阔 + 每侧 1.5 m、木地板；楼身台基缩到柱外 0.45 m。
+  // 前沿位置保持不变（按原台基出沿 1.38 m 补回），曲桥接口与两翼桥亭的位置不动
+  const PLAT0 = 1.38, PLAT1 = 0.45;
+  const halfW = T.plat[0] - 0.2 - PLAT1;           // 檐柱面阔之半
+  const dHW = halfW + 1.5;
+  const dz0 = zc - 2.5, dz1 = tz + T.plat[1] + 3.2 + (PLAT0 - PLAT1);
+  gd.stiltDeck(0, (dz0 + dz1) / 2, dHW, (dz1 - dz0) / 2, { deckY: by, yW, postSp: 2.7, floor: 'wood' });
   S.fpRect(0, (dz0 + dz1) / 2, dHW + 0.5, (dz1 - dz0) / 2 + 0.5, 'pier');
-  const railO = { frame: 'red', lattice: 'gold', accent: 'green', pattern: 'wan', style: 'hua', height: 0.85, cell: 0.24, postSp: 1.7 };
+  // r6：花栏棂格用 arch 第 5 轮新增的暖黄漆（ref3 曲桥花栏橙黄），原 'gold' 金属读成暖棕
+  const railO = { frame: 'red', lattice: 'yellow', accent: 'green', pattern: 'wan', style: 'hua', height: 0.85, cell: 0.24, postSp: 1.7 };
   const zB = dz1 - 1.9;               // 曲桥接平台的位置（平台两侧、近前沿）
   const bw = 2.6;
   // 平台栏杆：前沿正中留口（下水踏跺），两侧接桥处留口
@@ -569,6 +593,8 @@ function shangxia(engine, M) {
     gd.railing([[sx * 1.9, by, dz1 - re], [sx * (dHW - re), by, dz1 - re], [sx * (dHW - re), by, zB + bw / 2 + 0.05]], railO);
     gd.railing([[sx * (dHW - re), by, zB - bw / 2 - 0.05], [sx * (dHW - re), by, zc + 0.5]], railO);
   }
+  // r6：平台前沿栏杆内侧一列盆花（ref3 楼前平台沿栏摆盆景）：urn 挂点 tag 'hall'，flora 消费
+  for (const sx of [-1, 1]) for (let x = 3.4; x < dHW - 1.0; x += 3.2) S.slot('urn', sx * x, by, dz1 - 0.75, { size: 1, tag: 'hall' });
   gd.woodStair(0, dz1 + 0.04, { w: 3.4, top: by, yW, rail: railO });
   S.fpRect(0, dz1 + 2.2, 2.2, 2.4, 'pier');
   // 曲桥：平台 → 桥亭 → 回岸

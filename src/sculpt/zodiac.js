@@ -16,7 +16,7 @@ import { meshSDF } from './mesher.js';
 import { loadOrBuild } from '../core/cache.js';
 import { sd, smin, smax, clamp, sstep, lerp, vnoise3, fbm3, hash1, Group, bezier, mmul, ellipse2, rotX, rotY, rotZ, mv, mT, norm, sub, add, scale, cross, len, dot } from './sdf.js';
 
-export const ZODIAC_VERSION = 9;   // v9：膝上袍裾改为悬链布面 + 张力褶 + 前缘管状垂褶、支膝帐篷褶；垂袖 U 形悬垂褶、腰腹压褶、束带上鼓；手下布面让开；鸡冠降低、羽披收窄；毛流跨类型弱平滑
+export const ZODIAC_VERSION = 10;  // v10（r6）：鸡冠侧面改为透镜形凸面 + 浅肉褶。v9：膝上袍裾改为悬链布面 + 张力褶 + 前缘管状垂褶、支膝帐篷褶；垂袖 U 形悬垂褶、腰腹压褶、束带上鼓；手下布面让开；鸡冠降低、羽披收窄；毛流跨类型弱平滑
 // v8：毛流沿网格平滑成组；袍身镶边/袖口圆润、衣褶分区平滑窗口、扇贝形袍摆；搭膝臂重摆；手指分节（细网格）；鸡颈羽、猴眉嵴、龙须重做
 // v7：毛流改为逐顶点方向（flw），袍褶圆脊加深（石雕袍身）、兔耳缩短；新增 lod 2
 export const ZODIAC = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'];
@@ -496,8 +496,13 @@ function headRooster() {
     const env = Math.pow(Math.sin(clamp(u * 1.08 - 0.02, 0, 1) * Math.PI), 0.55);
     const top = 0.068 + 0.04 * env + 0.02 * env * Math.pow(Math.abs(Math.sin(u * Math.PI * 5 + 0.3)), 0.7);
     const prof = smax(smax(y - top, 0.05 - 0.014 * sstep(0.02, 0.07, z) - y, 0.004), smax(z - 0.074, -0.074 - z, 0.016), 0.006);   // 前端压到额上、圆收
-    const th = 0.0078 - 0.0046 * clamp((y - 0.06) / 0.075, 0, 1);
-    return smax(prof, Math.abs(x) - th * (1 + 0.15 * Math.sin(u * 9 + 1.3)), 0.003);
+    // v10：冠侧是肉质的凸面（横截面像透镜：冠根略收、中段最鼓、向齿尖收薄），侧面带几道
+    // 沿齿方向的浅肉褶与小疙瘩，不再是一块等厚的平板
+    const hn = clamp((y - 0.05) / Math.max(0.01, top - 0.05), 0, 1);
+    const lens = (0.82 + 0.38 * Math.sin(Math.min(1, hn * 1.6) * Math.PI * 0.5 + 0.35)) * (1 - 0.62 * Math.pow(hn, 1.6));
+    const wr = 1 + 0.12 * Math.sin(u * 9 + 1.3) + 0.06 * Math.sin(u * 41 + hn * 2.0) * Math.sqrt(hn);   // 肉褶沿齿方向（竖向），不做横纹
+    const th = 0.0086 * lens * wr;
+    return smax(prof, Math.abs(x) - th, 0.003);
   }, [0, 0.1, 0.005], 0.1, 0.006));
   // v9：肉垂是两片扁的肉叶（侧扁、下缘圆），不是两根圆柱
   pair(g, (s) => ER([0.0085 * s, -0.026, 0.07], mmul(rotZ(0.12 * s), rotX(0.15)), [0.0062, 0.024, 0.015], 0.01));
@@ -532,7 +537,7 @@ function headRooster() {
     const fade = sstep(-0.02, 0.01, 0.03 - y);
     return 0.0017 * fade * (inside * (0.25 + 0.75 * f2) + rach * 0.3 - 0.45);   // v9：浮雕减浅，与长鬃錾刻叠加时不再显乱
   };
-  const comb = (x, y) => Math.abs(x) < 0.0105 && y > 0.05;   // 冠身一律光面（冠根不带羽纹）
+  const comb = (x, y) => Math.abs(x) < 0.0135 && y > 0.05;   // 冠身一律光面（冠根不带羽纹；v10 冠侧变鼓，范围放宽）
   const bare = (x, y, z) => (z > 0.04 && y < 0.03 && y > -0.02) || (y < -0.012 && z > 0.035 && Math.abs(x) < 0.025);
   const neckF = (x, y, z) => y < 0.02 && !bare(x, y, z) && !(z > 0.03 && Math.abs(x) < 0.03);
   // 头顶、脑后的小覆羽仍用覆瓦羽纹（浅）；颈羽为柳叶形长羽浮雕

@@ -227,8 +227,10 @@ export function buildPine(seed, style = 'old') {
     const rC = new RNG('pc1' + seed + style);
     // r2：云片不再是一张光滑扁盘——收小的暗色底盘 + 大部分针叶簇各自鼓起的小团，边缘起伏成"云头"
     for (const pd of pads) emitPadBlob(blob, pd, [8, 4], 0.74, 0.34, 0.45, pd.rnd, -0.1);
-    emitClusterBlobs(blob, [5, 3], 1.05, 0.8, rC);
-    emitCards(card, rC, 1, 1.15, 0.6);
+    // r6（perf 请求 + 4K 质感）：L1 原来 80% 针叶簇各鼓一个 [5,3] 小团，三角形比 L0 还多，且 4K 中景读成光滑"菜花"。
+    // 改为少量 [4,3] 小团撑起云头 + 每簇约 2 张针叶卡（2 三角形/张）给出针叶质感，总量约降 1/3
+    emitClusterBlobs(blob, [4, 3], 1.0, 0.35, rC);
+    emitCards(card, rC, 2, 1.15, 0.8);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD2

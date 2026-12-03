@@ -48,6 +48,9 @@ vec3 wBedTransmittance(float depth, float cv, float ls){
   // r5：浅水台（蓬岛岸外、金水河）在 4K 下透出成片亮绿水底——湿泥再压暗，并把透射的绿色去饱和一部分
   vec3 wet = mix(vec3(1.0), vec3(0.27, 0.30, 0.245), smoothstep(0.0, 0.35, depth));
   T = mix(T, vec3(dot(T, vec3(0.3, 0.45, 0.25))), 0.4 * smoothstep(0.1, 0.6, depth));
+  // r6：悬浮泥沙（不分通道的额外消光，0.6 m 以下起作用）。福海 1–1.8 m 深的湖底在镜头 5 的 32° 俯角下
+  // 透出一片亮玉绿（像泳池，lookdev r5）；真实的湖水过了岸边浅带就看不到底，只剩墨绿水体
+  T *= exp(-0.85 * max(depth - 0.6, 0.0) * (1.0 / max(cv, 0.25)));
   return T * wet;
 }
 `;
@@ -70,6 +73,8 @@ uniform float uReflGain;
 uniform float uReflSmear; uniform float uReflLod;
 uniform vec2 uWind;        // 风向（单位向量），猫爪风斑块沿它漂移
 uniform float uCalm;       // 无风带比例（0..1）
+uniform vec3 uSunIrrW;     // r6：太阳辐照（= SKY.uSunIrr）
+uniform float uBodyUnshadow; // r6：水体散射里不受投影遮挡的份额
 
 uniform sampler2D tLotus; uniform vec4 uLotusB;
 
@@ -252,6 +257,16 @@ const SURF_COLOR = /* glsl */`
   }
 `;
 
+// r6：水体散射光不全被投影挡住（director r6 §8 镜头 5：台基投在水面上的影子成了边缘锐利的纯黑块）。
+// 水体单次散射来自整段水柱，阳光从周围受光的水体斜射进来，影子只该压暗高光和倒影、轻微压暗水色：
+// 把体散射的一部分（uBodyUnshadow）改成不受阴影的自发光项，受光处亮度不变（荷叶等浮叶仍全受阴影）
+const SURF_EMISSIVE = /* glsl */`
+{
+  float kU = uBodyUnshadow * (1.0 - wLeaf);
+  totalEmissiveRadiance += diffuseColor.rgb * uSunIrrW * max(dot(wN, uSunDir), 0.0) * RECIPROCAL_PI * kU;
+  diffuseColor.rgb *= 1.0 - kU;
+}
+`;
 const SURF_ROUGH = /* glsl */`roughnessFactor = wRough;`;
 const SURF_NORMAL = /* glsl */`cgBump = wN - cgN;`;
 const INJECT_REFL = /* glsl */`
@@ -315,6 +330,7 @@ export function makeSurfaceMaterial(uniforms) {
     color: SURF_COLOR,
     roughness: SURF_ROUGH,
     normal: SURF_NORMAL,
+    emissive: SURF_EMISSIVE,
   });
   // 额外注入：平面反射并入 IBL 镜面辐亮度；预乘大气
   const baseCompile = mat.onBeforeCompile;
@@ -374,6 +390,7 @@ function baseUniforms({ level, poolDepth = 0, maps = null, ocean, reflection = n
     uCalm: { value: 0.55 },
     uEnvBoost: { value: 1 / 0.34 },
     uFrameW: SKY.uFrame,
+    uSunIrrW: SKY.uSunIrr, uBodyUnshadow: { value: 0.55 },
     uReflGain: { value: 1.0 },
     uReflSmear: { value: 0.35 }, uReflLod: { value: 0.25 },
     uSkyRefl: { value: new THREE.Vector3(...WATER_LOOK.skyRefl) },

@@ -251,6 +251,56 @@ export function topiaryMaterial(o = {}) {
   }));
 }
 
+// ------------------------------------------------------------------------------- 紫藤（r6）
+/**
+ * 紫藤藤冠与下垂藤串（黄花阵四角花亭）。和修剪绿篱不同：叶团更碎、更不规则，竖向有成串的明暗条
+ * （下垂的枝条），团间缝隙更深；少量淡紫的花穗，多在下部。
+ */
+export function vineMaterial() {
+  return cached('xyVine', () => proceduralMaterial({
+    name: 'xyVine',
+    params: { color: 0xffffff, roughness: 0.9 },
+    // aux.x = 花穗权重（藤串下部大、冠顶 0），aux.y = 冠内遮蔽（冠底面、贴近圈梁处变暗）
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE,
+    head: AUX_FRAG + /* glsl */ `
+      float vnV = 0.0; float vnS = 0.0; float vnC = 0.0;
+      // 叶簇场：扭曲的大格 voronoi（约 0.3 m 一簇，形状不规则）；格界 = 簇间深缝
+      float vnCluster(vec3 p){ vec3 w = vec3(cgFbm3(p * 1.3, 2), cgFbm3(p * 1.3 + 4.1, 2), cgFbm3(p * 1.3 + 8.7, 2)) - 0.5; return cgVoronoi3(p * 3.4 + w * 0.7).x; }
+    `,
+    color: /* glsl */ `
+      vnC = vnCluster(cgP);
+      vnV = cgVoronoi3(cgP * 21.0).x;                 // 单片叶（约 5 cm）
+      // 竖向成串：横向高频、竖向低频的噪声 → 下垂枝条的明暗条（藤串与冠缘侧面）
+      vnS = cgFbm3(vec3(cgP.x * 6.0, cgP.y * 0.9, cgP.z * 6.0) + 3.3, 3);
+      float big = cgFbm3(cgP * 0.7 + 11.0, 3);
+      float gap = smoothstep(0.42, 0.78, vnC);        // 簇间缝隙
+      vec3 lite = mix(vec3(0.085, 0.145, 0.045), vec3(0.07, 0.125, 0.06), big);
+      vec3 c = lite * mix(1.15, 0.75, smoothstep(0.1, 0.7, vnV));
+      c = mix(c, vec3(0.11, 0.16, 0.04), (1.0 - smoothstep(0.0, 0.3, vnC)) * 0.3); // 簇心嫩叶偏黄
+      c = mix(c, vec3(0.014, 0.028, 0.011), gap * 0.85);
+      c *= mix(0.7, 1.15, smoothstep(0.3, 0.7, vnS)) * (0.8 + 0.4 * big);
+      // 花穗：淡紫小斑，按 aux.x 分布（藤串下部多，冠顶几乎没有）
+      float fl = smoothstep(0.6, 0.8, cgVnoise3(vec3(cgP.x * 5.0, cgP.y * 1.6, cgP.z * 5.0) + 17.0));
+      fl *= (1.0 - gap) * clamp(vCgAux.x, 0.0, 1.0);
+      c = mix(c, vec3(0.20, 0.15, 0.27), fl * 0.75);
+      c *= 1.0 - 0.6 * clamp(vCgAux.y, 0.0, 1.0);
+      diffuseColor.rgb = c;
+    `,
+    normal: /* glsl */ `
+      float e = 0.015;
+      float c0 = vnCluster(cgP);
+      vec3 g = vec3(vnCluster(cgP + vec3(e, 0.0, 0.0)) - c0, vnCluster(cgP + vec3(0.0, e, 0.0)) - c0, vnCluster(cgP + vec3(0.0, 0.0, e)) - c0) / e;
+      vec3 q = cgP * 21.0;
+      float a0 = cgVoronoi3(q).x;
+      vec3 g2 = vec3(cgVoronoi3(q + vec3(e * 21.0, 0.0, 0.0)).x - a0, cgVoronoi3(q + vec3(0.0, e * 21.0, 0.0)).x - a0, cgVoronoi3(q + vec3(0.0, 0.0, e * 21.0)).x - a0) / e;
+      g = g * 0.03 + g2 * 0.045;
+      g -= cgN * dot(g, cgN);
+      cgBump = g;
+    `,
+    ao: `cgAO = (1.0 - 0.6 * smoothstep(0.4, 0.85, vnC)) * mix(0.75, 1.0, smoothstep(0.3, 0.7, vnS));`,
+  }));
+}
+
 // ------------------------------------------------------------------------------- 草坪 / 花坛
 /** 修剪草坪（西洋楼方形草地）：整齐、略有剪草条纹 */
 export function lawnMaterial() {

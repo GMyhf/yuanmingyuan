@@ -205,7 +205,9 @@ export function buildWorldRockery(engine, batch) {
   const PEAK_SITES = [
     // r3：殿后石峰林前移到殿后正中偏东的寿山南坡、加高到 7–14 m（ref1 石峰高出殿顶），镜头 1 里从殿顶后升起；
     // clear：峰前到台地北缘的空地也登记 'rockery'，植被让开，石峰不被树挡
-    { c: [6, 410], n: 11, h: [7.0, 14.0], spread: [24, 7], clear: [6, 426, 34, 18] },
+    // r6（director r6 §8 镜头 1：峰石体量与正殿相当、像雕塑公园）：峰高压到正殿高的 0.6 倍以下（4.5–9 m），峰数 11 → 9，
+    // 不用环洞石（ring: false：只留小透孔）
+    { c: [6, 410], n: 9, h: [4.5, 9.0], spread: [24, 7], clear: [6, 426, 34, 18], ring: false },
     { c: [66, 388], n: 4, h: [4.0, 8.0], spread: [12, 6] },    // 寿山东段（r2 的峰石林，缩为陪衬）
     { c: [-58, 388], n: 3, h: [2.5, 4.5], spread: [10, 5] },   // 寿山西段
     { c: [752, -322], n: 6, h: [3.5, 7.0], spread: [16, 9] },  // 方壶胜境西侧土岗（ref5 左侧）
@@ -219,7 +221,10 @@ export function buildWorldRockery(engine, batch) {
       const H = rng.range(site.h[0], site.h[1]);
       if (waterSDF(x, z) < 3 || occupied(engine, x, z, H * 0.35) || !fpr.isFree(x, z, H * 0.3)) continue;
       // r5：峰脚多压几块配石（基部不再是光秃的"雕塑底座"），并登记峰位给植被在峰间补松、峰脚种灌丛
-      const fpk = taihuGroup(batch, rng, x, z, { ground, height: H, lod: 0, companions: si === 0 ? rng.int(2, 4) : rng.int(1, 3) });
+      // ring: false → 不用扁平"板"形变体（library 里 i % 4 === 3，大透孔读成环洞石）
+      let variant;
+      if (site.ring === false) { const nV = batch.lib.taihuPeak.length; variant = rng.int(0, 99); if ((variant % nV) % 4 === 3) variant += 1; }
+      const fpk = taihuGroup(batch, rng, x, z, { ground, height: H, lod: 0, variant, companions: si === 0 ? rng.int(2, 4) : rng.int(1, 3) });
       reg(fpk);
       (info.peakList ||= []).push({ x, z, H, r: fpk[0].r, site: si });
       placed++;
@@ -306,7 +311,8 @@ export function buildWorldRockery(engine, batch) {
     const tiers = Math.max(3, Math.min(6, Math.ceil(sc.H / 1.15) + 1));
     // r3：坎面/山面黄石登记为 'rockface'（植被只让开树干，油松可以长在石壁上方，ref3 的松石相映）
     reg(yellowBand(batch, rng, line, {
-      ground: (x, z) => heightAt(x + fx, z + fz), lod: () => lodB, tiers, trim: 0.5, height: [1.2, 1.9],
+      // r6：扁宽的横纹块石（wide），读成成层的山石而不是一摞等大的方块
+      ground: (x, z) => heightAt(x + fx, z + fz), lod: () => lodB, tiers, trim: 0.5, height: [1.0, 1.6], wide: 1.5,
       cave: rng.chance(0.5) ? rng.range(0.3, 0.7) : null,
       // 下层探出坎脚（盖住地形坎面的斜坡），逐层随坎面收进 → 近乎直立的石壁
       setback: (t, r) => -1.35 + t * r.range(0.12, 0.24) + r.range(-0.2, 0.2),
@@ -339,16 +345,18 @@ export function buildWorldRockery(engine, batch) {
     th0 += rng.range(-0.35, 0.35);
     const rMax = r * Math.max(1, st) * 1.7;
     const frac = rng.range(0.16, 0.3);
-    const line = contourLine(engine, cx, cz, th0, hh * frac, rMax, rng.range(26, 46));
+    // r6（director r6 §8：镜头 1/2/3 土山上的黄石堆读成"碎石堆"）：石面改为顺坡嵌入的横纹石层——
+    // 更短、更矮、更扁宽，底层埋进坡面约 45%，最多两层，不再开山洞
+    const line = contourLine(engine, cx, cz, th0, hh * frac, rMax, rng.range(16, 30));
     if (line.length < 8) return;
     if (nearScarp(line[line.length >> 1].x, line[line.length >> 1].z)) return; // 已有陡坎峭壁
     const lodB = lod(line[line.length >> 1].x, line[line.length >> 1].z);
-    reg(yellowBand(batch, rng, line, { ground, lod: () => lodB, tiers: rng.int(2, 3), cave: rng.chance(0.4) ? rng.range(0.3, 0.7) : null, height: [1.0, 2.0] }), 'rockface');
+    reg(yellowBand(batch, rng, line, { ground, lod: () => lodB, tiers: rng.int(1, 2), cave: null, height: [0.6, 1.1], wide: 1.45, sink: 0.45, trim: 1.6 }), 'rockface');
     info.bands++;
     // 上部一小段石面（山顶附近的露头）
     if (rng.chance(0.6)) {
       const l2 = contourLine(engine, cx, cz, th0 + rng.range(-0.5, 0.5), hh * rng.range(0.55, 0.7), rMax, rng.range(10, 18));
-      if (l2.length >= 5) { reg(yellowBand(batch, rng, l2, { ground, lod: () => lodB, tiers: rng.int(1, 2), height: [0.8, 1.5] }), 'rockface'); info.bands++; }
+      if (l2.length >= 5) { reg(yellowBand(batch, rng, l2, { ground, lod: () => lodB, tiers: 1, height: [0.5, 0.9], wide: 1.4, sink: 0.5 }), 'rockface'); info.bands++; }
     }
     // 蹬道：从石面一端外侧上山
     const side = rng.sign();

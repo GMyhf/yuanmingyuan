@@ -42,17 +42,19 @@ export class Ground {
    * 海墁铺地：矩形 (x, z, hx, hz)，顶面 y；kind: 'paving' 方砖 | 'path' 条砖 | 'pebble' 卵石。
    * 网格 ~3 m，顶点 aux.x 在靠边处加深（墙根积尘），并有随机斑驳；四边牙子石 + 向下的裙边吸收地形起伏。
    */
-  court(x, z, hx, hz, { y = 0.05, kind = 'paving', curb = true, skirt = 0.45, dirt = 0.22, rot = 0 } = {}) {
+  court(x, z, hx, hz, { y = 0.05, kind = 'paving', curb = true, skirt = 0.45, dirt = 0.22, rot = 0, cell = 3, wear = null } = {}) {
     this.at(x, 0, z, rot, (mb) => {
       const p = mb(kind);
-      const nx = Math.max(1, Math.round((2 * hx) / 3)), nz = Math.max(1, Math.round((2 * hz) / 3));
+      // r6：cell 可调细（顶点 aux 斑驳的尺度）；wear(lx, lz) 返回额外积尘量（局部坐标，相对院子中心）
+      const nx = Math.max(1, Math.round((2 * hx) / cell)), nz = Math.max(1, Math.round((2 * hz) / cell));
       const base = p.count;
       const blot = [];
       for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) blot.push(this.r());
       for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
         const lx = -hx + (2 * hx * i) / nx, lz = -hz + (2 * hz * j) / nz;
         const de = Math.min(hx - Math.abs(lx), hz - Math.abs(lz));
-        const d = dirt * (1 - Math.min(1, de / 2.2)) + 0.08 * blot[j * (nx + 1) + i] * (dirt > 0 ? 1 : 0);
+        let d = dirt * (1 - Math.min(1, de / 2.2)) + 0.08 * blot[j * (nx + 1) + i] * (dirt > 0 ? 1 : 0);
+        if (wear) d = Math.min(0.5, d + wear(lx, lz, blot[j * (nx + 1) + i]));
         // uv：景区局部米制（旋转后仍沿院子方向）
         const c = Math.cos(rot), s = Math.sin(rot);
         p.v(lx, y, lz, 0, 1, 0, x + lx * c + lz * s, z - lx * s + lz * c, AUX_PAVE(d));
@@ -569,10 +571,29 @@ export class Ground {
     if (rail) for (const sx of [-1, 1]) this.railing([[x + sx * (w / 2 - 0.06), top, z - 0.02], [x + sx * (w / 2 - 0.06), yL, z + L]], { height: 0.8, postSp: 1.0, ...rail });
   }
   /** 水上方台（楼前平台、桥亭台）：局部矩形，桥面 deckY；四边白色檐板，柱网 postSp 入水 */
-  stiltDeck(x, z, hx, hz, { deckY = 0, yW = -1.2, postSp = 2.6, fascia = 0.42, skipPost = null } = {}) {
+  stiltDeck(x, z, hx, hz, { deckY = 0, yW = -1.2, postSp = 2.6, fascia = 0.42, skipPost = null, floor = 'paving' } = {}) {
     const st = this.kit.mb('bluestone'), mm = this.kit.mb('marble'), rd = this.kit.mb('red');
-    // 面：方砖（paving 按局部米制 uv 对齐）
-    this.court(x, z, hx, hz, { y: deckY, kind: 'paving', curb: false, skirt: 0, dirt: 0.06 });
+    if (floor === 'wood') {
+      // r6：木地板（上下天光楼前挑台；director r6：原方砖台面是一片浅灰亮面，读成"码头"）。
+      // 板沿 x 铺，板宽 0.28 m、板长 2.4–4.6 m 错缝；逐板 aux.x（缝隙积灰）随机，板与板之间读出深浅条纹。
+      // 只出顶面四边形（每板 2 个三角形），板缝下垫一层深色底面
+      const wd = this.kit.mb('wood'), dk = this.kit.mb('dark');
+      const pw = 0.28, rows = Math.max(1, Math.round((2 * hz) / pw)), w = (2 * hz) / rows;
+      for (let j = 0; j < rows; j++) {
+        const z0 = z - hz + j * w + 0.006, z1 = z - hz + (j + 1) * w - 0.006;
+        let xa = x - hx - this.r() * 2.0;
+        while (xa < x + hx) {
+          const xb = Math.min(x + hx, xa + 2.4 + this.r() * 2.2);
+          const a0 = Math.max(x - hx, xa) + 0.006;
+          if (xb - a0 > 0.1) quadN(wd, [a0, deckY, z0], [xb - 0.006, deckY, z0], [xb - 0.006, deckY, z1], [a0, deckY, z1], [0, 1, 0], [0.14 + 0.3 * this.r() * this.r(), 0.15, 0, 0]);
+          xa = xb;
+        }
+      }
+      quadN(dk, [x - hx, deckY - 0.04, z - hz], [x + hx, deckY - 0.04, z - hz], [x + hx, deckY - 0.04, z + hz], [x - hx, deckY - 0.04, z + hz], [0, 1, 0], [0.5, 0, 0, 0]);
+    } else {
+      // 面：方砖（paving 按局部米制 uv 对齐）
+      this.court(x, z, hx, hz, { y: deckY, kind: 'paving', curb: false, skirt: 0, dirt: 0.06 });
+    }
     const aux = [0.05, 0.85, 0.3, 0];
     const c = [[x - hx - 0.04, z - hz - 0.04], [x + hx + 0.04, z - hz - 0.04], [x + hx + 0.04, z + hz + 0.04], [x - hx - 0.04, z + hz + 0.04]];
     for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; beamBetweenY(mm, [a[0], deckY + 0.03 - fascia / 2, a[1]], [b[0], deckY + 0.03 - fascia / 2, b[1]], 0.1, fascia, aux); }

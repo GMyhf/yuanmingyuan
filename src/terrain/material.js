@@ -70,6 +70,11 @@ vec3 grass = mix(lush, fresh, smoothstep(0.3, 0.7, cgVfbm2(xz * 0.015 + 2.0, 3))
 float hillFloor = smoothstep(2.5, 7.0, cgP.y) * (1.0 - smoothstep(40.0, 120.0, cgP.y));
 grass = mix(grass, dry, smoothstep(0.45, 0.78, nL) * 0.55 * (1.0 - 0.75 * hillFloor));
 grass = mix(grass, grass * vec3(0.82, 0.9, 0.78), hillFloor * 0.7);
+// r6（director r6 §8 镜头 1/3/5：土山读成"种了松树的高尔夫草坪"）：林下整体压暗，并按 15–40 m 斑块铺深橄榄褐的
+// 松针落叶层与林荫地被，坡面有明暗斑驳；山脚（hillFloor 渐入段）保持草坡
+float litter = smoothstep(0.44, 0.6, cgVfbm2(xz * 0.045 + 13.1, 3) + 0.15 * (nS - 0.5)) * hillFloor;
+grass *= 1.0 - 0.15 * hillFloor;
+grass = mix(grass, vec3(0.021, 0.025, 0.014) * (0.85 + 0.3 * nS), litter * 0.8);
 grass = mix(grass, dark, smoothstep(0.55, 0.78, nM) * 0.5);
 grass *= mix(1.0, 0.8 + 0.4 * nS, mix(0.4, 1.0, fMid));
 // 草丛团簇（0.3–1 m）：扭曲的胞元，明暗幅度小、随机，避免规则斑点
@@ -193,7 +198,8 @@ if (outside > 0.0) {
   // 零散树丛
   vec3 gv = cgVoronoi2(xz / 110.0 + 0.35 * vec2(cgVfbm2(xz * 0.01, 3), cgVfbm2(xz * 0.01 + 5.0, 3)));
   float grove = 1.0 - smoothstep(0.0, 0.05, gv.x - 0.16 + 0.22 * (cgVfbm2(xz * 0.045, 4) - 0.5));
-  village = max(village, grove * step(0.6, gv.z) * 0.75);
+  // r6：零散树丛减少约 2/3（镜头 11 的平原读成均布的"迷彩"斑点），林木改由下面的路旁/渠旁树带承担
+  village = max(village, grove * step(0.86, gv.z) * 0.75);
   float treesN = cgVfbm2(xz * 0.06, 4);
   // 树冠：约 7 m 的胞元，冠心暗、冠隙露出地面；边缘被树冠打碎
   vec3 cr = cgVoronoi2(xz / 7.0);
@@ -205,6 +211,28 @@ if (outside > 0.0) {
 #endif
   float vm = village * mix(crown, 1.0, smoothstep(0.4, 0.9, village)) * mix(1.0, 0.6 + 0.4 * crown, 1.0 - fMid);
   crop = mix(crop, mix(vec3(0.09, 0.085, 0.07), vcol, 0.4 + 0.6 * crown), vm);
+  // r6（director r6 §8 镜头 11：园外平原没有道路、田埂、河渠）：大尺度斜网格上的土路与灌渠（随机取舍、缓慢弯曲），
+  // 两侧成行的树带——平原读成"田块 + 路渠林网 + 村落"。线宽按像素足迹放宽，远处不闪
+  {
+    float pw = max(length(dFdx(xz)), length(dFdy(xz)));
+    vec2 rq = mat2(0.94, -0.34, 0.34, 0.94) * xz;
+    rq += 45.0 * vec2(cgVfbm2(xz * 0.0013, 2), cgVfbm2(xz * 0.0013 + 7.0, 2));
+    vec2 cellR = vec2(820.0, 1240.0);
+    vec2 kq = floor(rq / cellR + 0.5);
+    vec2 dq = abs(rq - kq * cellR);                         // 到最近的纵线 / 横线的距离（米）
+    float isRoad = step(0.35, cgHash12(vec2(kq.x, 3.1)));
+    float isCanal = step(0.45, cgHash12(vec2(kq.y, 9.7)));
+    float road = isRoad * (1.0 - smoothstep(2.2, 2.2 + 1.5 * pw + 0.8, dq.x));
+    float canal = isCanal * (1.0 - smoothstep(2.6, 2.6 + 1.5 * pw + 0.8, dq.y));
+    float beltR = isRoad * (1.0 - smoothstep(3.0, 3.0 + 1.5 * pw + 1.0, abs(dq.x - 7.5)));
+    float beltC = isCanal * (1.0 - smoothstep(3.5, 3.5 + 1.5 * pw + 1.0, abs(dq.y - 7.0)));
+    // 树带断续（村口、路口、缺株）
+    float gapN = cgVnoise2(rq * 0.018 + 4.0);
+    float belt = max(beltR, beltC) * smoothstep(0.25, 0.4, gapN);
+    crop = mix(crop, vec3(0.115, 0.098, 0.072) * (0.9 + 0.2 * cgVnoise2(xz * 0.3)), road * 0.9);
+    crop = mix(crop, vec3(0.022, 0.032, 0.03), canal * 0.85);
+    crop = mix(crop, vcol * mix(0.85, 1.0, crown), belt * mix(0.75 + 0.25 * crown, 0.9, 1.0 - fMid));
+  }
   // r4：园外林地——大片连贯的杂木林（离园越远越多），北望镜头 2、3 里 1–5 km 的平原读成"林地 + 田块 + 村落"
   // 而不是满地散树；scatter.js 的 farWood() 用同一公式在林地里种树（3.6 km 以内），更远处只靠这里的树冠纹理
   float wdN = cgVfbm2(xz * 0.0021 + vec2(13.1, 4.7), 3) - mix(0.6, 0.5, smoothstep(600.0, 2600.0, gsd));

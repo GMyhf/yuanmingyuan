@@ -212,7 +212,8 @@ export function buildTree(species, seed, opts = {}) {
       if (b.rad[0] < minR) continue;
       const radial = radials[Math.min(radials.length - 1, b.depth)];
       // decimate points for lower LODs
-      const step = radials[0] <= 5 ? 2 : 1;
+      // r6：LOD0 的末级细枝（depth ≥ 3）也隔点取样——细枝弯折在叶卡后看不出，省约 1/4 树皮三角形
+      const step = radials[0] <= 5 || (b.depth >= 3 && b.pts.length > 5) ? 2 : 1;
       const pts = [], rad = [];
       for (let i = 0; i < b.pts.length; i += step) { pts.push(b.pts[i]); rad.push(b.rad[i]); }
       if (pts[pts.length - 1] !== b.pts[b.pts.length - 1]) { pts.push(b.pts[b.pts.length - 1]); rad.push(b.rad[b.rad.length - 1]); }
@@ -273,7 +274,8 @@ export function buildTree(species, seed, opts = {}) {
     }
     return out;
   }
-  function emitBlobs(gb, blobs, seg, inflate, rectSel) {
+  // dark < 1：只作冠内暗部的叶团（LOD0）——压暗、去掉受光梢，叶卡之间的空隙里不再露出一个个亮绿"苔球"
+  function emitBlobs(gb, blobs, seg, inflate, rectSel, dark = 1) {
     for (const b of blobs) {
       const bn = bentAt(b.p);
       const ax = v3.norm([bn[0] * 0.3, 1, bn[2] * 0.3]);
@@ -287,7 +289,7 @@ export function buildTree(species, seed, opts = {}) {
         normalFn: (p, nl) => v3.norm(v3.add(v3.mul(nl, 0.68), v3.mul(bentAt(p), 0.55))),
         fol: (p, nl, ph) => {
           const out = v3.dot(nl, bentAt(p));
-          return [clamp(ao0 * (0.45 + 0.55 * smoothstep(-0.6, 0.8, out)) * (0.7 + 0.3 * ph), 0.08, 1), smoothstep(0.5, 1, ph) * smoothstep(0, 0.9, out) * ao0, b.rnd, sway(p)];
+          return [clamp(ao0 * (0.45 + 0.55 * smoothstep(-0.6, 0.8, out)) * (0.7 + 0.3 * ph) * dark, 0.06, 1), smoothstep(0.5, 1, ph) * smoothstep(0, 0.9, out) * ao0 * (dark < 1 ? 0 : 1), b.rnd, sway(p)];
         },
       });
     }
@@ -297,12 +299,13 @@ export function buildTree(species, seed, opts = {}) {
   // LOD0
   {
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
-    emitWood(bark, 9, shrubby ? [4, 3] : [11, 7, 5, 4, 3], 0.006);
+    // r6：细枝下限 6 mm → 12 mm（更细的末梢在 4K 下也不足一像素、且藏在叶卡后，perf：L0 bark 偏重）
+    emitWood(bark, 9, shrubby ? [4, 3] : [11, 7, 5, 4, 3], shrubby ? 0.006 : 0.012);
     const rC = new RNG('cards' + seed + species);
     emitCards(card, rC, S.cards + 1, 1.12);
     if (S.inner > 0) {
       const inner = clusterBlobs(Math.max(4, Math.round(clusters.length * 0.18)));
-      emitBlobs(blob, inner, [6, 4], 0.42 * S.inner + 0.12, patch);
+      emitBlobs(blob, inner, [6, 4], (0.42 * S.inner + 0.12) * 0.68, patch, 0.55);
     }
     lods.push({ bark: bark.build(), blob: blob.count ? blob.build() : null, card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
@@ -310,10 +313,12 @@ export function buildTree(species, seed, opts = {}) {
   {
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, shrubby ? 0 : 1, [6, 4], 0.04);
-    emitBlobs(blob, clusterBlobs(species === 'shrub' ? 7 : species === 'thicket' ? 22 : 30), [6, 4], 0.66, patch);
+    // r6：叶卡缩小叶片 + 掠射淡出后，中景叶团从叶卡间露出成一个个光滑的"苔球"（4K 镜头 6、2）：
+    // 叶团略缩、压暗成冠内阴影，叶卡放大一档盖住轮廓（叶卡 2 三角形/张，总量不变）
+    emitBlobs(blob, clusterBlobs(species === 'shrub' ? 7 : species === 'thicket' ? 22 : 30), [6, 4], 0.58, patch, 0.62);
     // fewer, larger leaf cards keep a leafy, broken silhouette at mid range (the blobs are only the dark body)
     const rC = new RNG('cards1' + seed + species);
-    emitCards(card, rC, 1, 1.4, S.needles ? 0.8 : 1.0);
+    emitCards(card, rC, 1, 1.62, S.needles ? 0.8 : 1.0);
     lods.push({ bark: bark.count ? bark.build() : null, blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   // LOD2 (≈ 10-40 px): a smaller dark core + big leaf cards on part of the clusters, so mid-range crowns

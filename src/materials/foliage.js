@@ -60,6 +60,7 @@ uniform float uRelief;
 uniform float uAmb;
 uniform float uUpBias;
 uniform float uGain;
+uniform float uCardFade;
 // (uGain: per-species albedo factor; effective linear albedo ≈ atlas × color × gain: cypress ≈ 0.034 (r5b),
 //  olive ≈ 0.053, broadleaf ≈ 0.048, pine ≈ 0.041, shrubs ≈ 0.041 green channel (crown AO darkens further))
 // leaf-cluster micro relief (object space, so it sticks to each instance)
@@ -86,6 +87,13 @@ c *= 1.0 + uFolFar.x * smoothstep(uFolFar.y, uFolFar.z, length(cameraPosition - 
 #endif
 if (uRelief > 0.0) c *= mix(1.0, 0.55 + 0.75 * vgRelief(cgO + cgSeed * 13.7, vFol.z), uRelief);
 diffuseColor.rgb = c;
+// r6：叶片卡侧对视线时淡出（alpha 测试剔除）。2 m 大小的叶卡掠射时被压成一道道细长笔触，
+// 4K 下树冠像"刷子抹过"的团块；按几何面法线与视线夹角把掠射卡片溶掉，露出后面的卡片与叶团
+if (uCardFade > 0.0) {
+  vec3 vgNg = normalize(cross(dFdx(cgP), dFdy(cgP)));
+  float vgFace = abs(dot(vgNg, cgV));
+  diffuseColor.a *= mix(1.0, smoothstep(0.05, 0.26, vgFace), uCardFade);
+}
 `;
 
 const FOL_NORMAL = /* glsl */ `
@@ -147,8 +155,9 @@ const SPECIES = {
   // r4：柳色由亮黄绿收为沉一些的橄榄绿（ref3/ref4）：去掉嫩黄梢、降低逆光透射与反照率，略带灰
   willow: { amb: 1.05, gain: 1.12, up: 0.35, color: '#a2a286', rough: 0.62, tip: [1.1, 1.08, 0.84], deep: [0.86, 0.94, 0.88], dry: [1.08, 1.03, 0.86], tipAmt: 0.45, deepK: 0.5, transl: 0.5, vari: 0.75 },
   // r4：槐、榆收成中绿——向阳梢的黄色减弱（4K 下树冠顶读成一片黄绿高光）
-  huai: { amb: 1.1, gain: 1.9, up: 0.3, color: '#979f7c', rough: 0.6, tip: [1.26, 1.24, 0.8], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.62, deepK: 0.44, transl: 0.6, vari: 0.9 },
-  elm: { amb: 1.1, gain: 1.9, up: 0.3, color: '#929a78', rough: 0.6, tip: [1.24, 1.22, 0.8], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.6, deepK: 0.43, transl: 0.58, vari: 0.9 },
+  // r6：槐、榆向阳梢再收约 10%（director r6：近景树冠高光发白发黄）
+  huai: { amb: 1.1, gain: 1.9, up: 0.3, color: '#979f7c', rough: 0.6, tip: [1.2, 1.2, 0.84], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.55, deepK: 0.44, transl: 0.6, vari: 0.9 },
+  elm: { amb: 1.1, gain: 1.9, up: 0.3, color: '#929a78', rough: 0.6, tip: [1.19, 1.18, 0.84], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.53, deepK: 0.43, transl: 0.58, vari: 0.9 },
   ginkgo: { amb: 1.1, gain: 1.32, up: 0.3, color: '#98a280', rough: 0.55, tip: [1.2, 1.2, 0.8], deep: [0.85, 0.95, 0.88], dry: [1.12, 1.06, 0.78], tipAmt: 0.7, deepK: 0.45, transl: 0.8, vari: 0.8 },
   wutong: { amb: 1.1, gain: 1.6, up: 0.3, color: '#9aa27e', rough: 0.55, tip: [1.22, 1.2, 0.8], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.04, 0.8], tipAmt: 0.7, deepK: 0.44, transl: 0.85, vari: 0.85 },
   peach: { amb: 1.1, gain: 1.7, up: 0.3, color: '#a0a49c', rough: 0.6, tip: [1.15, 1.15, 1.0], deep: [0.85, 0.95, 0.9], dry: [1.05, 1.0, 0.95], tipAmt: 0.5, deepK: 0.4, transl: 0.7, vari: 0.9 },
@@ -167,6 +176,7 @@ function folUniforms(sp) {
     uDryTint: { value: new THREE.Vector3(...sp.dry) },
     uTipAmt: { value: sp.tipAmt }, uDeep: { value: sp.deepK },
     uTransl: { value: sp.transl }, uVar: { value: sp.vari }, uRelief: { value: 0 }, uAmb: { value: sp.amb ?? 1.0 }, uUpBias: { value: sp.up ?? 0.5 }, uGain: { value: sp.gain ?? 1.0 },
+    uCardFade: { value: 0 },
   };
 }
 
@@ -188,7 +198,7 @@ export function foliageMaterials(species, map) {
         alphaTest: card ? 0.5 : 0,
         vertexColors: false,
       },
-      uniforms: (() => { const u = folUniforms(sp); u.uRelief.value = card ? 0.0 : (sp.relief ?? 1.0); return u; })(),
+      uniforms: (() => { const u = folUniforms(sp); u.uRelief.value = card ? 0.0 : (sp.relief ?? 1.0); u.uCardFade.value = card ? 1.0 : 0.0; return u; })(),
       vertexHead: VERT_HEAD,
       vertexPre: VERT_WIND,
       head: FRAG_HEAD,

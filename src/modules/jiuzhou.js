@@ -36,6 +36,7 @@ const WORLD_VIEWS = [
   { pos: [12, 12, 525], target: [0, 6, 476], fov: 40 },       // 18 正大光明殿前檐、匾额、月台（4K 细节）
   { pos: [96, 16, -126], target: [72, 6, -158], fov: 45 },    // 19 慈云普护：六角自鸣钟楼
   { pos: [90, 34, -116], target: [86, 0, -160], fov: 50 },    // 20 慈云普护院落俯视：铺装、石灯、香炉（r5）
+  { pos: [-44, 7, -86], target: [-62, 1.5, -100], fov: 55 },  // 21 上下天光西桥头：月台、望柱收头、抱鼓石（r6）
 ];
 async function worldTest(engine) {
   for (const o of engine.scene.children) if (o.name === 'testGround') o.visible = false;
@@ -48,7 +49,7 @@ async function worldTest(engine) {
   return { views: WORLD_VIEWS };
 }
 
-// 模块测试：构建真实地形、水面与本模块（以及 extra= 指定的模块），返回各景区近景机位（--view 0..20）
+// 模块测试：构建真实地形、水面与本模块（以及 extra= 指定的模块），返回各景区近景机位（--view 0..21）
 export async function test(engine) {
   return worldTest(engine);
 }

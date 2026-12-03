@@ -11,6 +11,9 @@
 // 第 5 轮：西岸爬山廊沿岗脊三折上到岗顶六角亭（ref5 左侧折线，地坪随 heightAt 起落）、岗上廊朝机位一侧让出植被；
 //   柳园 / 东小岛土坡岸起伏加大、草皮铺到水边、坡面成簇灌丛；后台前庭甬路、香炉、峰石、盆花与两翼松柏；
 //   近景版 arch-cn 按到定稿机位的距离降 detail（ctx.detailByDistance，镜头 5 fuhai 三角形 13.1 M → 9.2 M）。
+// 第 6 轮：汉白玉改旧白并加水线湿痕 / 苔线 / 旧水位印（mats.marble 着色追加）；方砖逐块色差收窄；
+//   方壶水中三亭放大加高（中亭 9 m、两侧 7.2 m）、各台加石灯；岗上爬山廊亭挪到平缓处（台帮不再露出 4–5 m 高墙）；
+//   蓬岛岸坡圆肩、草地法线起伏、东小岛岸线不规则、码头前角石灯。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

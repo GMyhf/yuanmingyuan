@@ -202,13 +202,13 @@ export const PEONY_COLORS = {
 };
 
 /** 重瓣大花：几轮杯状花瓣 + 花心黄蕊 */
-function bigFlower(B, rng, p, n, r, cols) {
+function bigFlower(B, rng, p, n, r, cols, coarse = false) {
   const t1 = Math.abs(n.y) < 0.9 ? new V(0, 1, 0) : new V(1, 0, 0);
   const u = new V().crossVectors(n, t1).normalize(), w = new V().crossVectors(n, u);
-  const rings = 4;
+  const rings = coarse ? 2 : 4;
   for (let ring = 0; ring < rings; ring++) {
     const k = ring / (rings - 1);
-    const np = 7 + ring * 2;
+    const np = coarse ? 6 - ring : 7 + ring * 2;
     const rr = r * (1 - k * 0.55);
     const rise = 0.35 + k * 0.9; // 内圈更直立
     for (let i = 0; i < np; i++) {
@@ -217,16 +217,20 @@ function bigFlower(B, rng, p, n, r, cols) {
       const d = out.clone().multiplyScalar(Math.cos(rise)).addScaledVector(n, Math.sin(rise)).normalize();
       const nrm = n.clone().multiplyScalar(Math.cos(rise)).addScaledVector(out, -Math.sin(rise)).normalize();
       B.c = mulc(mixc(cols[0], cols[1], k * 0.7 + rng.range(-0.1, 0.1)), rng.range(0.9, 1.05)); B.s = 0.01; B.a = 1 - k * 0.3;
-      leaf(B, p.clone().addScaledVector(out, r * 0.08), d, nrm, rr, rr * 0.95, { shape: 'oval', rows: 4, curl: -0.25, fold: 0.25 });
+      leaf(B, p.clone().addScaledVector(out, r * 0.08), d, nrm, rr * (coarse ? 1.1 : 1), rr * (coarse ? 1.15 : 0.95), { shape: 'oval', rows: coarse ? 3 : 4, curl: -0.25, fold: 0.25 });
     }
   }
+  if (coarse) return; // 远景：花心黄蕊不足一像素
   B.c = lin(230, 190, 60); B.a = 0.8;
   flowerHead(B, rng, p.clone().addScaledVector(n, r * 0.25), n, r * 0.22, { petal: lin(236, 196, 70), center: lin(200, 150, 40), petals: 8 });
 }
 
-/** 牡丹（木本，0.7–1.0 m）/ 芍药（草本，更直立、花茎更长） */
+/** 牡丹（木本，0.7–1.0 m）/ 芍药（草本，更直立、花茎更长）
+ *  detail < 0.15 为远景粗级（第 6 轮）：叶数约 1/3、每叶只留一组三裂、不做叶柄与花梗、花只两轮瓣，
+ *  三角形约为中级的 1/8，用于镜头 1 等俯视远处的牡丹台（投影 3–12 px）。 */
 export function peony(rng, { color = 'pink', herb = false, h = 0.8, r = 0.5, flowers = 9, detail = 1 } = {}) {
   const B = new GeoBuilder();
+  const coarse = detail < 0.15;
   const cols = PEONY_COLORS[color] || PEONY_COLORS.pink;
   const leafA = lin(38, 66, 28), leafB = lin(78, 104, 50);
   const stemC = herb ? lin(84, 70, 40) : lin(78, 60, 44);
@@ -241,12 +245,12 @@ export function peony(rng, { color = 'pink', herb = false, h = 0.8, r = 0.5, flo
     const p0 = new V(d.x * 0.04, 0, d.z * 0.04), p2 = new V(d.x * tr, th, d.z * tr);
     const p1 = new V(d.x * tr * 0.35, th * 0.55, d.z * tr * 0.35);
     B.c = stemC; B.s = 0; B.a = 0.5;
-    tube(B, [p0, p1, p2], (t) => (herb ? 0.0045 : 0.009) * (1 - 0.5 * t), 3, { sway: (t) => t * 0.015 });
+    if (!coarse) tube(B, [p0, p1, p2], (t) => (herb ? 0.0045 : 0.009) * (1 - 0.5 * t), 3, { sway: (t) => t * 0.015 });
     stems.push({ p0, p1, p2, a });
   }
   const along = (st, t) => (t < 0.5 ? st.p0.clone().lerp(st.p1, t * 2) : st.p1.clone().lerp(st.p2, t * 2 - 1));
   // 二回三出复叶：叶柄 → 3 组 × 3 片裂叶，铺满冠面
-  const nLeaves = Math.round((herb ? 40 : 52) * (0.6 + 0.4 * detail));
+  const nLeaves = coarse ? (herb ? 16 : 22) : Math.round((herb ? 40 : 52) * (0.6 + 0.4 * detail));
   for (let l = 0; l < nLeaves; l++) {
     const st = stems[l % nStems];
     const t = rng.range(0.1, 0.95);
@@ -256,8 +260,9 @@ export function peony(rng, { color = 'pink', herb = false, h = 0.8, r = 0.5, flo
     const plen = rng.range(0.06, 0.12);
     const pe = base.clone().addScaledVector(ld, plen);
     B.c = mulc(leafA, 1.2); B.s = 0.01; B.a = 0.6;
-    tube(B, [base, pe], 0.0022, 3, {});
+    if (!coarse) tube(B, [base, pe], 0.0022, 3, {});
     for (let g = -1; g <= 1; g++) {
+      if (coarse && g !== 0) continue; // 远景：一组三裂、叶片放大补足冠面覆盖
       const gd = ld.clone().applyAxisAngle(new V(0, 1, 0), g * 0.75).setY(ld.y * 0.5 - Math.abs(g) * 0.1).normalize();
       const gb = pe.clone().addScaledVector(gd, g === 0 ? 0.02 : 0.03);
       for (let k = -1; k <= 1; k++) {
@@ -265,7 +270,8 @@ export function peony(rng, { color = 'pink', herb = false, h = 0.8, r = 0.5, flo
         const n = new V(-kd.x * kd.y, 1 - kd.y * kd.y, -kd.z * kd.y).normalize();
         const outer = Math.min(1, base.length() / Math.max(r, h));
         B.c = mulc(mixc(leafA, leafB, rng.random()), rng.range(0.85, 1.1) * (0.8 + 0.25 * outer)); B.s = 0.012 * t; B.a = 0.45 + 0.55 * t;
-        leaf(B, gb, kd, n, rng.range(0.1, 0.15) * (herb ? 0.85 : 1), rng.range(0.05, 0.07), { shape: herb ? 'lance' : 'lobed', rows: detail >= 0.9 ? 6 : 4, curl: 0.18, fold: 0.15 });
+        const ks = coarse ? 1.7 : 1;
+        leaf(B, gb, kd, n, rng.range(0.1, 0.15) * (herb ? 0.85 : 1) * ks, rng.range(0.05, 0.07) * ks * (coarse ? 1.3 : 1), { shape: coarse ? 'oval' : herb ? 'lance' : 'lobed', rows: coarse ? 3 : detail >= 0.9 ? 6 : 4, curl: 0.18, fold: 0.15 });
       }
     }
   }
@@ -275,10 +281,10 @@ export function peony(rng, { color = 'pink', herb = false, h = 0.8, r = 0.5, flo
     const tip = st.p2;
     const p = tip.clone().add(new V(rng.range(-0.03, 0.03), herb ? rng.range(0.05, 0.1) : rng.range(0.02, 0.05), rng.range(-0.03, 0.03)));
     const n = new V(tip.x * 1.2, 1, tip.z * 1.2).normalize();
-    B.c = stemC; B.a = 0.7; tube(B, [tip, p], herb ? 0.003 : 0.005, 3, {});
+    B.c = stemC; B.a = 0.7; if (!coarse) tube(B, [tip, p], herb ? 0.003 : 0.005, 3, {});
     const bud = rng.chance(herb ? 0.3 : 0.12);
-    if (bud) { B.c = herb ? mulc(cols[0], 0.8) : lin(70, 96, 46); B.a = 1; addGeo(B, new THREE.SphereGeometry(0.022, 7, 5), p); }
-    else bigFlower(B, rng, p, n, (herb ? 0.065 : 0.085) * rng.range(0.85, 1.15), cols);
+    if (bud) { if (!coarse) { B.c = herb ? mulc(cols[0], 0.8) : lin(70, 96, 46); B.a = 1; addGeo(B, new THREE.SphereGeometry(0.022, 7, 5), p); } }
+    else bigFlower(B, rng, p, n, (herb ? 0.065 : 0.085) * rng.range(0.85, 1.15), cols, coarse);
   }
   return B.toGeometry();
 }

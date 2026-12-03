@@ -17,12 +17,55 @@ export const TIMBER = { column: 0, frame: 1, beam: 2, rafter: 3, bracket: 4, lat
 // 墙：0 红墙  1 白粉墙  2 青砖  3 虎皮石  4 墙帽灰瓦
 export const WALL = { red: 0, white: 1, brick: 2, rubble: 3, cap: 4 };
 
-/** 汉白玉（台基、栏杆、桥、踏跺）：维护良好的鼎盛期，几乎无地衣 */
+/**
+ * 汉白玉（台基、栏杆、桥、踏跺）：维护良好的鼎盛期，几乎无地衣。
+ * 第 6 轮（director r6 镜头 4 第 2 条：码头像"刚浇好的混凝土"）：改为旧白——反照率降约 10%、带灰带黄的斑驳与雨渍加重；
+ * 并在共享汉白玉着色之后追加一段"水线"处理（只在本模块的材质实例上，按世界高度，常水位 y = 0）：
+ *   水下压暗；水线上约 0.25–0.5 m（沿水平方向起伏）为深色湿痕，紧贴水线一道暗绿苔线，湿痕上沿再有一层淡黄的旧水位印。
+ */
+const FH_WET_GLSL = /* glsl */`
+  {
+    float fhY = cgP.y;
+    if (fhY < 1.2) {
+      vec4 fhW = cgN4(vec3(cgP.x * 0.55 + cgP.z * 0.35, 5.3, cgP.z * 0.55 - cgP.x * 0.2));
+      vec4 fhW2 = cgN4(vec3(cgP.x * 2.3, 9.1, cgP.z * 2.3));
+      float fhVert = 1.0 - smoothstep(0.55, 0.9, abs(cgN.y));
+      float fhTop = 0.24 + 0.26 * fhW.x + 0.08 * fhW2.y;                  // 湿痕上沿（起伏）
+      float fhWet = 1.0 - smoothstep(fhTop - 0.16, fhTop + 0.02, fhY);
+      // 湿痕里有竖向的长短渗痕（沿水平方向的高频噪声）
+      fhWet = max(fhWet, (1.0 - smoothstep(fhTop, fhTop + 0.35 * fhW2.x, fhY)) * smoothstep(0.55, 0.8, fhW2.z) * 0.7);
+      vec3 fhC = diffuseColor.rgb;
+      fhC = mix(fhC, fhC * vec3(0.40, 0.42, 0.36), fhWet * mix(0.6, 1.0, fhVert));
+      // 旧水位印：湿痕上沿一条很淡的黄灰带
+      float fhMark = (1.0 - smoothstep(0.0, 0.09, abs(fhY - fhTop - 0.1))) * fhVert;
+      fhC = mix(fhC, fhC * vec3(0.86, 0.83, 0.72), fhMark * 0.6);
+      // 苔线：水线上 0–0.15 m，暗绿、斑驳
+      float fhAlg = (1.0 - smoothstep(0.02, 0.12 + 0.08 * fhW.y, abs(fhY - 0.05))) * (0.55 + 0.45 * fhW2.w);
+      fhC = mix(fhC, fhC * vec3(0.36, 0.44, 0.30), fhAlg * 0.85);
+      // 水下：再暗、偏青绿（水面透明时可见）
+      fhC *= mix(vec3(1.0), vec3(0.45, 0.52, 0.46), 1.0 - smoothstep(-0.5, -0.02, fhY));
+      diffuseColor.rgb = fhC;
+    }
+  }
+`;
 export function marble() {
-  return cached('fuhai:marble', () => marbleMaterial({
-    variant: 'polished', tint: 0xf4f1ea, seed: 3,
-    overrides: { weather: 0.35, lichen: 0.06, streaks: 0.4, warmth: 0.12, rough: 0.5, polish: 0.35, veins: 0.5, chips: 0.25 },
-  }));
+  return cached('fuhai:marble', () => {
+    const m = marbleMaterial({
+      variant: 'polished', tint: 0xe4dfd3, seed: 3,
+      overrides: { weather: 0.6, lichen: 0.14, streaks: 0.65, warmth: 0.2, rough: 0.55, polish: 0.25, veins: 0.5, chips: 0.35, ochre: 0.15 },
+    });
+    // 在共享着色末尾插入水线处理（只影响本实例；程序缓存键随之区分）
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = function (shader, renderer) {
+      prev.call(this, shader, renderer);
+      const mark = 'diffuseColor.a = 1.0;';
+      if (shader.fragmentShader.includes(mark)) shader.fragmentShader = shader.fragmentShader.replace(mark, FH_WET_GLSL + mark);
+    };
+    m.userData.shaderKey = (m.userData.shaderKey || 'marble') + '|fhWet1';
+    const key = m.userData.shaderKey;
+    m.customProgramCacheKey = () => key;
+    return m;
+  });
 }
 
 export function gold() { return cached('fuhai:gold', () => goldMaterial({ wear: 0.25 })); }
@@ -58,7 +101,7 @@ export function revetment() {
       base *= 0.82 + 0.3 * n;
       if (vCgAux.z > 0.5) { base = mix(vec3(0.24, 0.245, 0.24), vec3(0.31, 0.31, 0.30), c.y) * (0.9 + 0.15 * n); joint *= 0.6; }
       vec3 mortar = vec3(0.33, 0.33, 0.31);
-      if (style > 0.5) mortar = vec3(0.36, 0.35, 0.32);
+      if (style > 0.5) mortar = vec3(0.27, 0.265, 0.24);   // 第 6 轮：虎皮石灰缝压暗（岗上亭台帮在 4K 下读成浅色石墙）
       vec3 col = mix(base, mortar, joint * 0.85);
       // 水线附近：湿暗、藻绿；水下更暗
       float wet = 1.0 - smoothstep(0.05, 0.45, cgP.y);
@@ -102,8 +145,10 @@ export function ground() {
         float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
         float j = 1.0 - smoothstep(0.015, 0.04, d);
         float h = cgHash12(id);
-        col = mix(vec3(0.20, 0.205, 0.20), vec3(0.27, 0.27, 0.26), h) * (0.85 + 0.3 * n);
-        col = mix(col, vec3(0.33, 0.32, 0.30), j * 0.7);
+        // 第 6 轮：逐块色差收窄（原 0.20–0.27 在 4K 下读成灰白棋盘），改由大尺度的旧痕、积尘起伏承担变化
+        col = mix(vec3(0.212, 0.214, 0.208), vec3(0.252, 0.25, 0.24), h) * (0.84 + 0.3 * n);
+        col *= 0.92 + 0.12 * cgVnoise2(cgP.xz * 0.13 + 2.0);
+        col = mix(col, vec3(0.29, 0.28, 0.26), j * 0.6);
         col = mix(col, col * vec3(0.8, 0.9, 0.75), smoothstep(0.55, 0.8, n) * 0.4); // 苔痕
       } else if (kind < 1.5) {
         // 第 3 轮：向地形草地靠拢（更绿、更暗、少露土），免得堤、岛上草地与周围地形接缝处色差明显
@@ -154,6 +199,19 @@ export function ground() {
       }
       diffuseColor.rgb = col;`,
     roughness: /* glsl */`roughnessFactor = vCgAux.w > 3.5 ? mix(0.5, 0.95, smoothstep(0.0, 0.3, cgP.y)) : (vCgAux.w > 0.5 && vCgAux.w < 1.5 ? 0.95 : 0.82);`,
+    // 第 6 轮（r5 缺口 3：岛上草地读成一块平板）：草地（kind 1、4）加低频法线起伏（约 6 m 一起伏、倾角数度）
+    // 与草丛尺度的细碎起伏，受光面出现缓坡明暗，草地与坡肩之间不再是一块平板接一道折线。几何不变。
+    normal: /* glsl */`
+      float kind = vCgAux.w;
+      if ((kind > 0.5 && kind < 1.5) || (kind > 3.5 && kind < 4.5)) {
+        float e = 0.5;
+        vec2 q = cgP.xz;
+        float h0 = cgVfbm2(q * 0.16, 3), hx = cgVfbm2((q + vec2(e, 0.0)) * 0.16, 3), hz = cgVfbm2((q + vec2(0.0, e)) * 0.16, 3);
+        float t0 = cgVnoise2(q * 0.9 + 4.0), tx = cgVnoise2((q + vec2(e, 0.0)) * 0.9 + 4.0), tz = cgVnoise2((q + vec2(0.0, e)) * 0.9 + 4.0);
+        float up = smoothstep(0.3, 0.9, cgN.y);
+        vec2 g = (vec2(hx - h0, hz - h0) * 0.8 + vec2(tx - t0, tz - t0) * 0.12) / e;
+        cgBump = -vec3(g.x, 0.0, g.y) * up;
+      }`,
   }));
 }
 

@@ -22,7 +22,10 @@ export const SEQUENCE = [
   { shot: 1, dur: 6.0, time: 0, move: { dolly: 16, crane: -5 }, ease: 'linear' },            // 沿视线推向出入贤良门与正殿
   { shot: 2, dur: 6.0, time: 0, move: { truck: 16, tilt: 0.5 }, ease: 'linear' },            // 前湖上空自左向右横移，远山浮现
   { shot: 3, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },            // 向上下天光缓推微降，楼后土山视差
-  { shot: 4, dur: 6.0, time: 0, move: { orbit: 5, truck: -6, dolly: 8 }, ease: 'linear' },   // 绕蓬岛小幅环绕推近，只向左横移
+  // director r6：定稿构图里东岛已贴右缘（x≈0.99）。原 orbit 5 + truck −6 在段尾把相机移向左（西），画面内容右移，东岛被右框切掉。
+  // 改为相机向右（东）环绕 + 横移：段尾横移把东岛往左带，正好抵消推近放大造成的外扩；段首则是后拉收缩抵消横移外扩。
+  // 横移量取 ≈ 0.5 × 推近量（距岛约 150 m、半画宽约 76 m 时两者在右缘处等效）。
+  { shot: 4, dur: 6.0, time: 0, move: { orbit: -4, truck: 4, dolly: 8 }, ease: 'linear' },   // 绕蓬岛小幅环绕推近（自西向东），东岛始终在画内
   { shot: 5, dur: 6.0, time: 0, move: { dolly: 12, crane: -4 }, ease: 'linear' },            // 推向方壶水中三亭
   { shot: 6, dur: 5.5, time: 0, move: { dolly: 5, crane: -1 }, ease: 'linear' },             // 隔南湖缓推谐奇趣
   { shot: 7, dur: 5.0, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },              // 万花阵俯瞰缓升

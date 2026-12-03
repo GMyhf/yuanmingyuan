@@ -24,10 +24,12 @@ function inPoly(P, x, z) {
   return c;
 }
 
+// r6：大合并网格第 0 级阴影换低模（xiyang/build.js cascade0Proxy）；?xyC0=0 关闭（A/B 用）
+let C0_MIN = 3e5;
 /** 把一个局部建造结果放进世界：返回 group，并把喷口/水池等转换到世界坐标后登记 */
 function place(engine, res, name, pos, heading, stats, opt = {}) {
   const rotY = L.headingToRotY(heading);
-  const g = res.B.finalize({ position: pos, rotY, ao: false });
+  const g = res.B.finalize({ position: pos, rotY, ao: false, c0MinTris: C0_MIN });
   // (r3) 距离 LOD：opt.lo = 同一建筑的低细节版本（detail × 0.3）；相机远于 loDist 时换用
   let root = g;
   if (opt.lo) {
@@ -144,6 +146,7 @@ export async function build(engine) {
   const d = engine.quality.detail ?? 1;
   const stats = { tris: 0 };
   const X = L.XIYANGLOU;
+  C0_MIN = engine.params?.get?.('xyC0') === '0' ? Infinity : 3e5;
   // 谐奇趣：局部原点 = 主楼南立面中点（主楼进深 14 m → 中心北移 7 m）。
   // 南面是浅湖（ref6 前景；平面图 1 号一带）：terrain 未挖水体时由本模块砌湖，场院抬高到湖面以上 1 m，
   // 场院前缘的码头台阶正好下到水面。

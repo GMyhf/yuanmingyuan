@@ -162,7 +162,19 @@ export function buildWillow(seed) {
   function emitWood(gb, maxDepth, radials, minR) {
     for (const b of branches) {
       if (b.depth > maxDepth || b.rad[0] < minR) continue;
-      addTube(gb, b.pts, b.rad, {
+      // r6：细枝伸出冠面（柳丝挂不到）的部分截掉，否则近景冠外戳出一根根光秃的灰枝
+      let pts = b.pts, rad = b.rad;
+      if (b.depth >= 2) {
+        let n = pts.length;
+        while (n > 2) {
+          const q = pts[n - 1];
+          const e = Math.hypot((q[0] - cc[0]) / (crownW * 0.5), (q[1] - cc[1]) / (crownH * 0.5), (q[2] - cc[2]) / (crownW * 0.5));
+          if (e <= 0.92) break;
+          n--;
+        }
+        if (n < pts.length) { pts = pts.slice(0, n); rad = rad.slice(0, n); }
+      }
+      addTube(gb, pts, rad, {
         radial: radials[Math.min(radials.length - 1, b.depth)], noise: nz, gnarl: b.depth === 0 ? 0.6 : 0.15, twist: 0.4, seed: b.pts.length, cap: b.depth > 0,
         fol: (t, p) => [b.depth === 0 ? 0.85 : clamp(depthAO(p), 0.35, 1), 0, 0.5, b.depth === 0 ? 0 : clamp(p[1] / H, 0, 1) * 0.5],
       });

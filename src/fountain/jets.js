@@ -12,6 +12,8 @@ import { proceduralMaterial } from '../core/materials.js';
 import { heightAt, sdPolygon } from '../world/heightfield.js';
 
 export const G = 9.81;
+/** 统计：落点在池外、被转向池心的抛物线水流股数（fountains.js 打印） */
+export let J_FLIPPED = 0;
 
 const vnorm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
@@ -62,6 +64,20 @@ export function solveJet(slot, pools = [], seed = 0) {
       for (let f = 0.95; f >= 0.2; f -= 0.05) {
         const v = [v0[0] * f, v0[1] * f, v0[2] * f], T1 = flight(v, level);
         if (inside(T1, v)) { v0 = v; T = T1; land = [p0[0] + v[0] * T1, level, p0[2] + v[2] * T1]; break; }
+      }
+    }
+    // r6：降速也落不进池（水平方向朝着池外，如海晏堂池前沿两股斜喷：slot 的 dir 没有随建筑朝向转过来），
+    // 把水平分量转向池心，按原仰角与速度重解；仍落不进池时同样逐步降速
+    if (!inside(T, v0)) {
+      let cx = 0, cz = 0;
+      for (const q of pool.outline) { cx += q[0]; cz += q[1]; }
+      cx /= pool.outline.length; cz /= pool.outline.length;
+      const hd = Math.hypot(cx - p0[0], cz - p0[2]), hv = Math.hypot(v0[0], v0[2]);
+      if (hd > 0.05 && hv > 0.01) {
+        for (let f = 1; f >= 0.2; f -= 0.05) {
+          const v = [(cx - p0[0]) / hd * hv * f, v0[1] * f, (cz - p0[2]) / hd * hv * f], T1 = flight(v, level);
+          if (inside(T1, v)) { v0 = v; T = T1; land = [p0[0] + v[0] * T1, level, p0[2] + v[2] * T1]; dir = vnorm(v); J_FLIPPED++; break; }
+        }
       }
     }
   }
@@ -190,7 +206,7 @@ const hsh = (x) => { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return 
 function crown(out, J, top, nPet, lodK) {
   const h = J.height;
   const cs = Math.min(1, Math.max(0, (h - 1.2) / 3.3));   // 水冠强度：矮喷几乎没有，4.5 m 以上满
-  const vh0 = (0.17 + 0.1 * cs) * Math.sqrt(G * h);      // 外翻水平初速（4.5 m 高喷 ≈ 1.8 m/s）
+  const vh0 = (0.08 + 0.19 * cs) * Math.sqrt(G * h);     // 外翻水平初速（4.5 m 高喷 ≈ 1.8 m/s；r6：矮喷收窄，不撑成伞）
   const drop = (0.1 + 0.06 * cs) * h;                    // 水瓣下垂的高度（之后交给外鞘与水滴）
   for (let i = 0; i < nPet; i++) {
     const a = (i / nPet) * Math.PI * 2 + J.seed * 1.7 + (hsh(J.seed + i) - 0.5) * 0.5;
@@ -338,6 +354,9 @@ export function streamMaterial(engine) {
         float fil = cgVnoise2(vec2(ang * 23.0 + seed * 3.0, (tau - uTime) * 4.0));
         cov *= mix(1.0, (0.35 + 0.65 * smoothstep(0.35, 0.75, fil)) * (0.55 + 0.45 * (1.0 - soft * 0.7)), nearK);
         foam = clamp(0.06 + 0.8 * brk + 0.3 * (st - 0.5), 0.0, 1.0);
+        // r6：细喷口（兽首口中 1–2 cm）的水流离口不远就开始夹气发白——清水段很短，
+        // 否则在汉白玉背景前从口到半程完全看不见，读不出"水从口中吐出"
+        foam = max(foam, 0.22 * (1.0 - smoothstep(0.012, 0.03, vJet2.z)) * smoothstep(0.0, 0.12, age));
         // 跌水（短落差、水口出流）：一路夹气翻白，像一股股白练落进下一级水槽
         foam = mix(foam, 0.55 + 0.4 * st, vJet2.w);
         cov = mix(cov, (0.45 + 0.55 * smoothstep(0.3, 0.6, st)) * (0.6 + 0.4 * soft), vJet2.w);
@@ -376,7 +395,10 @@ export function streamMaterial(engine) {
       // 预乘：夹气的白水有漫射，清水几乎没有（只靠反射与透过的背景）
       diffuseColor.rgb = vec3(0.82, 0.85, 0.87) * (0.03 + 0.97 * foam) * fsCov;
       // 挡住背景的比例：清水约 8%（折射暗边），白水约 80%
-      diffuseColor.a = fsCov * mix(0.08, 0.8, foam);
+      // r6：清水的轮廓处折射偏转最大、透过的是别处（多为更暗的池水 / 阴影），按掠射角加一圈暗边——
+      // 近看是一根"玻璃棒"：两侧细暗边 + 中间的高光，而不是只剩高光的一缕白线
+      float rim = (1.0 - ndv) * (1.0 - foam) * nearK;
+      diffuseColor.a = fsCov * (mix(0.08, 0.8, foam) + 0.3 * rim * rim);
       if (fsCov < 0.004) discard;`,
     roughness: /* glsl */`roughnessFactor = mix(0.04, 0.3, fsFoam);`,
   });

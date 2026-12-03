@@ -242,7 +242,7 @@ export function yellowBand(batch, rng, line, o) {
     const i0 = Math.floor(rng.range(0, trim) * n), i1 = n - 1 - Math.floor(rng.range(0, trim) * n);
     let i = i0;
     while (i <= i1) {
-      const W = rng.range(0.9, 2.4) * (t ? 0.9 : 1);
+      const W = rng.range(0.9, 2.4) * (t ? 0.9 : 1) * (o.wide ?? 1);
       const step = Math.max(1, Math.round(W * 0.85));
       const mid = Math.min(n - 1, i + (step >> 1));
       const p = line[mid];
@@ -252,8 +252,9 @@ export function yellowBand(batch, rng, line, o) {
       const inset = o.setback ? o.setback(t, rng) : t * rng.range(0.6, 1.2) + rng.range(-0.3, 0.3);
       const dep = rng.range(1.2, 1.9) + t * 0.4;
       const gF = o.ground(p.x - p.nx * inset + p.nx * 0.2, p.z - p.nz * inset + p.nz * 0.2);
-      const y0 = Math.max(gF - 0.35, below - rng.range(0.15, 0.4));
       const h = rng.range(ha, hb) * (1 - 0.15 * Math.min(t, 2)) * (t === 0 && rng.chance(0.18) ? 1.45 : 1);
+      // r6：sink > 0 时底层按自身高度的一部分埋进坡面（横纹石层从坡里露出，而不是摆在草坪上的一摞块石）
+      const y0 = Math.max(gF - 0.35 - (t ? 0 : (o.sink ?? 0) * h), below - rng.range(0.15, 0.4));
       put(p, W, h, dep, inset, y0, false);
       for (let k = i; k < Math.min(n, i + step); k++) tops[k] = Math.max(t ? tops[k] : -1e9, y0 + h);
       // 接缝处的小填石（略靠前、略低）

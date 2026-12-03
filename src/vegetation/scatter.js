@@ -449,6 +449,9 @@ export function scatterWorld(engine, sys, lib) {
       } else {
         // 林团更大、林间空地更少（r2）
         dens = 0.06 + 0.95 * smoothstep(-0.25, 0.15, grove + 0.45 * clump) + 0.06 * fine; zone = 'grove';
+        // r6（director r6 §8 镜头 2：中景是一整块均质树毯）：约每 150–200 m 一处林窗 / 草坡（低频噪声的高处清空）
+        const glade = noiseA.fbm2(x / 170 - 9.3, z / 170 + 4.7, 2) + 0.25 * clump;
+        dens *= 1 - 0.9 * smoothstep(0.32, 0.5, glade);
       }
       if (!R.chance(clamp(dens, 0, 1))) continue;
       const wz = zone === 'hill' ? W.hill : zone === 'rim' ? (w < 14 ? W.wet : W.rim) : zone === 'court' ? (COURT_W[padName(x, z)] || W.court) : zone === 'wet' ? W.wet : W.grove;
@@ -460,7 +463,9 @@ export function scatterWorld(engine, sys, lib) {
       // r5：林冠高低起伏——树团核心（~60 m 噪声高处）的乔木放大到 1.2–1.45 倍，树海不再是一张平板
       if (zone === 'grove' || zone === 'hill' || zone === 'wet') {
         const em = noiseC.fbm2(x / 62 - 2.3, z / 62 + 8.1, 2);
-        if (sp !== 'peach' && sp !== 'bamboo') s *= 1 + 0.42 * smoothstep(0.05, 0.45, em) - 0.12 * smoothstep(-0.1, -0.45, em);
+        // r6：高岗顶上（土山相对高 > 8 m）不再出挑——镜头 3 楼后山脊中央一株放大的油松冠顶刺出地平线（lookdev r5）
+        const ridgeK = zone === 'hill' ? 1 - smoothstep(8, 15, hh) : 1;
+        if (sp !== 'peach' && sp !== 'bamboo') s *= 1 + 0.42 * smoothstep(0.05, 0.45, em) * ridgeK - 0.12 * smoothstep(-0.1, -0.45, em);
       }
       const isle = zone === 'court' && ISLE.has(padName(x, z));
       const sc = zone === 'court' ? (isle ? R.range(0.9, 1.2) : R.range(0.75, 1.0)) : 1;
@@ -553,7 +558,8 @@ export function scatterWorld(engine, sys, lib) {
             {
               const mq = (fz + 0.5) * fsz, mx = (fx + side) * fsx;
               const g = HF.gardenSD(ca * mx - sa * mq, sa * mx + ca * mq);
-              if (R.chance(0.6 + 0.3 * smoothstep(500, 2200, g))) continue;
+              // r6：田埂林带再稀一些（0.6 → 0.75），线状林木改由下面的路旁/渠旁树带承担（镜头 11 平原不再是均布斑点）
+              if (R.chance(0.75 + 0.2 * smoothstep(500, 2200, g))) continue;
             }
             for (let qz = fz * fsz + R.range(0, stepB * 2); qz < (fz + 1) * fsz; qz += stepB * (grp > 0 ? R.range(0.35, 0.75) : R.range(2.5, 6))) {
               if (grp <= 0) { grp = R.int(4, 14); if (R.chance(0.25 + 0.35 * Math.max(0, noiseC.noise2(qx0 / 60, qz / 60)))) { grp = 0; continue; } }
@@ -631,6 +637,52 @@ export function scatterWorld(engine, sys, lib) {
         if (farPlant(sp, x, z, R.range(0.8, 1.2))) tag.village++;
       }
     }
+  }
+  // r6（director r6 §8 镜头 11）：路旁、渠旁树带——与 material.js 的路渠网格同一公式（斜网格 + 低频扭曲 + 逐线取舍），
+  // 沿线两侧成行种树，按断续噪声留缺口。独立随机流，放在园外散布的最后，不打乱前面的序列
+  {
+    const RR = engine.rng('ymy-veg-roadbelt-r6');
+    const warp = (x, z) => [45 * vfbm2(x * 0.0013, z * 0.0013, 2), 45 * vfbm2(x * 0.0013 + 7, z * 0.0013 + 7, 2)];
+    const toRq = (x, z) => { const w = warp(x, z); return [0.94 * x + 0.34 * z + w[0], -0.34 * x + 0.94 * z + w[1]]; };
+    // rq → xz：先去掉扭曲再逆旋转，迭代两次（扭曲是低频的，收敛很快）
+    const fromRq = (qx, qz) => {
+      let x = 0.94 * qx - 0.34 * qz, z = 0.34 * qx + 0.94 * qz;
+      for (let it = 0; it < 3; it++) { const w = warp(x, z); const ax = qx - w[0], az = qz - w[1]; x = 0.94 * ax - 0.34 * az; z = 0.34 * ax + 0.94 * az; }
+      return [x, z];
+    };
+    const CX = 820, CZ = 1240, step = 9 / Math.sqrt(D);
+    let nBelt = 0;
+    const lineTrees = (axis, k, off, sp) => {
+      for (let t = -RMAX * 1.5; t < RMAX * 1.5; t += step * RR.range(0.7, 1.3)) {
+        const q = axis === 0 ? [k * CX + off, t] : [t, k * CZ + off];
+        if (vnoise2(q[0] * 0.018 + 4, q[1] * 0.018 + 4) < 0.33) continue;   // 断续（与地形着色同一噪声）
+        const [x, z] = fromRq(q[0] + RR.range(-1.2, 1.2), q[1]);
+        if (Math.hypot(x - C0[0], z - C0[1]) > RMAX) continue;
+        if (farWood(x, z, HF.gardenSD(x, z)) > 0.25) continue;
+        const r = RR.random();
+        const s2 = sp(r);
+        const set = lib[s2];
+        if (!farOK(x, z)) continue;
+        const v = set[Math.floor(RR.random() * set.length)];
+        if (shotBlocked(x, z, v.R)) continue;
+        sys.add(v, x, heightAt(x, z), z, RR.random() * Math.PI * 2, RR.range(0.8, 1.2), { tint: (TINT[s2] || TINT.def)(), width: RR.range(0.9, 1.1) });
+        st[s2]++; nBelt++;
+      }
+    };
+    const roadSp = (r) => (r < 0.45 ? 'huai' : r < 0.8 ? 'elm' : 'willow');
+    const canalSp = (r) => (r < 0.7 ? 'willow' : r < 0.9 ? 'elm' : 'huai');
+    const qr = RMAX * 1.6;
+    for (let k = Math.floor(-qr / CX); k <= Math.ceil(qr / CX); k++) {
+      const kk = k + Math.round((0.94 * C0[0] + 0.34 * C0[1]) / CX);
+      if (hash12(kk, 3.1) < 0.35) continue;
+      for (const sd of [-7.5, 7.5]) lineTrees(0, kk, sd, roadSp);
+    }
+    for (let k = Math.floor(-qr / CZ); k <= Math.ceil(qr / CZ); k++) {
+      const kk = k + Math.round((-0.34 * C0[0] + 0.94 * C0[1]) / CZ);
+      if (hash12(kk, 9.7) < 0.45) continue;
+      for (const sd of [-7, 7]) lineTrees(1, kk, sd, canalSp);
+    }
+    tag.roadBelt = nBelt;
   }
   const tFar = performance.now();
   console.log(`[vegetation] scatter: slots ${Math.round(tSlots - t0)} ms, shore ${Math.round(tShore - tSlots)} ms, garden ${Math.round(tGarden - tShore)} ms, under ${Math.round(tUnder - tGarden)} ms, far ${Math.round(tFar - tUnder)} ms; ` +

@@ -41,6 +41,11 @@ export function hallCN(s, { rng, detail, lod }) {
   // r5：有前廊的殿，arch 内置匾挂在内檐（廊后金柱一线），俯视时额枋下只露一条浅色窄边、且与 props 外檐匾重复。
   // 这里不让 arch 画内檐匾，改由本函数在檐柱额枋正中发布 plaque 挂点（props 画有字匾）；plaqueFront = 尺寸倍数
   const outerPlaque = s.plaque !== false && (s.porch ?? 0) > 0 && mb >= 2.8 && !(s.storeys > 1);
+  // r6：棂心只取步步锦 / 灯笼框 / 龟背锦。冰裂纹（arch 图集 3 号）是 70 个随机点连成的细折线，
+  // 4K 俯视下朝房槛窗读成米色窗纸上的褐色污渍。这里先于 buildHall 取一个随机数（buildHall 拿到
+  // leafPattern 后不再取），单殿随机数的总消耗不变，其余随机细节不受影响
+  let leafPattern = s.leafPattern;
+  if (leafPattern === undefined && !(s.storeys > 1) && rng && typeof rng.random === 'function') leafPattern = [0, 1, 2, 0][Math.floor(rng.random() * 4)];
   const g = ARCH.buildHall({
     name: s.name || 'hall',
     bays: half,
@@ -55,6 +60,7 @@ export function hallCN(s, { rng, detail, lod }) {
     platform: { height: platH, material: platH >= 1.0 || big ? 'marble' : platH < 0.35 ? 'brick' : 'bluestone', balustrade: !!s.balustrade, steps },
     doors: { front: doorsOf(s.front, 'mixed'), back: doorsOf(s.back, 'wall'), sides: s.sideWalls === 'open' ? 'open' : 'wall' },
     lattice: same(s.panelColor, C.green) ? 'green' : 'red',
+    ...(leafPattern !== undefined ? { leafPattern } : {}),
     columnColor: same(s.colColor, C.green) ? 'green' : 'red',
     plaque: s.plaque !== false && !outerPlaque,
     beasts: s.beasts ?? (s.dougong ? 3 : 0),
@@ -109,6 +115,7 @@ export function towerCN(s, opt) {
     ...(s.upperGallery !== undefined ? { upperGallery: s.upperGallery } : {}),
     ...(s.pingzuoH !== undefined ? { pingzuoH: s.pingzuoH } : {}),
     ...(s.guaLuoPattern ? { guaLuoPattern: s.guaLuoPattern } : {}),
+    ...(s.platformExtra !== undefined ? { platformExtra: s.platformExtra } : {}),
     balcony: { out: s.balcony, pattern: s.railPattern || 'wan', style: s.railStyle || 'xunzhang', ...(s.railColors || {}) },
     doors,
     roof: (up.juan ? 'juanpeng_' : '') + (up.roof || 'xieshan'),

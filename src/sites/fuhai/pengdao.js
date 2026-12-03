@@ -75,7 +75,8 @@ export function buildPengdao(engine, kit) {
   S.fpPoly(outline.map(([x, z]) => [x - ix, z - iz]), 'fuhai-island', 6);
   // ---- 东部园地：外缘贴着地形岛岸（圆角矩形 42 × 37.8，r 12）略向外、带起伏；草坡入水，湖石散置
   const lobe = naturalLobe(ix, iz, r, engine.rng('pengdao-lobe'));
-  fillPoly(kit, lobe, YG, 1);
+  // 第 6 轮：园地草皮与岸坡同用 kind 4（按高度着色），坡肩处颜色连续，不再是"浅色草饼 + 深色坡"
+  fillPoly(kit, lobe, YG, 4);
   // 岸（第 4 轮）：自然土坡圆滑入水（草皮 → 露土 → 湿泥），取代第 3 轮的虎皮乱石护坡；
   // 水边由 shoreDress 点石成组、杂以灌丛（ref4 柳园岸：土坡、灌丛、湖石杂错）
   const bank = bankSkirt(kit, lobe.filter(([x]) => x - ix > 7), YG, [ix + 20, iz], engine.rng('pengdao-bank'));
@@ -137,6 +138,9 @@ export function buildPengdao(engine, kit) {
     }
     S.slot('lantern', GX - 4.2, Y, PZ0 + 1.2, { kind: 'stone', size: 1.6 });
     S.slot('lantern', GX + 4.2, Y, PZ0 + 1.2, { kind: 'stone', size: 1.6 });
+    // 第 6 轮（director r6 镜头 4 第 2 条：码头台面空）：前沿两角再加一对石灯
+    S.slot('lantern', GX - 7.3, Y, PZ1 - 1.2, { kind: 'stone', size: 1.4 });
+    S.slot('lantern', GX + 7.3, Y, PZ1 - 1.2, { kind: 'stone', size: 1.4 });
     // 码头泊船：画舫靠东侧、两只小舟靠西侧与前方
     S.slot('boat', GX + PW + 7, 0, PZ0 + 3.5, { facing: 0, size: 11, kind: 'pleasure' });
     S.slot('boat', GX - PW - 4.5, 0, PZ0 + 4, { facing: 175, size: 6.5, kind: 'skiff' });
@@ -197,9 +201,13 @@ export function buildPengdao(engine, kit) {
   const [ex, ez, er] = L.PENGDAO_YAOTAI.islands[2];
   const E = new Site(engine, kit, [ex, ez], 0, '瀛海仙山');
   // 第 4 轮：东小岛改为自然岸（ref4：草坡、湖石、花木环抱六角亭），不再是虎皮石驳岸加白石环路
-  const eOut = circ(ex, ez, er + 1.6, 28, 4.1);
+  // 第 6 轮：岸线只向外加两档不规则起伏（小湾、小嘴；不向内收，免得压到岛上的亭台与树），草皮同岸坡用 kind 4
+  const eOut = circ(ex, ez, er + 1.6, 36, 4.1).map(([x, z], i) => {
+    const a = (i / 36) * Math.PI * 2, k = 1.0 + 0.9 * (0.5 + 0.5 * Math.sin(a * 2 + 0.7)) * (0.6 + 0.4 * Math.sin(a * 5 + 2.1)) + 0.5 * Math.max(0, Math.sin(a * 3 + 4.0));
+    return [ex + (x - ex) * (1 + k * 0.06), ez + (z - ez) * (1 + k * 0.06)];
+  });
   const YE = 1.1;
-  fillPoly(kit, eOut, YE, 1);
+  fillPoly(kit, eOut, YE, 4);
   const eBank = bankSkirt(kit, eOut, YE, [ex, ez], engine.rng('pengdao-e-bank'), { closed: true });
   engine.footprints.addPath([...eOut, eOut[0]], 2.2, 'fuhai-revet');
   E.surface(eOut.map(([x, z]) => [x - ex, z - ez]), YE);
@@ -213,8 +221,8 @@ export function buildPengdao(engine, kit) {
   walk(E, [[1.5 - hexR * 0.87 - 1.2, 1], [-6, 0.4], [-er - 0.6, 0]], 1.4, YE + 0.03, { kind: 5 });
   for (const [x, z, k, h] of [[-8, -7, 'willow', 10], [8, -8, 'willow', 11], [9, 8, 'willow', 9], [-6, 9, 'peach', 5], [-10, 3.5, 'willow', 9]]) E.slot('specimen_tree', x, YE, z, { tag: k, species: k, size: h });
   for (const [x, z, h] of [[-4, -9, 2.6], [10, -1, 1.8], [-2, 10, 2.0]]) E.slot('rock', x, YE, z, { kind: 'group', size: h });
-  E.slot('boat', 16, 0, 6, { facing: 0, size: 6, kind: 'skiff' });
-  bankDress(engine, E, eBank, YE, engine.rng('pengdao-e-shore'), [[ex - er - 1.2, ez, 4]], 0.8);
+  E.slot('boat', 20, 0, 7.5, { facing: 0, size: 6, kind: 'skiff' });   // 第 6 轮：岸线外扩后外移，免得压在泥滩上
+  bankDress(engine, E, eBank, YE, engine.rng('pengdao-e-shore'), [[ex - er - 1.2, ez, 4]], 1.3);   // 第 6 轮：0.8 → 1.3，岸肩多些灌丛压线
   // 平桥：大岛东岸 → 东小岛西岸
   const eA = S.w(42, 16), eB = [ex - er - 1.2, ez];
   if (S.arch) S.archAdd((ctx) => S.arch.ARCH.buildBridge({ type: 'zigzag', points: [eA, eB], width: 2.6, deckY: 1.45 - Y, rail: 'wood', railPattern: 'wan', detail: ctx.detail, lod: ctx.lod, rng: ctx.rng }), [0, Y, 0], 180);
@@ -498,7 +506,8 @@ function naturalLobe(ix, iz, r, rng) {
 
 // 自然岸土坡剖面：[外移（乘坡宽系数）, 相对坡顶的落差]（坡顶≈1.1）
 // 水线外一段缓缓入水的泥滩，约在湖底（−1.7）处收进地形
-const BANK_PROF = [[0, 0], [0.5, -0.06], [1.2, -0.28], [1.9, -0.62], [2.5, -0.98], [3.2, -1.3], [4.2, -1.6], [5.0, -2.1], [5.6, -3.0]];
+// 第 6 轮（r5 缺口 3：坡肩边缘偏利）：坡肩加两档、曲率放缓（凸圆肩），明暗从草地顶面到坡面渐变，不再是一道折线
+const BANK_PROF = [[0, 0], [0.45, -0.025], [0.9, -0.09], [1.35, -0.22], [1.85, -0.45], [2.4, -0.8], [3.0, -1.17], [3.6, -1.4], [4.4, -1.65], [5.0, -2.1], [5.6, -3.0]];
 /** 土坡上外移 dw（以坡宽系数为单位）处的高度 */
 function bankY(dw, yTop) {
   const P = BANK_PROF;

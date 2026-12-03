@@ -43,6 +43,8 @@ export const GRADE = {
   uShadowTint: { value: new THREE.Vector3(0.014, 0.008, -0.004) }, // split toning: added to the shadows (perceptual); r5b: 0.026/0.012/-0.012 → milder (shaded marble read orange-brown; ref 5 cella ≈ rgb 66,56,50)
   uHighTint: { value: new THREE.Vector3(0.014, 0.004, -0.012) }, // split toning: added to the highlights (r5: refs' bright stone is warm, rg +6..12 / yb +9..23 above L 200)
   uVignette: { value: new THREE.Vector2(0.28, 0.75) },     // strength, radius
+  // lookdev r6：下半幅渐变压暗（类似反装的渐变灰镜）：x = 底边的压暗比例（0 关闭），y = 渐变覆盖的画面高度比例（自底边起）
+  uGradND: { value: new THREE.Vector2(0, 0.5) },
   uGrain: { value: 0.018 },
   uBloom: { value: 0.045 },       // fraction of the (energy-normalised) bloom image mixed in
   uBloomClamp: { value: 60 },     // r5b: HDR luminance cap of the bloom source (sun disk; the sun glow comes from the lens glare)
@@ -340,7 +342,7 @@ export class Pipeline {
         uniform vec2 uRes; uniform float uFrame;
         uniform float uHighlights;
         uniform float uExposure; uniform vec3 uWhiteBalance; uniform float uContrast; uniform float uSaturation; uniform float uVibrance;
-        uniform vec3 uLift; uniform vec3 uGamma; uniform vec3 uGain; uniform vec2 uVignette; uniform float uGrain;
+        uniform vec3 uLift; uniform vec3 uGamma; uniform vec3 uGain; uniform vec2 uVignette; uniform vec2 uGradND; uniform float uGrain;
         uniform float uBloom; uniform float uToneMap; uniform float uAgxPunch; uniform float uSharpen; uniform float uChroma; uniform float uDither;
         uniform float uShadowSat; uniform float uToe; uniform float uPivot; uniform vec3 uShadowTint; uniform vec3 uHighTint; uniform float uBloomNorm; uniform float uClarity;
         uniform sampler2D tMeter; uniform float uMeterOn; uniform float uAutoExpo; uniform float uAutoKey;
@@ -448,7 +450,13 @@ export class Pipeline {
           // unsharp mask (restores crispness lost to supersampling)
           vec3 blur = (texture2D(tHDR, vUv + vec2(px.x, 0.0)).rgb + texture2D(tHDR, vUv - vec2(px.x, 0.0)).rgb
                      + texture2D(tHDR, vUv + vec2(0.0, px.y)).rgb + texture2D(tHDR, vUv - vec2(0.0, px.y)).rgb) * 0.25;
-          c = max(c + (c - blur) * uSharpen, vec3(0.0));
+          // r6（lookdev）：只锐化亮度、保持色度，并限制过冲（±50% 亮度）。原来逐通道锐化再截到 0，
+          // 亮背景上的孤立亚像素暗点会被压成 (0,0,0)，再经 lift/阴影染色读成藏青色光晕
+          {
+            float Yc = luma(c), Yb = luma(blur);
+            float dY = clamp((Yc - Yb) * uSharpen, -0.5 * Yc, 0.5 * Yc);
+            c *= (Yc + dY) / max(Yc, 1e-6);
+          }
           // bloom: the mip chain sums ~7 octaves → normalise so uBloom is the veil fraction
           vec3 bl = texture2D(tBloom, vUv).rgb * uBloomNorm;
           float mL = uMeterOn > 0.5 ? meterLum() : 0.18;
@@ -472,6 +480,7 @@ export class Pipeline {
           vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y;
           float v = smoothstep(uVignette.y * 1.25, uVignette.y * 0.3, length(q));
           c *= mix(1.0 - uVignette.x, 1.0, v);
+          if (uGradND.x > 0.0) c *= 1.0 - uGradND.x * (1.0 - smoothstep(0.0, max(uGradND.y, 1e-3), vUv.y));
           // tone map → linear display 0..1
           if (uToneMap < 0.5) c = acesFit(c * 0.6 * 1.6667);
           else if (uToneMap < 1.5) {

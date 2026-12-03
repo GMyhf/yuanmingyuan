@@ -77,15 +77,15 @@ export function buildFanghu(engine, kit) {
     const path = S.wp([...ring, ring[0]]);
     balustrade(kit, splitAt(path, [[S.w(0, 61.8 + 14.2), 3.4], [S.w(12.7, 89), 2.5], [S.w(-12.7, 89), 2.5], [S.w(0, 101.7), 2.5]]), YF, { segments: true });
   }
-  // 上层方台
+  // 上层方台（第 6 轮 director r6 镜头 5 第 2 条：亭小台空 → 上层台 11.6 → 12.4 m（再大会压到十字台北臂的栏杆），亭面阔 7 → 9 m、柱高 3.8 → 4.8 m）
   const YU = YF + 0.85;
-  const CU = [[-5.8, 83.2], [5.8, 83.2], [5.8, 94.8], [-5.8, 94.8]];
+  const CU = [[-6.2, 82.8], [6.2, 82.8], [6.2, 95.2], [-6.2, 95.2]];
   terrace(kit, S.wp(CU), YU, YF - 0.2, { xumi: true, paveKind: 0, rim: 0.4 });
   S.surface(CU, YU);
-  balustrade(kit, splitAt(S.wp([...offsetPoly(CU, -0.25), offsetPoly(CU, -0.25)[0]]), [[S.w(0, 94.55), 1.9], [S.w(0, 83.45), 1.9]]), YU, { segments: true, h: 0.85, spacing: 1.3 });
-  railStairs(kit, ...S.w(0, 94.8), 0, 2.8, YU, YF);
-  railStairs(kit, ...S.w(0, 83.2), Math.PI, 2.8, YU, YF);
-  S.hall(0, YU, 89, 180, { name: '方壶胜境', w: 7.0, d: 7.0, bays: 1, roof: 'cuanjian', sides: 4, double: true, ...YEL1, plinth: 0.3, front: 'open', back: 'open', side: 'open', rail: false, colH: 3.8, steps: false, dougong: true, finial: 0.9, plaque: false });
+  balustrade(kit, splitAt(S.wp([...offsetPoly(CU, -0.25), offsetPoly(CU, -0.25)[0]]), [[S.w(0, 94.95), 2.0], [S.w(0, 83.05), 2.0]]), YU, { segments: true, h: 0.85, spacing: 1.3 });
+  railStairs(kit, ...S.w(0, 95.2), 0, 3.0, YU, YF);
+  railStairs(kit, ...S.w(0, 82.8), Math.PI, 3.0, YU, YF);
+  S.hall(0, YU, 89, 180, { name: '方壶胜境', w: 9.0, d: 9.0, bays: 1, roof: 'cuanjian', sides: 4, double: true, ...YEL1, plinth: 0.3, front: 'open', back: 'open', side: 'open', rail: false, colH: 4.8, steps: false, dougong: true, finial: 1.1, plaque: false });
   // 臂端踏跺：东、西、南三向，南臂另加两侧小踏跺（ref5 中亭前三跑）
   railStairs(kit, ...S.w(13, 89), Math.PI / 2, 4.2, YF, 0.05);
   railStairs(kit, ...S.w(-13, 89), -Math.PI / 2, 4.2, YF, 0.05);
@@ -103,13 +103,16 @@ export function buildFanghu(engine, kit) {
       balustrade(kit, splitAt(S.wp([...ring, ring[0]]), [[S.w(px, 70.3), 2.6], [S.w(px, 83.7), 2.4], [S.w(px - sx * 6.7, 79.5), 1.9]]), YF, { segments: true });
     }
     const YS = YF + 0.6;
-    const SU = [[px - 4.4, 72.6], [px + 4.4, 72.6], [px + 4.4, 81.4], [px - 4.4, 81.4]];
+    // 第 6 轮：上层台 8.8 → 10.8 m、亭面阔 5.4 → 7.2 m、柱高 3.4 → 4.3 m（ref5 两亭为重檐高亭，几乎占满台面）
+    const SU = [[px - 5.4, 71.6], [px + 5.4, 71.6], [px + 5.4, 82.4], [px - 5.4, 82.4]];
     terrace(kit, S.wp(SU), YS, YF - 0.2, { xumi: true, paveKind: 0, rim: 0.35 });
     S.surface(SU, YS);
-    balustrade(kit, splitAt(S.wp([...offsetPoly(SU, -0.22), offsetPoly(SU, -0.22)[0]]), [[S.w(px, 81.18), 1.6], [S.w(px, 72.82), 1.6]]), YS, { segments: true, h: 0.8, spacing: 1.25 });
-    railStairs(kit, ...S.w(px, 81.4), 0, 2.4, YS, YF);
-    railStairs(kit, ...S.w(px, 72.6), Math.PI, 2.4, YS, YF);
-    S.hall(px, YS, 77, 180, { name: sx < 0 ? '凝祥亭' : '集瑞亭', w: 5.4, d: 5.4, bays: 1, roof: 'cuanjian', sides: 4, double: true, ...BLU, plinth: 0.25, front: 'open', back: 'open', side: 'open', rail: true, colH: 3.4, steps: false, finial: 0.75, plaque: false });
+    balustrade(kit, splitAt(S.wp([...offsetPoly(SU, -0.22), offsetPoly(SU, -0.22)[0]]), [[S.w(px, 82.18), 1.7], [S.w(px, 71.82), 1.7]]), YS, { segments: true, h: 0.8, spacing: 1.25 });
+    railStairs(kit, ...S.w(px, 82.4), 0, 2.6, YS, YF);
+    railStairs(kit, ...S.w(px, 71.6), Math.PI, 2.6, YS, YF);
+    S.hall(px, YS, 77, 180, { name: sx < 0 ? '凝祥亭' : '集瑞亭', w: 7.2, d: 7.2, bays: 1, roof: 'cuanjian', sides: 4, double: true, ...BLU, plinth: 0.25, front: 'open', back: 'open', side: 'open', rail: true, colH: 4.3, steps: false, finial: 0.9, plaque: false });
+    // 下层台四角石灯（台面不再空）
+    for (const [lx, lz] of [[px - sx * 6.05, 70.95], [px + sx * 6.05, 70.95], [px + sx * 6.05, 83.1]]) S.slot('lantern', lx, YF, lz, { kind: 'stone', size: 1.5 });
     railStairs(kit, ...S.w(px, 84), 0, 4, YF, 0.05);
     railStairs(kit, ...S.w(px - sx * 7, 79.5), sx < 0 ? -Math.PI / 2 : Math.PI / 2, 3.2, YF, 0.05);
     flatBridge(kit, S.w(px, 53.8), S.w(px, 70.2), YF, 4.2, { span: 4.2 });
@@ -124,6 +127,8 @@ export function buildFanghu(engine, kit) {
   const ftEdge = S.wp([[-65.6, 50.6], [-65.6, 53.6], [-17.4, 53.6], [-17.4, 61.6], [17.4, 61.6], [17.4, 53.6], [65.6, 53.6], [65.6, 50.6]]);
   balustrade(kit, splitAt(ftEdge, [[S.w(0, 61.6), 3.6], [S.w(-50, 53.6), 2.4], [S.w(50, 53.6), 2.4], [S.w(-30, 53.6), 2.4], [S.w(30, 53.6), 2.4], [S.w(-65.6, 52), 2.0]]), YF, { segments: true });
   for (const sx of [-1, 1]) railStairs(kit, ...S.w(sx * 30, 53.8), 0, 4.4, YF, 0.1);
+  // 第 6 轮（director r6：前台白石面大而空）：伸出部前沿两角一对石灯
+  for (const sx of [-1, 1]) S.slot('lantern', sx * 15.6, YF, 60.4, { kind: 'stone', size: 1.6 });
   // 前排殿楼坐在高 0.9 m 的汉白玉月台上（ref5 前排殿楼下的层叠台基），台前栏杆、五处踏跺下到临水台面
   const YFU = YF + 0.9;
   const FU = [[-65.3, 22.2], [65.3, 22.2], [65.3, 50], [-65.3, 50]];
@@ -325,12 +330,15 @@ function buildWest(engine, kit, S, cx, cz) {
   const RP = PAV / 2 + 1.9;              // 亭台半宽
   const xDyke = (xS + xE) / 2 + 1;       // 堤上廊中线
   const nodes = [
-    { p: [cx - 136, cz - 170], kind: 'pav', sides: 6, name: '翠微亭', hill: true },   // 岗顶
+    // 第 6 轮（r5 缺口 1：陡坡上亭台一侧露出 4–5 m 高的虎皮石台帮）：岗上三亭挪到台座范围内地形高差最小处
+    // （按 heightAt 扫 ±10 m，台座 8.8 m 见方内高差 2.4 / 4.1 / 1.2 m → 1.3 / 0.9 / 0.5 m）；
+    // 原岗脊南坡的第四座亭（坡降 5 m）改为不设亭的折点，廊身在这里跌落而下。
+    { p: [cx - 131, cz - 173], kind: 'pav', sides: 6, name: '翠微亭', hill: true },   // 岗顶
     { p: [cx - 154, cz - 154], kind: 'turn', hill: true },
-    { p: [cx - 143, cz - 132], kind: 'pav', single: true, hill: true },
-    { p: [cx - 150, cz - 104], kind: 'turn', hill: true },
-    { p: [cx - 134, cz - 82], kind: 'pav', single: true, hill: true },
-    { p: [shoreX(cz - 60) - 14, cz - 60], kind: 'pav', hill: true },
+    { p: [cx - 150, cz - 127], kind: 'pav', single: true, hill: true },
+    { p: [cx - 155, cz - 106], kind: 'turn', hill: true },
+    { p: [cx - 129, cz - 81], kind: 'pav', single: true, hill: true },
+    { p: [cx - 135, cz - 60], kind: 'turn', hill: true },
     { p: [shoreX(cz - 30) - 9, cz - 30], kind: 'pav' },
     { p: [xDyke - 1, cz + 8], kind: 'pav', flat: true },
     { p: [xDyke + 0.5, cz + 31], kind: 'pav', flat: true },
@@ -351,6 +359,10 @@ function buildWest(engine, kit, S, cx, cz) {
       // 岗顶亭：朝机位一侧再让出一片（镜头 5 里亭子正落在顶边树冠之间）
       const l = Math.hypot(SHOT5_POS[0] - x, SHOT5_POS[2] - z);
       engine.footprints.addCircle(x + (SHOT5_POS[0] - x) / l * 9, z + (SHOT5_POS[2] - z) / l * 9, 11, 'fuhai-clear');
+    } else if (nd.hill && nd.kind === 'pav') {
+      // 第 6 轮：岗上其余亭（空地带收窄后，树冠开始压到亭顶）朝机位一侧让出 r = 8 m
+      const l = Math.hypot(SHOT5_POS[0] - x, SHOT5_POS[2] - z);
+      engine.footprints.addCircle(x + (SHOT5_POS[0] - x) / l * 7, z + (SHOT5_POS[2] - z) / l * 7, 8, 'fuhai-clear');
     }
     if (nd.kind === 'pav') {
       const [lo, hi] = ground(x, z, RP);
@@ -442,8 +454,9 @@ function buildWest(engine, kit, S, cx, cz) {
       const gy = Math.max(heightAt(wx, wz), S.surfaces.some((q) => pointInPoly(wx, wz, q.poly)) ? YBR - 0.06 : -9);
       if (waterSDF(wx, wz) > 2 || gy > 1) (engine.slots.specimen_tree ||= []).push({ pos: [wx, gy, wz], tag: sp, species: sp, size: sp === 'peach' ? 5 : 10, site: S.name });
       // 廊与机位之间留空（不让植被散布遮住镜头 5 里的爬山廊）
-      const off = hill ? 10 : 6.5;
-      engine.footprints.addPath([[a[0] + ox * off, a[1] + oz * off], [b[0] + ox * off, b[1] + oz * off]], hill ? 9.0 : 4.5, 'fuhai-clear');
+      // 第 6 轮（r5 缺口 2：让出的林间空地偏宽）：岗上空地带由距廊 1–19 m 收为 1.5–16.5 m，树冠更贴近廊身
+      const off = hill ? 9 : 6.5;
+      engine.footprints.addPath([[a[0] + ox * off, a[1] + oz * off], [b[0] + ox * off, b[1] + oz * off]], hill ? 7.5 : 4.5, 'fuhai-clear');
     }
   }
   // 堤上点景：廊西侧湖石、桃花（ref5 廊边粉桃）、临水垂柳

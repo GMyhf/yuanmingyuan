@@ -48,6 +48,11 @@ function lotusWeight(x, z) {
 
 // 镜头 1–5 的机位（LOD 用；取 xz）
 const SHOT_CAMS = SHOTS.filter((s) => s.id <= 5).map((s) => [s.pos[0], s.pos[2]]);
+// r6（perf 请求）：除鸟瞰（11）外所有机位；离它们都 > FAR_D 的立叶/苇丛只在鸟瞰里出现（≥ 600 m 外、
+// 4K 下一片叶约 2 px），换用低模几何
+const NEAR_CAMS = SHOTS.filter((s) => s.id !== 11).map((s) => [s.pos[0], s.pos[2]]);
+const FAR_D = 420;
+const isFar = (it) => NEAR_CAMS.every(([cx, cz]) => Math.hypot(it.x - cx, it.z - cz) > FAR_D);
 
 /** 荷花遮罩：lotusWeight × 水深条件，2 m 栅格；返回 { tex, bounds, sample } */
 export function buildLotusMask(depthAt, cell = 2) {
@@ -434,10 +439,14 @@ export function buildAquaticPlants(engine, { depthAt, sdf, scan, level = 0 }) {
   const gStem = new THREE.CylinderGeometry(0.011, 0.014, 1, 5, 1, true).translate(0, 0.5, 0);
 
   const meshes = [];
-  meshes.push(inst(gRaised, leafMat, leafRaised, (it) => {
+  const raisedFn = (it) => {
     e.set(it.tiltX, it.yaw, it.tiltZ); qt.setFromEuler(e);
     m4.compose(v.set(it.x + it.lean[0] * it.h, level + it.h, it.z + it.lean[1] * it.h), qt, sc.set(it.s, it.s, it.s));
-  }, 'lotusLeafRaised'));
+  };
+  meshes.push(inst(gRaised, leafMat, leafRaised.filter((it) => !isFar(it)), raisedFn, 'lotusLeafRaised'));
+  // 远处立叶：7 边形浅杯（7 三角形，原 80）
+  const gRaisedFar = leafGeometry({ segs: 7, rings: 1, cup: 0.42, wave: 0.0, rimUp: -0.04, center: -0.08 });
+  meshes.push(inst(gRaisedFar, leafMat, leafRaised.filter(isFar), raisedFn, 'lotusLeafRaisedFar'));
   // 叶柄：从水面到立叶中心（带倾斜）
   const stemItems = [...leafRaised.map((it) => ({ x: it.x, z: it.z, h: it.h, lean: it.lean, r: 1 })), ...flowers.map((it) => ({ x: it.x, z: it.z, h: it.h, lean: it.tilt, r: 0.8 })), ...buds.map((it) => ({ x: it.x, z: it.z, h: it.h, lean: it.tilt, r: 0.8 }))];
   meshes.push(inst(gStem, stemMat, stemItems, (it) => {
@@ -458,10 +467,16 @@ export function buildAquaticPlants(engine, { depthAt, sdf, scan, level = 0 }) {
   const R1 = engine.rng('aquaticClumps'), brng = () => R1.next();
   for (let v3 = 0; v3 < 3; v3++) {
     const gR = bladeClumpGeometry(brng, { n: detail ? 20 : 15, stalks: detail ? 6 : 4, hMin: 1.4, hMax: 2.6 + 0.3 * v3, width: 0.024, spread: 0.45, lean: 0.4, segs: 4 });
-    meshes.push(inst(gR, reedMat, reeds.filter((_, k) => k % 3 === v3), (it) => {
+    const reedFn = (it) => {
       e.set(0, it.yaw, 0); qt.setFromEuler(e);
       m4.compose(v.set(it.x, level - 0.1, it.z), qt, sc.set(it.s, it.s * (0.85 + 0.3 * ((it.x * 7.1 + it.z) % 1 + 1) % 1), it.s));
-    }, 'reed' + v3));
+    };
+    const rv = reeds.filter((_, k) => k % 3 === v3);
+    meshes.push(inst(gR, reedMat, rv.filter((it) => !isFar(it)), reedFn, 'reed' + v3));
+    // 远处苇丛：叶片减半、两段（独立随机流，不打乱近处丛形）
+    const RF = engine.rng('aquaticClumpsFar' + v3);
+    const gRF = bladeClumpGeometry(() => RF.next(), { n: 9, stalks: 2, hMin: 1.4, hMax: 2.6 + 0.3 * v3, width: 0.034, spread: 0.45, lean: 0.4, segs: 2 });
+    meshes.push(inst(gRF, reedMat, rv.filter(isFar), reedFn, 'reedFar' + v3));
     const gC = bladeClumpGeometry(brng, { n: detail ? 16 : 11, hMin: 0.55, hMax: 1.0, width: 0.03, spread: 0.18, lean: 0.25, segs: detail ? 4 : 3, fan: true });
     meshes.push(inst(gC, calMat, calamus.filter((_, k) => k % 3 === v3), (it) => {
       e.set(0, it.yaw, 0); qt.setFromEuler(e);

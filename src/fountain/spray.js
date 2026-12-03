@@ -188,17 +188,21 @@ export class SprayBuilder {
       this.add({ pos: J.p0, vel: v, size: rng.range(0.004, 0.009) * (big ? 1.3 : 1), life: T, phase: rng.random(), seed: rng.random(), kind: 0, vis: [start, 0.985], density: rng.range(0.3, 0.75) });
     }
     // ---- 水冠：竖直高喷在顶点失速后向四周翻出、下坠的水滴（与 jets.js 的水瓣衔接），外圈一团团白水
+    // r6：水冠强度 cs 与 jets.js 的水瓣一致——矮细喷（方塔池铜管 2.6 m）顶部只是松散地散开、回落在水柱
+    // 周围，不再撑成一把"蒲公英"伞；4.5 m 以上的高喷才翻出宽水冠
+    const cs = Math.min(1, Math.max(0, (h - 1.2) / 3.3));
     if (J.kind === 'vertical' && h > 0.6) {
       const top = posAt(J.p0, J.v0, J.apexT);
-      const vh0 = 0.27 * Math.sqrt(G * h);
+      const vh0 = (0.1 + 0.17 * cs) * Math.sqrt(G * h);
       const nC = Math.round((40 + 40 * h) * density);
       for (let i = 0; i < nC; i++) {
-        const a = rng.random() * Math.PI * 2, vh = vh0 * rng.range(0.35, 1.25), vy = rng.range(-0.3, 0.7) * Math.sqrt(h) * 0.35;
+        // 水平初速取平方分布（多数水滴贴着水柱回落、少数甩远），外轮廓是松散的一团，不是整齐的一圈
+        const a = rng.random() * Math.PI * 2, vh = vh0 * (0.2 + 1.05 * rng.random() ** 2), vy = rng.range(-0.5, 0.6) * Math.sqrt(h) * 0.35;
         const p = [top[0] + Math.cos(a) * J.r0 * 2, top[1] - rng.range(0, 0.05) * h, top[2] + Math.sin(a) * J.r0 * 2];
         const v = [Math.cos(a) * vh, vy, Math.sin(a) * vh];
         this.add({ pos: p, vel: v, size: rng.range(0.004, 0.01), life: flight(p[1], v, J.level), phase: rng.random(), seed: rng.random(), kind: 0, vis: [0.0, 0.985], density: rng.range(0.35, 0.8) });
       }
-      const nK = Math.round((6 + 2 * h) * density);
+      const nK = Math.round((6 + 2 * h) * density * cs);
       for (let i = 0; i < nK; i++) {
         const a = (i / Math.max(1, nK)) * Math.PI * 2 + rng.range(-0.3, 0.3), vh = vh0 * rng.range(0.5, 0.9);
         const p = [top[0] + Math.cos(a) * J.r0 * 3, top[1] - rng.range(0.0, 0.04) * h, top[2] + Math.sin(a) * J.r0 * 3];
@@ -215,12 +219,15 @@ export class SprayBuilder {
       this.add({ pos: J.p0, vel: v, size: (big ? 0.16 + 0.04 * h : 0.08 + 0.015 * spd) * rng.range(0.7, 1.3), life: T, phase: rng.random(), seed: rng.random(), kind: 1, vis: [start, 0.97], density: rng.range(0.06, 0.14) });
     }
     // ---- 细雾：顶部与落水点
-    const nM = Math.round((big ? 3 + 1.2 * h : 2 + spd * 0.2) * density);
+    // r6：细雾只给高喷（h ≥ 3）和冲击大的落水点；方塔池一圈 2.6 m 铜管喷柱原来每股 6 团雾，
+    // 4K 下在深色树冠前叠成一片片灰烟
+    const mistK = big ? Math.min(1, Math.max(0, (h - 2.5) / 2.5)) : Math.min(1, Math.max(0, (spd - 4) / 4));
+    const nM = Math.round((big ? 1 + 1.2 * h : 1 + spd * 0.2) * density * mistK);
     for (let i = 0; i < nM; i++) {
       const atTop = big && i % 2 === 0;
       const base = atTop ? posAt(J.p0, J.v0, J.apexT) : J.land;
       const p = [base[0] + rng.gauss(0, 0.25 + 0.05 * h), base[1] + (atTop ? -0.3 * rng.random() * h * 0.3 : 0.1), base[2] + rng.gauss(0, 0.25 + 0.05 * h)];
-      this.add({ pos: p, vel: [rng.gauss(0, 0.1), 0.05, rng.gauss(0, 0.1)], size: (0.7 + 0.16 * h) * rng.range(0.8, 1.4), life: rng.range(5, 9), phase: rng.random(), seed: rng.random(), kind: 2, vis: [0, 1], density: (big ? 0.045 : 0.03) * rng.range(0.6, 1.2), gravity: 0 });
+      this.add({ pos: p, vel: [rng.gauss(0, 0.1), 0.05, rng.gauss(0, 0.1)], size: (0.7 + 0.16 * h) * rng.range(0.8, 1.4), life: rng.range(5, 9), phase: rng.random(), seed: rng.random(), kind: 2, vis: [0, 1], density: (big ? 0.035 : 0.022) * rng.range(0.6, 1.2), gravity: 0 });
     }
     // ---- 落水溅起的水滴与白沫
     const lands = [];
@@ -261,14 +268,16 @@ export class SprayBuilder {
       }
       // 落在池外（石面上）的水不起白沫
       if (J.outline && sdPolygon(L[0], L[2], J.outline) > -0.05) continue;
-      const fr = (0.12 + 0.03 * impactV) * (big ? 1.6 : 1);
+      // r6：落水白沫放大一些（4K 下生肖池细流的落点原来只是几粒亮点，读不出"水落进池里"）
+      const fr = (0.15 + 0.035 * impactV) * (big ? 1.6 : 1);
       for (let i = 0; i < 2; i++) this.add({ pos: [L[0], J.level + 0.012, L[2]], vel: [0, 0, 0], size: fr * (i ? 1.6 : 1), life: i ? 3.5 : 1.6, phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: i ? 0.35 : 0.7, gravity: 0 });
     }
     // 竖直水柱：顶部翻涌的水花团（固定在顶点附近轻微起伏）
     if (big) {
       const top = posAt(J.p0, J.v0, J.apexT);
+      // r6：矮细喷顶上的水花团缩小、变淡（原来 0.22 m 的白团顶在细水柱上，像一根棒棒糖）
       for (let i = 0; i < Math.round(4 * density + 1); i++) {
-        this.add({ pos: [top[0] + rng.gauss(0, 0.04 * h), top[1] - rng.range(0.0, 0.08) * h, top[2] + rng.gauss(0, 0.04 * h)], vel: [rng.gauss(0, 0.15), rng.range(-0.3, 0.2), rng.gauss(0, 0.15)], size: 0.12 + 0.04 * h, life: rng.range(0.8, 1.4), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 1], density: 0.45, gravity: 0.2 });
+        this.add({ pos: [top[0] + rng.gauss(0, 0.04 * h), top[1] - rng.range(0.0, 0.08) * h, top[2] + rng.gauss(0, 0.04 * h)], vel: [rng.gauss(0, 0.15), rng.range(-0.3, 0.2), rng.gauss(0, 0.15)], size: (0.12 + 0.04 * h) * (0.55 + 0.45 * cs), life: rng.range(0.8, 1.4), phase: rng.random(), seed: rng.random(), kind: 1, vis: [0, 1], density: 0.2 + 0.25 * cs, gravity: 0.2 });
       }
     }
   }

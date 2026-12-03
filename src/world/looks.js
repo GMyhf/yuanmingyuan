@@ -84,24 +84,34 @@ export const LOOKS = {
   //   r5：树海空气透视加强——平原霾从 260 m 起（正殿约 190 m 不受影响），再叠一层很薄的中性水汽（350 m 起），
   //   殿后 0.3–0.9 km 的树海逐层退淡，不至于整片染成冰蓝
   1: { sun: sunRel(1, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.0008, 260, 500, 450], uMistFar: [0.001, 350, 600, 150], uCloudShadow: 0.7 },
-    sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } },
+    //   r6（director §8 镜头 1 第 2 条：殿前海墁是画面最大的高亮块）：下半幅渐变压暗 uGradND（底边 −22%，渐变到画高 60%），
+    //   海墁约压 9%，正殿（画高约 60%）几乎不变；自动曲线随后把整体中调拉回。扫描：out/jpg/lookdev/r6g
+    sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE, uGradND: [0.22, 0.6] } },
   // 2 九州清晏：北偏西俯瞰后湖南岸
   //   r4：云影落在后湖北岸以北的林带（岛上受光），近—中—远三层
   //   r5：复核 e58f662 的默认远景树冠补偿 uFolFar (0.3, 700, 2500)：与关闭相比，各亮度带均值差 ≤ 1/255，不单独设
   2: { sun: sunRel(2, 105, 38, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [5, -2] }, grade: { ...CN_GRADE } },
   // 3 上下天光：向北隔湖
   //   r4：云影落在楼后左侧土山（楼阁与曲桥受光）
-  3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } },
+  //   r6：为 director §8.3 的 B 机位（俯角 25°、没有天空）预先放宽曲线斜率上限 2.8 → 4.0：B 下 p50 由 91 回到 98；
+  //   现行机位下曲线不受此上限约束（p50 100），结果不变
+  3: { sun: sunRel(3, 100, 36, { color: SUN_WARM }), atmo: AERIAL_ATMO, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE, uLevelSlope: 4.0 } },
   // 4 蓬岛瑶台：福海向北
   //   r4：ref4 远处是一片水雾——260 m 以外（福海北岸、方壶）加湖面薄霾，岛（约 150 m）不受影响；云影不落岛上
   //   r5：r4 的平原霾把北岸染成冰蓝（像雪景）。改为很淡的平原霾 + 中性珠灰的水雾（uMistFar：330 m 起、300 m 渐入、
   //   标高 60 m）：北岸（约 400 m）保留颜色只略退，方壶（约 550 m）罩一层雾、只剩轮廓与金顶，再往北渐隐成一片水雾；
   //   岛与北岛（< 250 m）不受影响。雾色压成中性灰（uMistColor 1.4 → 0.95，不偏蓝）：纯白或偏蓝的雾在 4K 下
   //   会把远岸树冠和草地读成"雪景/挂霜"（4K high 扫描：out/jpg/lookdev/r5m、r5n）
-  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0.0008, 300, 300, 250], uMistFar: [0.007, 360, 350, 60], uMistColor: [0.84, 0.86, 0.86] }, grade: { ...CN_GRADE } },
+  //   e1c1e24：水雾调淡偏灰 (0.007, 360, 350, 60)、色 (0.84, 0.86, 0.86)
+  //   r6（director §8 镜头 4 第 3 条：方壶金顶仍抢戏；远岸树冠仍有"挂霜"感）：去掉平原霾（它分通道消光、偏冰蓝，是挂霜感的来源），
+  //   水雾起点 360 → 320 m、渐入 350 → 250 m、密度 0.007 → 0.011：北岸（约 400 m）略退、仍看得清，方壶前排三亭（约 450 m）
+  //   与主楼（约 550–600 m）再退一档、金顶不再是第二视觉中心，再往北隐入水雾（ref4）；雾色压暗为中灰 (0.70, 0.72, 0.71)：
+  //   雾只降对比、不把树冠提成白色，远处树冠不再"挂霜"。4K 扫描：out/jpg/lookdev/r6k（0.010/380 起仍太清）；preview：r6c、r6f、r6h
+  4: { sun: sunRel(4, 105, 36, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uHazePlain: [0, 300, 300, 250], uMistFar: [0.011, 320, 250, 60], uMistColor: [0.70, 0.72, 0.71] }, grade: { ...CN_GRADE } },
   // 5 方壶胜境：向北偏东
   //   r4：中调提到 p50 ≈ 101（原 91）。云影扫描过：任何能压暗背山的偏移都会连带大半画面，画面发闷，故不用云影
-  5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uCloudShadow: 0 }, grade: { ...CN_GRADE, ...LV(9, 33, 106, 201, 236), uLevelSlope: 4.2 } }, // 斜率上限 2.8 → 4.2：暗部（水 + 松林）挤在一起，原曲线拉不开
+  //   r6（director §8 镜头 5 第 3 条：顶部树海没有层次）：背山（约 350–450 m）以外加平原霾与很淡的中性水汽，园外退后一层
+  5: { sun: sunRel(5, 100, 38, { color: SUN_WARM }), atmo: { ...AERIAL_ATMO, uCloudShadow: 0, uHazePlain: [0.0012, 420, 400, 300], uMistFar: [0.003, 420, 400, 120] }, grade: { ...CN_GRADE, ...LV(9, 33, 106, 201, 236), uLevelSlope: 4.2 } }, // 斜率上限 2.8 → 4.2：暗部（水 + 松林）挤在一起，原曲线拉不开
   // 6 谐奇趣南立面：下午光从左后方 3/4 照来，立面受光、壁柱在右侧留窄影
   6: { sky: cloudsAt(6, -3), envIntensity: 1.3, sun: sunRel(6, -145, 40, { color: SUN_PM }), grade: { ...XY_GRADE } },
   // 7 万花阵：南侧高处俯瞰，下午光从左侧，迷宫矮墙投下短影
@@ -123,9 +133,18 @@ export const LOOKS = {
   //    方位约 195° 时的真实高度）：冠顶受光、影子短；云影 0.8 → 0.35（高日下云影整片落在福海一带）；
   //    远景树冠补偿 uFolFar 加强；中调目标略提（p10 40、p50 112），整体明快通透
   //    r5：复核——高度 50° 时西山沟谷略多一点明暗，但近景树冠又开始发暗；降低 uHazeFar 反而因自动曲线让山更淡。保持 60°
+  //    r6：高日下西山明暗偏平——不动太阳，改用云影给远山"上色"：云影图扩到 32 km（中心在视线前方 12 km，盖住西山），
+  //    云影强度随距离由 0.35（园内，近景树冠不变暗）过渡到 1.0（6–12 km 起的平原与西山），山坡上落下成片云影、
+  //    山形与前后层次显出来；uHazeFar 0.12 → 0.09（有了云影的明暗，山不再因自动曲线变淡）。扫描：out/jpg/lookdev/r6a、r6b
   11: { sun: { azimuth: 195, elevation: 60, color: SUN_PM },
-    atmo: { ...AERIAL_ATMO, uHazeFar: [0.12, 15000], uHazePlain: [0.0002, 1200, 1500, 600], uCloudShadow: 0.35, uFolFar: [0.7, 350, 1800, 0.7] },
-    sky: { uCloudCover: 0.4, uCloudFar: [4000, 22000, 0.3], uCloudOffset: [6, -3] }, grade: { ...CN_GRADE, ...LV(12, 40, 112, 205, 236) } },
+    atmo: { ...AERIAL_ATMO, uHazeFar: [0.09, 15000], uHazePlain: [0.0002, 1200, 1500, 600], uCloudShadow: 0.35, uFolFar: [0.7, 350, 1800, 0.7],
+      uCloudShadowFar: [1.0, 6000, 12000], uCloudShadowRange: [32000, 12000] },
+    //    r6（director §8 镜头 11 第 3 条：云像复制粘贴的平底积云阵列）：逐朵云半径 ×2^(±0.5)、云底在 0–350 m 间错开，
+    //    云层厚度 900 → 1200 m（大云不被削顶），云底环境光 2.1 → 1.7（云底灰一些、不再整朵纸白）；
+    //    加一层很薄的高空卷云（成片阈值 0.8 → 0.5）
+    sky: { uCloudCover: 0.4, uCloudFar: [4000, 22000, 0.3], uCloudOffset: [6, -3],
+      uCloudVar: [0.5, 350], uCloudThick: 1200, uCloudAmbient: 1.7, uCirrus: [0.22, 8500, 0.6], uCirrusField: 0.5 },
+    grade: { ...CN_GRADE, ...LV(12, 40, 112, 205, 236) } },
 };
 
 // 开发用：URL 参数 lookN=<JSON> 临时覆盖镜头 N 的观感（与 LOOKS[N] 逐键合并），一次构建试多组参数。

@@ -92,6 +92,8 @@ export function addBlob(gb, c, ax, b1, b2, ra, r1, r2, opts) {
   const lon = opts.lon || 6, lat = opts.lat || 5;
   const rect = opts.rect, pointy = opts.pointy || 0, lump = opts.lump || 0, nz = opts.noise;
   const seed = opts.seed || 0;
+  const tile = opts.tile !== false;
+  const par = (i, n) => (n % 2 === 1 && i === n - 1 ? 0.5 : i % 2);
   const rows = [];
   for (let j = 0; j <= lat; j++) {
     const phi = (j / lat) * Math.PI; // 0 bottom .. PI top
@@ -101,7 +103,7 @@ export function addBlob(gb, c, ax, b1, b2, ra, r1, r2, opts) {
       const rr = j === lat ? ra * (1 + pointy * 0.35) : ra;
       const p = v3.mad(c, ax, s * rr);
       const nl = v3.mul(ax, s);
-      row.push(emit(p, nl, 0.5, j / lat, phi, 0));
+      row.push(emit(p, nl, 0.5, j / lat, phi, 0, -1, j));
       rows.push(row); continue;
     }
     const sphi = Math.sin(phi), cphi = -Math.cos(phi);
@@ -125,15 +127,23 @@ export function addBlob(gb, c, ax, b1, b2, ra, r1, r2, opts) {
         ax[1] * cphi / ra + b1[1] * cl * sphi / r1 + b2[1] * sl * sphi / r2,
         ax[2] * cphi / ra + b1[2] * cl * sphi / r1 + b2[2] * sl * sphi / r2,
       ]);
-      row.push(emit(p, g, i / lon, j / lat, phi, lam));
+      row.push(emit(p, g, i / lon, j / lat, phi, lam, i, j));
     }
     rows.push(row);
   }
-  function emit(p, nl, u, v, phi, lam) {
+  // r6：叶团贴图改为逐面镜像平铺（相邻经纬格 0↔1 交替，接缝连续）。原来整团只投影一张密实叶面，
+  // 侧面的纹理被拉成一道道长条（4K 下树冠像毛刷抹过）；现在每个面都是不拉伸的一整格叶面
+  function emit(p, nl, u, v, phi, lam, i = -1, j = 0) {
     const n = opts.normalFn ? opts.normalFn(p, nl) : nl;
     const f = opts.fol ? opts.fol(p, nl, phi / Math.PI) : [1, 0, 0, 0];
-    const uu = rect ? lerp(rect[0], rect[2], 0.5 + 0.45 * Math.cos(lam) * Math.sin(phi)) : u;
-    const vv = rect ? lerp(rect[1], rect[3], 0.5 - 0.45 * Math.cos(phi)) : v;
+    let uu, vv;
+    if (rect && tile) {
+      uu = lerp(rect[0], rect[2], i < 0 ? 0.5 : par(i, lon));
+      vv = lerp(rect[1], rect[3], j % 2);
+    } else {
+      uu = rect ? lerp(rect[0], rect[2], 0.5 + 0.45 * Math.cos(lam) * Math.sin(phi)) : u;
+      vv = rect ? lerp(rect[1], rect[3], 0.5 - 0.45 * Math.cos(phi)) : v;
+    }
     return gb.v(p[0], p[1], p[2], n[0], n[1], n[2], uu, vv, f[0], f[1], f[2], f[3]);
   }
   // stitch

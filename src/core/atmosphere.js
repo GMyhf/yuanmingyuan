@@ -36,6 +36,11 @@ export const ATMO = {
   uCloudShadow: { value: 0.0 },
   tCloudShadow: { value: stableTexture(Object.assign(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), { needsUpdate: true })) },
   uCloudShadowBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  // lookdev r6：云影随距离变强（镜头 11：近景树冠只受很弱的云影，远处西山落下成片云影、显出山形与远近）。
+  // x = 远处强度（< 0 关闭，此时全程用 uCloudShadow），y/z = 由 uCloudShadow 过渡到 x 的起止距离（m，到机位）。
+  uCloudShadowFar: { value: new THREE.Vector3(-1, 3000, 9000) },
+  // lookdev r6：云影图覆盖范围（只在 CPU 端用，lighting.js 读取）：x = 边长（m），y = 中心在视线前方的距离（m）
+  uCloudShadowRange: { value: new THREE.Vector2(14000, 5000) },
   // 远景树冠补偿（vegetation 的 foliage 材质读取；地形林地树冠纹理同步）：x = 反照率增益（距离权重 1 处 ×(1+x)），
   // y/z = 渐入起止距离（m），w = 远处冠内 AO 放松比例。远处的 L2/L3 叶团与 billboard 没有近景叶片卡片的受光梢，
   // 冠内 AO、背光面与远级联阴影叠在一起，平均下来比同树近看暗得多（镜头 11 读成黑块）；按距离把它补回来。
@@ -112,11 +117,8 @@ float atmoHazeOD(float y0, float dy, float dist){
   }
   return od;
 }
-vec3 atmoApplyFrom(vec3 col, vec3 camPos, vec3 wp){
-  if (uAtmoEnabled < 0.5) return col;
-  vec3 V = wp - camPos;
-  float dist = length(V);
-  vec3 dir = V / max(dist, 1e-4);
+// 雾的光学厚度：x = 霾（再乘 uExtinction 分通道），y = 雾（不分通道）
+vec2 atmoODs(vec3 camPos, vec3 dir, float dist){
   float tH = atmoHazeOD(camPos.y, dir.y, dist);
   float tM = atmoOD(camPos.y, dir.y, dist, uMist.x, uMist.y, uMist.z);
   // lookdev r5：远处水雾（只计超过起始距离的那段路程，平滑渐入，按射线中点高度衰减）
@@ -125,8 +127,25 @@ vec3 atmoApplyFrom(vec3 col, vec3 camPos, vec3 wp){
     e = e * e / (e + uMistFar.z);
     tM += uMistFar.x * e * exp(-max(camPos.y + dir.y * dist * 0.5, 0.0) / uMistFar.w);
   }
-  vec3 TH = exp(-tH * uExtinction);
-  float TM = exp(-tM);
+  return vec2(tH, tM);
+}
+// lookdev r6：大气透射率（亮度加权的标量）。给"乘法混合"的贴花（如岸边湿痕）用：
+// 它们乘在已经加过雾的颜色上，远处会在雾里留下一道黑线；按 mix(vec3(1.0), m, atmoTransmit(cameraPosition, wp)) 淡出。
+float atmoTransmit(vec3 camPos, vec3 wp){
+  if (uAtmoEnabled < 0.5) return 1.0;
+  vec3 V = wp - camPos;
+  float dist = length(V);
+  vec2 od = atmoODs(camPos, V / max(dist, 1e-4), dist);
+  return dot(exp(-od.x * uExtinction), vec3(0.2126, 0.7152, 0.0722)) * exp(-od.y);
+}
+vec3 atmoApplyFrom(vec3 col, vec3 camPos, vec3 wp){
+  if (uAtmoEnabled < 0.5) return col;
+  vec3 V = wp - camPos;
+  float dist = length(V);
+  vec3 dir = V / max(dist, 1e-4);
+  vec2 od = atmoODs(camPos, dir, dist);
+  vec3 TH = exp(-od.x * uExtinction);
+  float TM = exp(-od.y);
   col = col * TH + atmoHazeInscatter(dir) * (1.0 - TH);
   col = col * TM + atmoMistInscatter(dir) * (1.0 - TM);
   return col;
@@ -175,16 +194,21 @@ const CLOUD_SHADOW_GLSL = /* glsl */ `
 uniform sampler2D tCloudShadow;
 uniform vec4 uCloudShadowBox;
 uniform float uCloudShadow;
+uniform vec3 uCloudShadowFar;
 float cgCloudShadow(){
-  if (uCloudShadow <= 0.0 || uCloudShadowBox.w < 0.5) return 1.0;
+  if ((uCloudShadow <= 0.0 && uCloudShadowFar.x <= 0.0) || uCloudShadowBox.w < 0.5) return 1.0;
   vec3 p = vAtmoWorldPos;
+  // r6：强度随到机位的距离由 uCloudShadow 过渡到 uCloudShadowFar.x
+  float k = uCloudShadowFar.x < 0.0 ? uCloudShadow
+          : mix(uCloudShadow, uCloudShadowFar.x, smoothstep(uCloudShadowFar.y, uCloudShadowFar.z, distance(p, cameraPosition)));
+  if (k <= 0.0) return 1.0;
   vec2 g = p.xz - uSunDir.xz * (p.y / max(uSunDir.y, 0.05));
   vec2 uv = (g - uCloudShadowBox.xy) * uCloudShadowBox.z + 0.5;
   vec2 e = min(uv, 1.0 - uv);
   float edge = smoothstep(0.0, 0.06, min(e.x, e.y));
   if (edge <= 0.0) return 1.0;
   float T = texture2D(tCloudShadow, uv).r;
-  return mix(1.0, T, uCloudShadow * edge);
+  return mix(1.0, T, k * edge);
 }
 #else
 float cgCloudShadow(){ return 1.0; }

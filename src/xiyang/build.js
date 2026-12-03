@@ -4,15 +4,17 @@
 //   marble 汉白玉立面 | carved 汉白玉雕饰（缝隙更脏）| stone 青白石（台基/铺地/勒脚）| rock 池中叠石（灰湖石，r5）
 //   roofG 绿琉璃筒瓦 | roofY 黄琉璃（剪边/脊）| roofS 鱼鳞琉璃瓦（蓝绿）| roofB 孔雀蓝琉璃
 //   inlay 五彩琉璃砖 | window 玻璃窗 | door 门扇 | dark 洞口内部 | brick 青砖 | stucco 粉墙
-//   bronze 铜 | gilt 鎏金 | topiary 修剪绿篱 | lawn 草坪 | flower 花坛
+//   bronze 铜 | gilt 鎏金 | topiary 修剪绿篱 | vine 紫藤（r6）| lawn 草坪 | flower 花坛
 import * as THREE from 'three';
 import { MeshBuilder } from './geom.js';
 import { AOVolume } from './ao.js';
+import { SHADOW_CULL } from '../core/shadowcull.js';
+import { decimateCell } from '../core/decimate.js';
 import { marbleMaterial } from '../materials/marble.js';
 import { bronzeMaterial, goldMaterial } from '../materials/metal.js';
 import {
   glazedRoofMaterial, glazedInlayMaterial, windowMaterial, doorMaterial, darkMaterial, brickMaterial,
-  stuccoMaterial, topiaryMaterial, lawnMaterial, flowerbedMaterial,
+  stuccoMaterial, topiaryMaterial, lawnMaterial, flowerbedMaterial, vineMaterial,
 } from './materials.js';
 
 const SHARED = {}; // 无 AO 的材质在所有建筑间共享（减少着色器程序与状态切换）
@@ -42,6 +44,7 @@ function makeMaterial(k, ao, seed) {
     case 'stucco': m = stuccoMaterial(); break;
     case 'topiary': m = topiaryMaterial({ tone: 0.3 }); break;
     case 'topiary2': m = topiaryMaterial({ tone: 0.8 }); break;
+    case 'vine': m = vineMaterial(); break; // r6：紫藤藤冠与藤串
     case 'lawn': m = lawnMaterial(); break;
     case 'flower': m = flowerbedMaterial(); break;
     default: m = marbleMaterial({ variant: 'hanbaiyu' });
@@ -50,7 +53,33 @@ function makeMaterial(k, ao, seed) {
   return m;
 }
 
-export const MAT_KEYS = ['marble', 'carved', 'stone', 'roofG', 'roofY', 'roofS', 'roofB', 'inlay', 'window', 'door', 'dark', 'rock', 'brick', 'stucco', 'bronze', 'gilt', 'topiary', 'topiary2', 'lawn', 'flower'];
+/**
+ * r6：第 0 级阴影级联用顶点聚类低模（海晏堂等大合并网格）。
+ * core/shadowcull.js 的 farProxy 只在第 1 级起换低模，第 0 级一直画原模：镜头 8 里"海晏堂:marble"
+ * 1.39 M 三角形在主通道和第 0 级各画一遍。第 0 级纹素约 0.11 m（4096 图、450 m 盒子），线脚、涡卷、
+ * 宝瓶的细分远小于纹素，投出的深度图几乎一样。这里按该级纹素 × texels 的格距聚类（≤ 半个纹素：聚类误差
+ * 小于 normalBias 0.06 m，不会在受光立面上产生自阴影痤疮），只在阴影通道第 0 级换上，别处一律原模。
+ * 做法：给这个网格实例覆盖 intersectsFrustum（先调原型上 shadowcull 打过补丁的版本，剔除与远级联低模
+ * 照常），通过后若正处在第 0 级就把 geometry 换成低模；之后任何一次调用（下一级级联、主通道、倒影）
+ * 开头都先换回原模。主通道视锥测试一定先于取几何，所以主通道永远画原模。
+ */
+export function cascade0Proxy(mesh, texels = 0.5) {
+  const g0 = mesh.geometry, proto = Object.getPrototypeOf(mesh).intersectsFrustum;
+  let g1 = null;
+  mesh.intersectsFrustum = function (frustum) {
+    if (this.geometry !== g0 && !this.__shGeo0) this.geometry = g0;
+    const r = proto.call(this, frustum);
+    const S = SHADOW_CULL;
+    if (r && S.active && S.enabled && S.cascade === 0 && S.texel > 0 && !this.__shGeo0) {
+      g1 = decimateCell(g0, S.texel * texels);
+      if (g1 !== g0) { if (g0.boundingSphere) g1.boundingSphere = g0.boundingSphere; this.geometry = g1; }
+    }
+    return r;
+  };
+  mesh.userData.cascade0Proxy = true;
+}
+
+export const MAT_KEYS = ['marble', 'carved', 'stone', 'roofG', 'roofY', 'roofS', 'roofB', 'inlay', 'window', 'door', 'dark', 'rock', 'brick', 'stucco', 'bronze', 'gilt', 'topiary', 'topiary2', 'vine', 'lawn', 'flower'];
 
 export class XB {
   /** @param {string} name  @param {object} [o] { detail 0..1, seed } */
@@ -130,6 +159,8 @@ export class XB {
       mesh.name = `${this.name}:${k}`;
       mesh.castShadow = k !== 'lawn' && k !== 'flower';
       mesh.receiveShadow = true;
+      // r6：大合并网格（≥ c0MinTris，默认 30 万）第 0 级阴影换低模，见 cascade0Proxy
+      if (mesh.castShadow && mb.triangles >= (o.c0MinTris ?? 3e5)) cascade0Proxy(mesh, o.c0Texels ?? 0.5);
       group.add(mesh);
       tris += mb.triangles;
     }

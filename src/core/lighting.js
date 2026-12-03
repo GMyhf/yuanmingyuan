@@ -78,21 +78,21 @@ export class Lighting {
   }
 
   /**
-   * lookdev r4：按需重画云影图。覆盖机位前方 14 km 见方（中心在视线方向 5 km 处）；
+   * lookdev r4：按需重画云影图。覆盖机位前方 14 km 见方（中心在视线方向 5 km 处；r6 起由 ATMO.uCloudShadowRange 按镜头调整）；
    * 太阳、云参数、时间或机位变了才重画（约 1–3 ms），每次都重设 uniform（applyShot 会把 ATMO 还原成默认值）。
    */
   updateCloudShadow() {
-    const on = ATMO.uCloudShadow.value > 0 && SKY.uCloudReady.value > 0.5;
+    const on = (ATMO.uCloudShadow.value > 0 || ATMO.uCloudShadowFar.value.x > 0) && SKY.uCloudReady.value > 0.5;
     const box = ATMO.uCloudShadowBox.value;
     if (!on) { box.w = 0; return; }
     const cam = this.engine.camera;
     const f = new THREE.Vector3(); cam.getWorldDirection(f); f.y = 0;
     if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
-    const size = 14000, ahead = 5000;
+    const size = ATMO.uCloudShadowRange.value.x, ahead = ATMO.uCloudShadowRange.value.y; // r6：按镜头可调（默认 14 km / 5 km）
     const q = (v, k) => Math.round(v / k) * k;
     const cx = q(cam.position.x + f.x * ahead, 250), cz = q(cam.position.z + f.z * ahead, 250);
     const r4 = (v) => v.toFixed(4);
-    const key = [cx, cz, r4(SUN.dir.x), r4(SUN.dir.y), r4(SUN.dir.z), q(cam.position.x, 50), q(cam.position.z, 50),
+    const key = [cx, cz, size, r4(SUN.dir.x), r4(SUN.dir.y), r4(SUN.dir.z), q(cam.position.x, 50), q(cam.position.z, 50),
       SKY.uCloudOffset.value.toArray().join(), SKY.uCloudCover.value, SKY.uCloudScale.value, SKY.uCloudBase.value, SKY.uCloudThick.value,
       SKY.uCloudSigma.value, SKY.uCloudFar.value.toArray().join(), SKY.uCloudSat.value.toArray().join(), SKY.uSkyTime.value.toFixed(2)].join('|');
     if (key !== this._csKey) {

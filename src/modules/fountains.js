@@ -11,7 +11,7 @@ import { zodiacBronze } from '../fountain/bronze.js';
 import { marbleMaterial } from '../materials/marble.js';
 import { zodiacGeometries, ZODIAC, ZODIAC_CN, ZODIAC_TOP } from '../sculpt/zodiac.js';
 import { animalGeometry } from '../sculpt/animals.js';
-import { solveJet, buildStreams, setStreamTime, setPixelScale } from '../fountain/jets.js';
+import { solveJet, buildStreams, setStreamTime, setPixelScale, J_FLIPPED } from '../fountain/jets.js';
 import { SprayBuilder } from '../fountain/spray.js';
 import { poolSurface, setPoolTime } from '../fountain/pool.js';
 import { headingToRotY } from '../world/layout.js';
@@ -243,6 +243,7 @@ export async function buildFountains(engine, S, opts = {}) {
   const all = jetSlots.concat(autoJets);
   const jets = all.map((s, i) => solveJet(s, pools, rng.random() * 6.28 + i * 0.37));
   stats.jets = jets.length;
+  if (J_FLIPPED) console.log(`[fountains] ${J_FLIPPED} 股抛物线水流原方向落在池外，已转向池心`);
   // 水柱细分按到最近镜头的距离（测试场景全按近景）
   const jetLod = opts.lod != null ? null : (J) => { const d = shotDist(J.p0); return d < 45 ? 1 : d < 130 ? 0.6 : 0.35; };
   const streams = buildStreams(jets, engine, jetLod);

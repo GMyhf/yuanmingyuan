@@ -3,13 +3,13 @@
 // 四角紫藤花架，沿墙的修剪球树。局部：原点 = 迷宫中心地坪，+Z = 南。
 import * as THREE from 'three';
 import { XB } from './build.js';
-import { box, lathe, surface, lerp, tube } from './geom.js';
+import { box, lathe, surface, lerp, tube, fbm3 } from './geom.js';
 import { columnGeometry } from './orders.js';
 import { balustrade, stairs, entablatureProfile, bandProfile, plinthProfile, corniceProfile, facade, wallWithHoles } from './elements.js';
 import { polyVerts, eachFace } from './pavilion.js';
 import { hipRoof, pyramidRoof } from './roof.js';
 import { pavedSlab, flatPoly, wallAlong } from './site.js';
-import { finial, finialGeometry, rosette, shell, cScroll } from './ornament.js';
+import { finial, finialGeometry, rosette, shell, cScroll, sg } from './ornament.js';
 import { addTopiary, topiaryGeometry } from './topiary.js';
 import { sweep } from './geom.js';
 
@@ -239,7 +239,7 @@ export function buildMaze(o = {}) {
   // ------------------------------------------------------------------ 四角花亭（紫藤穹盖）
   // r5：原来是 6.8 m 见方、2.7 m 高的平顶花架，镜头 7 里只是四块扁绿片；ref7 四角是体量很大的圆形藤萝亭——
   // 一圈细柱托起穹窿形的藤冠，冠缘垂下成串的藤花。现在：直径约 8.8 m，12 根汉白玉细柱高 3.4 m，铁艺圈梁，
-  // 藤冠 = 三层 40 个大小错落的团块（压叠成穹窿，顶高约 6.5 m），冠缘一圈 30 条下垂的藤串；亭心一座圆石桌墩。
+  // 藤冠见下（r6 改为整张穹盖 + 密集藤串）；亭心一座圆石桌墩。
   for (const [cx, cz] of arbors) {
     const mb = B.m('bronze'), colH = 3.4, rc = arborR - 0.4;
     for (let k = 0; k < 12; k++) {
@@ -255,16 +255,73 @@ export function buildMaze(o = {}) {
     B.marble.push(); B.marble.translate(cx, 0, cz);
     lathe(B.marble, [[0.55, 0, 0.2, 0, true], [0.35, 0.3, 0, 0], [0.3, 0.65, 0, 0], [0.75, 0.75, 0.1, 0.4, true], [0.75, 0.85, 0.1, 0.5, true], [0.0001, 0.85, 0, 0]], 16, {});
     B.marble.pop();
-    // 藤冠
-    const blob = (x, y, z, sx, sy, sz, v) => B.addInstance(`vine${v % 3}`, topiaryGeometry('sphere', d * 0.6, v % 3), new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationY(v * 1.7)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz)), 'topiary2');
-    // （topiary 'sphere' 归一：y 0.1–1.0、直径 0.9）。r5b：大团读成光滑"枕头"，改为三层共 40 个大小错落的小团，
-    // 互相压叠成起伏的藤冠；冠缘 30 条细长、长短不一的下垂藤串
+    // 藤冠（r6）：r5 用 40 个修剪树球团叠成，4K 近看是一圈"枕头"团块（像修剪绿篱）。ref7 的花亭是一整片
+    // 松散起伏的藤萝穹盖，冠缘垂下密密的成串细藤，几乎垂到人高。现在：
+    //   1) 一整张穹盖曲面（椭球帽，冠缘下卷盖住圈梁），两级噪声起伏 + 冠缘花瓣状分瓣，不再是分离的球；
+    //   2) 冠缘与冠底一圈密集的下垂藤串（细锥管，串珠状起伏，长短不一、多为短串），用紫藤材质（竖向枝条明暗、少量花穗）。
+    const vm = B.m('vine'), dd = Math.max(0.12, d);
     const jit = (k, m) => 0.5 + 0.5 * Math.sin(k * 12.9898 + m * 78.233 + cx * 0.37 + cz * 0.11); // 确定性抖动 0..1
-    for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2 + 0.3 * jit(k, 1), rr = rc + 0.1 + 0.5 * jit(k, 2), sc = 1.7 + 0.8 * jit(k, 3); blob(cx + Math.sin(a) * rr, colH - 0.35 - 0.3 * jit(k, 4), cz + Math.cos(a) * rr, sc, sc * 0.62, sc, k); }
-    for (let k = 0; k < 15; k++) { const a = (k / 15) * Math.PI * 2 + 0.4 * jit(k, 5), rr = rc * (0.5 + 0.25 * jit(k, 6)), sc = 2.1 + 0.8 * jit(k, 7); blob(cx + Math.sin(a) * rr, colH + 0.35 + 0.35 * jit(k, 8), cz + Math.cos(a) * rr, sc, sc * 0.6, sc, k + 2); }
-    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2, rr = k ? 0.9 : 0, sc = 2.2 + 0.6 * jit(k, 9); blob(cx + Math.sin(a) * rr, colH + 1.0 + 0.3 * jit(k, 10), cz + Math.cos(a) * rr, sc, sc * 0.55, sc, k + 5); }
-    // 冠缘下垂的藤串（细长团，挂在圈梁外侧）
-    for (let k = 0; k < 30; k++) { const a = (k / 30) * Math.PI * 2 + 0.08 * jit(k, 11), r = rc + 0.7 + 0.5 * jit(k, 12), L = 1.4 + 1.0 * jit(k, 13); blob(cx + Math.sin(a) * r, colH - 0.3 - L * 0.9, cz + Math.cos(a) * r, 0.3 + 0.18 * jit(k, 14), L, 0.3 + 0.18 * jit(k, 15), k + 1); }
+    const Rr = rc + 0.55, H = 2.1, y0 = colH + 0.45, thMax = 1.86;
+    const lobe = (a) => 1 + 0.05 * Math.sin(5 * a + cx) + 0.035 * Math.sin(11 * a + cz) + 0.02 * Math.sin(23 * a);
+    const crownAt = (a, th, o2) => {
+      const R = Rr * lobe(a);
+      let x = Math.sin(th) * R, y = H * Math.cos(th);
+      const px = cx + Math.sin(a) * x, pz = cz + Math.cos(a) * x;
+      // 三级起伏：大团（~2 m）鼓起、团间压出褶缝（脊形噪声取反），再叠细碎叶簇
+      const r1 = fbm3(px * 0.45 + 7, y * 0.6, pz * 0.45 - 3, 3), r2 = fbm3(px * 1.2 - 2, y * 1.2 + 9, pz * 1.2 + 4, 2);
+      const n = (r1 - 0.5) * 1.5 + (0.5 - Math.abs(2 * r2 - 1)) * 0.55 + (fbm3(px * 3.1, y * 3.1 + 5, pz * 3.1, 2) - 0.5) * 0.25;
+      const ex = Math.sin(th), ey = Math.cos(th) * 0.8; // 近似法向（水平、竖直分量）
+      x += ex * n; y += ey * n;
+      o2[0] = cx + Math.sin(a) * x; o2[1] = y0 + y; o2[2] = cz + Math.cos(a) * x;
+    };
+    // 穹盖与冠底都用"方→圆"同心映射（Shirley–Chiu）参数化：没有极点（极坐标网格在冠顶会汇成一个暗点）。
+    // 两张面共用同一圈边界顶点（crownAt(a, thMax)），冠缘无缝。
+    const disk = (u, v) => {
+      const p = 2 * u - 1, q = 2 * v - 1;
+      if (p === 0 && q === 0) return [0, 0];
+      let r, ph;
+      if (p * p > q * q) { r = p; ph = (Math.PI / 4) * (q / p); } else { r = q; ph = Math.PI / 2 - (Math.PI / 4) * (p / q); }
+      const x = r * Math.cos(ph), z = r * Math.sin(ph);
+      return [Math.min(1, Math.hypot(x, z)), Math.atan2(x, z)];
+    };
+    const nG = sg(dd, 14, 64), tmp = [0, 0, 0];
+    surface(vm, (u, v, o2) => { const [rho, a] = disk(u, v); crownAt(a, rho * thMax, o2); }, nG, nG, {
+      flip: true, aux: (u, v) => { const rho = disk(u, v)[0]; return [0.25 * Math.max(0, (rho - 0.75) / 0.25), 0, 0, 0]; },
+    });
+    // 冠底（朝下，从冠缘收向亭心，略向上拱；压暗）
+    const yUnder = y0 + H * Math.cos(thMax) + 1.05;
+    surface(vm, (u, v, o2) => {
+      const [rho, a] = disk(u, v);
+      crownAt(a, thMax, tmp);
+      const t = 1 - rho, w = t * (2 - t);
+      o2[0] = lerp(tmp[0], cx, t); o2[1] = lerp(tmp[1], yUnder, w); o2[2] = lerp(tmp[2], cz, t);
+    }, sg(dd, 8, 24), sg(dd, 8, 24), { aux: [0, 0.7, 0, 0] });
+    // 下垂藤串：冠缘一圈密（ns 条）+ 冠底内圈稀（ni 条）。长度偏短为主、少数长串垂到约 1 m 高
+    const ns = Math.round(lerp(40, 230, Math.min(1, dd))), ni = Math.round(lerp(0, 50, Math.min(1, dd)));
+    const nT = sg(dd, 3, 12), nR = sg(dd, 3, 5);
+    const strand = (k, a, rr, yTop, L, r0) => {
+      const bow = 0.12 + 0.2 * jit(k, 21), ph = jit(k, 22) * 6.28, beads = 2.5 + 2 * jit(k, 23);
+      tube(vm, (t, o2) => {
+        const rx = rr + bow * Math.sin(t * Math.PI) * 0.6 + 0.05 * Math.sin(t * 7 + ph);
+        o2[0] = cx + Math.sin(a) * rx + 0.04 * Math.cos(t * 5 + ph); o2[1] = yTop - L * t; o2[2] = cz + Math.cos(a) * rx;
+      }, (t) => {
+        // 串珠状（一节节叶簇 / 花穗），上粗下略细，末端 10% 收圆；不再是均匀尖锥（r6b：4K 下像一排獠牙）
+        const tip = t > 0.9 ? Math.sqrt(Math.max(0, 1 - ((t - 0.9) / 0.1) ** 2)) : 1;
+        return Math.max(0.004, r0 * (1 - 0.35 * t) * (0.78 + 0.32 * Math.abs(Math.sin(t * L * beads + ph))) * tip);
+      }, nT, nR,
+      { aux: (t) => [0.15 + 0.85 * t, t < 0.1 ? 0.3 : 0, 0, 0] });
+    };
+    for (let k = 0; k < ns; k++) {
+      const a = ((k + 0.6 * jit(k, 1)) / ns) * Math.PI * 2;
+      // 冠缘内外错落（0.86–1.06 倍冠缘半径），起点高低不一，长度短多长少
+      const rr = Rr * lobe(a) * (0.86 + 0.2 * jit(k, 2));
+      const L = 0.6 + 2.5 * Math.pow(jit(k, 3), 1.4), top = y0 + H * Math.cos(thMax) + 0.35 + 0.35 * jit(k, 16);
+      strand(k, a, rr, top, L + 0.2, 0.035 + 0.04 * jit(k, 4));
+    }
+    for (let k = 0; k < ni; k++) {
+      const a = ((k + 0.7 * jit(k, 5)) / ni) * Math.PI * 2, rr = rc * (0.35 + 0.5 * jit(k, 6));
+      strand(k + 300, a, rr, y0 + H * Math.cos(thMax) + 0.2 + 0.5 * (1 - rr / rc), 0.4 + 1.4 * Math.pow(jit(k, 7), 1.5), 0.035 + 0.035 * jit(k, 8));
+    }
   }
   return { B, jets: [], pools: [], bbox: { min: [-hx - 3, -1, -hz - 3], max: [hx + 3, 16, hz + 3] }, center: C };
 }

@@ -159,10 +159,16 @@ const TWIG = {
   shrub: { L: [18, 28], W: 0.4, shape: 'ovate', top: ['#22341a', '#4f6a2c'], bot: ['#56624a', '#7e8a6c'], underP: 0.25, wood: '#4a3f30', gap: [5, 8], ang: [0.4, 1.1], depth: 4, pairs: true },
 };
 
+// r6：各树种叶片尺寸缩放（见 drawTwig）
+const LEAF_K = { huai: 0.55, elm: 0.55, ginkgo: 0.55, wutong: 0.62, peach: 0.72, shrub: 0.8 };
+
 /** 带叶小枝。kind 见 TWIG；blossom 0..1 = 花量 */
 function drawTwig(ctx, cell, rng, kind, blossom = 0) {
   const [ox, oy] = cellXY(cell);
-  const P = TWIG[kind];
+  // r6：叶片按 LEAF_K 缩小、叶距同比加密，小枝多分一级。原叶长约为 2 m 叶卡的 1/15（≈ 12–40 cm），
+  // 比真实叶片大 3 倍，4K 近景树冠读成一笔笔放射状的大笔触；缩小后每张卡是一团细碎的叶
+  const B = TWIG[kind], lk = LEAF_K[kind] ?? 1;
+  const P = { ...B, L: B.L.map((x) => x * lk), gap: B.gap.map((x) => x * lk), depth: B.depth + (lk < 0.7 ? 1 : 0) };
   const twigs = [];
   const grow = (x, y, ang, len, th, depth) => {
     const steps = Math.max(2, Math.ceil(len / 12));

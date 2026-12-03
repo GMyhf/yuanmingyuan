@@ -54,7 +54,7 @@ const DEF = {
     E([0, 0.82, 0.17], [0.045, 0.045, 0.06]), C([0, 0.815, 0.21], [0, 0.79, 0.3], 0.022, 0.004), C([0, 0.86, 0.15], [0, 0.99, 0.07], 0.02, 0.004),
     ...sym((s) => ({ ...E([s * 0.12, 0.42, -0.04], [0.035, 0.12, 0.18]) })),
     C([0, 0.3, -0.16], [0, 0.72, -0.4], 0.04, 0.015), ...sym((s) => C([0, 0.3, -0.15], [s * 0.12, 0.66, -0.38], 0.03, 0.012)),
-    ...sym((s) => C([s * 0.05, 0.22, 0.05], [s * 0.05, 0.02, 0.08], 0.022, 0.018))] }),
+    ...sym((s) => C([s * 0.05, 0.24, 0.05], [s * 0.05, 0.0, 0.08], 0.04, 0.034))] }),
   // 狮子：大圆头 + 卷鬃一圈、短吻、尾卷
   shi: () => ({ prims: [...seatedBody(),
     E([0, 0.78, 0.12], [0.12, 0.12, 0.11]), E([0, 0.75, 0.23], [0.065, 0.05, 0.05]),
@@ -95,11 +95,44 @@ const DEF = {
     E([0, 0.76, 0.03], [0.085, 0.09, 0.085]), C([0, 0.74, 0.09], [0, 0.68, 0.19], 0.035, 0.008),
     ...sym((s) => C([s * 0.08, 0.55, 0.0], [s * 0.08, 0.4, 0.12], 0.03, 0.026)), C([0, 0.3, 0.16], [0, 0.62, 0.16], 0.018, 0.018),
     ...sym((s) => ({ ...C([s * 0.08, 0.56, -0.08], [s * 0.18, 0.88, -0.18], 0.045, 0.015) }))] }),
-  // 仙人骑凤
-  xianren: () => ({ prims: [
-    E([0, 0.15, 0], [0.11, 0.11, 0.22]), C([0, 0.18, 0.18], [0, 0.26, 0.32], 0.035, 0.02), C([0, 0.12, -0.18], [0, 0.28, -0.34], 0.04, 0.015),
-    E([0, 0.32, 0], [0.13, 0.1, 0.13]), C([0, 0.3, 0], [0, 0.62, 0.02], 0.085, 0.065), E([0, 0.72, 0.03], [0.058, 0.065, 0.058]),
-    C([0, 0.77, 0.02], [0, 0.88, -0.02], 0.05, 0.035), ...sym((s) => C([s * 0.08, 0.56, 0.02], [s * 0.04, 0.44, 0.12], 0.028, 0.024))] }),
+  // 仙人骑凤（第 6 轮重塑）：凤（鸡形）水平卵形躯干、挺胸、S 颈、冠与肉垂、收拢的双翼、三束上翘尾羽；
+  // 仙人跨坐其背：袍摆覆背、双腿垂两侧，上身略前倾、宽袖拱手于胸前，圆脸长须，头戴幞头、后垂双带。
+  // 第 5 轮以前是"锥形人身 + 小头"，侧面近看像尖锥。细模网格更密，只用于仙人一件（cell 1/25）。
+  xianren: () => ({ cell: [1 / 12, 1 / 25], box: [[-0.22, -0.03, -0.44], [0.22, 0.93, 0.44]], prims: [
+    // 凤
+    E([0, 0.2, -0.01], [0.115, 0.105, 0.19]),                                         // 躯干
+    E([0, 0.25, 0.13], [0.092, 0.1, 0.09]),                                          // 胸
+    C([0, 0.3, 0.18], [0, 0.43, 0.245], 0.058, 0.04),                                // 颈
+    E([0, 0.47, 0.258], [0.04, 0.046, 0.054]),                                       // 头
+    { ...C([0, 0.468, 0.3], [0, 0.442, 0.37], 0.021, 0.005), k: 0.012 },             // 喙
+    { ...E([0, 0.528, 0.245], [0.015, 0.042, 0.052]), k: 0.015 },                    // 冠
+    { ...E([0, 0.414, 0.292], [0.014, 0.03, 0.018]), k: 0.012 },                     // 肉垂
+    ...sym((s) => ({ ...E([s * 0.034, 0.484, 0.276], [0.012, 0.012, 0.012]), k: 0.008 })),  // 眼
+    ...sym((s) => ({ ...E([s * 0.1, 0.235, -0.04], [0.032, 0.085, 0.175]), k: 0.02 })),     // 双翼（收拢贴体）
+    ...sym((s) => ({ ...C([s * 0.098, 0.215, -0.16], [s * 0.075, 0.27, -0.32], 0.034, 0.01), k: 0.02 })), // 翼尖后掠
+    C([0, 0.2, -0.17], [0, 0.4, -0.33], 0.048, 0.03), { ...C([0, 0.4, -0.33], [0, 0.56, -0.35], 0.03, 0.01), k: 0.02 }, // 中尾羽
+    ...sym((s) => C([s * 0.03, 0.2, -0.16], [s * 0.095, 0.35, -0.32], 0.034, 0.02)),
+    ...sym((s) => ({ ...C([s * 0.095, 0.35, -0.32], [s * 0.12, 0.47, -0.31], 0.02, 0.007), k: 0.02 })),   // 侧尾羽外卷
+    ...sym((s) => C([s * 0.05, 0.12, 0.05], [s * 0.05, 0.0, 0.07], 0.026, 0.02)),   // 足
+    // 仙人
+    E([0, 0.33, -0.03], [0.125, 0.065, 0.13]),                                       // 袍摆覆背
+    ...sym((s) => ({ ...C([s * 0.105, 0.34, 0.02], [s * 0.145, 0.19, 0.1], 0.042, 0.034), k: 0.02 })), // 腿（袍裹，垂在凤翼外侧）
+    ...sym((s) => ({ ...E([s * 0.148, 0.165, 0.12], [0.03, 0.026, 0.05]), k: 0.015 })),             // 靴
+    C([0, 0.36, -0.04], [0, 0.57, -0.015], 0.092, 0.08),                             // 上身
+    E([0, 0.575, -0.015], [0.112, 0.055, 0.072]),                                    // 双肩
+    ...sym((s) => ({ ...C([s * 0.108, 0.565, -0.005], [s * 0.072, 0.48, 0.06], 0.036, 0.04), k: 0.02 })),  // 上臂
+    ...sym((s) => ({ ...E([s * 0.07, 0.445, 0.07], [0.04, 0.056, 0.032]), k: 0.015 })),   // 宽袖下垂
+    { ...E([0, 0.49, 0.085], [0.04, 0.03, 0.03]), k: 0.015 },                         // 拱手
+    { ...C([0, 0.6, -0.012], [0, 0.65, -0.005], 0.034, 0.032), k: 0.02 },            // 颈
+    { ...E([0, 0.708, 0.0], [0.056, 0.066, 0.06]), k: 0.015 },                       // 头
+    { ...E([0, 0.705, 0.058], [0.011, 0.016, 0.013]), k: 0.008 },                    // 鼻
+    ...sym((s) => ({ ...E([s * 0.056, 0.708, -0.004], [0.011, 0.02, 0.013]), k: 0.01 })), // 耳
+    { ...C([0, 0.665, 0.044], [0, 0.585, 0.064], 0.027, 0.009), k: 0.015 },          // 长须
+    { f: (x, y, z) => sd.roundBox(x, y - 0.785, z + 0.006, 0.062, 0.042, 0.068, 0.024), c: [0, 0.785, -0.006], r: 0.1, k: 0.012 }, // 幞头
+    ...sym((s) => ({ ...C([s * 0.05, 0.79, -0.03], [s * 0.15, 0.81, -0.04], 0.014, 0.01), k: 0.01 })),   // 幞头展脚
+    { ...E([0, 0.83, -0.012], [0.038, 0.03, 0.044]), k: 0.02 },                      // 帽顶
+    ...sym((s) => ({ ...C([s * 0.03, 0.785, -0.068], [s * 0.052, 0.65, -0.105], 0.015, 0.009), k: 0.012 })), // 帽带
+  ] }),
   // 垂兽 / 戗兽：张口怒目的龙头 + 双角 + 兽座
   chuishou: () => ({ prims: [
     { f: (x, y, z) => sd.roundBox(x, y - 0.13, z + 0.02, 0.17, 0.13, 0.24, 0.03), c: [0, 0.13, -0.02], r: 0.32 },
@@ -199,9 +232,9 @@ function taoshouSDF() {
 
 // ------------------------------------------------------------------ 网格化 + 缓存
 const _cache = new Map();
-function bake(key, sdf, min, max, cell) {
+function bake(key, sdf, min, max, cell, o = {}) {
   if (_cache.has(key)) return _cache.get(key);
-  const geo = meshSDF(sdf, { min, max, cell, smooth: 1, bandScale: 1.6 });
+  const geo = meshSDF(sdf, { min, max, cell, smooth: o.smooth ?? 1, project: o.project ?? 0, bandScale: 1.6 });
   const mb = new MeshBuilder();
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array;
   const n = P.length / 3;
@@ -213,11 +246,16 @@ function bake(key, sdf, min, max, cell) {
 }
 /** 走兽/仙人/垂兽的缓存几何（高 1）。kind ∈ BEAST_ORDER ∪ {'xianren','chuishou'}；q：0 粗 / 1 细 */
 export function beastMesh(kind, q = 1) {
-  const key = `b5:${kind}:${q}`;
+  const key = `b6:${kind}:${q}`;
   if (_cache.has(key)) return _cache.get(key);
   if (kind === 'chuishou') { const mb = chuishouSlab(q); flatUV(mb); _cache.set(key, mb); return mb; }
   const def = (DEF[kind] || DEF.long)();
-  const mb = bake(key + ':sdf', unionSDF(def.prims, 0.035, def.subs || []), [-0.32, -0.02, -0.5], [0.32, 1.12, 0.45], q ? 1 / 22 : 1 / 14);
+  // 造型可自带网格密度与包围盒（第 6 轮：仙人骑凤更密）
+  // 第 6 轮：走兽 1/22 → 1/18、粗模 1/14 → 1/12（加了投影后同样清楚），省下的三角形抵消仙人与正吻的增量
+  const cell = def.cell ? def.cell[q ? 1 : 0] : (q ? 1 / 18 : 1 / 12);
+  const box = def.box || [[-0.32, -0.02, -0.5], [0.32, 1.12, 0.45]];
+  // 第 6 轮：两遍平滑 + 一次投影回零值面（去掉 surface nets 的折痕与台阶，4K 近景下形体更干净）
+  const mb = bake(key + ':sdf', unionSDF(def.prims, 0.035, def.subs || []), box[0], box[1], cell, { smooth: 2, project: 1 });
   // 第 5 轮：与正吻、垂兽、套兽统一的"琉璃件"语言——每只走兽坐在一块圆边方座上（实物为连烧的筒瓦座）
   const out = new MeshBuilder();
   out.push(); out.rotateY(-Math.PI / 2);
@@ -233,7 +271,7 @@ export function beastMesh(kind, q = 1) {
  *  吻尾涡卷、背鳍、剑把、背兽）分别挤出，吻身与龙头带两级倒角；两面浮雕：怒目（眼眶 + 眼珠）、粗眉、双角、
  *  鳞片、龙爪、尾涡分节。轮廓锐利，4K 近景下读得出五官；三角形约 q1 3.5k / q0 1.2k（第 3 轮 SDF 9.8k / 3.3k）。 */
 export function wenMesh(w = 0.3, q = 1) {
-  const key = `w5:${w.toFixed(2)}:${q}`;
+  const key = `w6:${w.toFixed(2)}:${q}`;
   if (_cache.has(key)) return _cache.get(key);
   const mb = wenSlab(w, q);
   flatUV(mb);
@@ -387,8 +425,44 @@ function crClosed(pts, sub = 2) {
 /** 带状轮廓的逐顶点倒角半径（与 band() 的顶点顺序一致：左侧正序 + 右侧逆序） */
 const bandR = (path, k) => { const r = path.map((p) => p[2] * k); return [...r, ...r.slice().reverse()]; };
 
+/** 点到闭合轮廓的有符号距离（轮廓内为正） */
+function polyDist(pts, x, y) {
+  let d = 1e9, inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [ax, ay] = pts[j], [bx, by] = pts[i];
+    if ((by > y) !== (ay > y) && x < ((ax - bx) * (y - by)) / (ay - by) + bx) inside = !inside;
+    const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey || 1;
+    const k = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
+    d = Math.min(d, Math.hypot(x - ax - ex * k, y - ay - ey * k));
+  }
+  return inside ? d : -d;
+}
+/**
+ * 让 [b0, mb.count) 的浮雕顶点贴合宿主圆边挤出（pillow）的曲面（第 6 轮）：宿主轮廓 pts、半厚 t、倒角 r、中心 zc。
+ * 浮雕本来平贴在 z = ±t 上，靠近轮廓边缘时会悬出倒角面（4K 近景像一根根插在表面的小棍）；
+ * 这里按顶点到轮廓的距离，把它沿 z 压到四分之一圆倒角的实际高度。只改位置，法线保持（浮雕件很小）。
+ */
+function conform(mb, b0, pts, t, r, zc = 0) {
+  const P = mb.P.a;
+  for (let i = b0; i < mb.count; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const d = polyDist(pts, x, y);
+    if (d >= r) continue;
+    const e = Math.max(0, d);
+    const h = t - r + Math.sqrt(Math.max(0, r * r - (r - e) * (r - e)));
+    P[i * 3 + 2] = z + Math.sign(z - zc) * (h - t);
+  }
+}
+/** 沿折线（含半宽）按弧长取点：返回 [x, y, 半宽, tx, ty] */
+function along(path, cum, sq) {
+  let i = 1; while (i < path.length - 1 && cum[i] < sq) i++;
+  const a = path[i - 1], b = path[i], f = Math.max(0, Math.min(1, (sq - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1)));
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+}
+
 /** 正吻（第 5 轮）：各部件用圆边挤出（pillow），吻尾涡卷截面近乎圆管、法线平滑；龙头、吻身倒圆；浮雕全部圆边。
- *  三角形 q1 约 7k / q0 约 2k。 */
+ *  第 6 轮：吻尾分节变薄 + 鳍瓣，吻身鳞片铺满、龙爪放大，浮雕贴合圆边曲面（conform）。三角形 q1 约 8.4k / q0 约 2.7k。 */
 function wenSlab(w, q) {
   const mb = new MeshBuilder();
   const hi = q >= 1, sg = hi ? 2 : 1, sub = hi ? 2 : 1;
@@ -397,13 +471,43 @@ function wenSlab(w, q) {
   pillow(mb, [[-0.42, 0], [0.36, 0], [0.36, 0.06], [0.33, 0.09], [-0.4, 0.09], [-0.42, 0.06]], t + 0.03, 0.018, hi ? 2 : 1);
   // 吻身：轮廓圆顺 + 大圆边
   const body = [[-0.08, 0.08], [0.3, 0.08], [0.315, 0.3], [0.3, 0.55], [0.27, 0.74], [0.18, 0.82], [0.08, 0.87], [-0.06, 0.87], [-0.1, 0.72]];
-  pillow(mb, hi ? crClosed(body, 2) : body, t, t * 0.6, sg);
+  const bodyO = hi ? crClosed(body, 2) : body, bodyR = t * 0.6;
+  pillow(mb, bodyO, t, bodyR, sg);
   // 龙头（比吻身厚）：轮廓轻度圆顺（牙齿仍在），圆边
-  pillow(mb, hi ? crClosed(HEAD, sub) : HEAD, hw, hw * 0.45, sg, { sharp: 0.1 });
-  // 吻尾：自吻身顶部向上、再向外翻卷成涡；截面近乎圆管（倒角半径 = 0.92 × 半宽）
+  const headO = hi ? crClosed(HEAD, sub) : HEAD, headR = hw * 0.45;
+  pillow(mb, headO, hw, headR, sg, { sharp: 0.1 });
+  // 吻尾：自吻身顶部向上、再向外翻卷成涡；截面近乎圆管（倒角半径 = 0.92 × 半宽）。
+  // 第 6 轮：分四节、逐节变薄（0.42w → 0.22w），前一节的圆端压在后一节上，读成节节外卷的尾；
+  // 原来整条等厚，卷尾末端成了一块又高又薄的竖板，节棱是平贴的细条、在圆面上悬空。
   const tp = [[0.04, 0.8, 0.14], [0.02, 0.95, 0.12], [0.14, 1.07, 0.1], [0.32, 1.04, 0.088], [0.415, 0.89, 0.078], [0.35, 0.745, 0.068], [0.21, 0.72, 0.056], [0.14, 0.81, 0.046], [0.19, 0.9, 0.036], [0.27, 0.88, 0.026]];
-  const tail = crSpline(tp, hi ? 5 : 3);
-  pillow(mb, band(tail), w * 0.42, bandR(tail, 0.92), hi ? 3 : 2);
+  const tsub = hi ? 4 : 3;
+  const tail = crSpline(tp, tsub);
+  {
+    const N = tail.length, cuts = [0, 0.32, 0.56, 0.78, 1].map((f) => Math.round(f * (N - 1))), tk = [0.42, 0.35, 0.28, 0.22];
+    for (let c = 0; c < 4; c++) {
+      const seg = tail.slice(cuts[c], Math.min(N, cuts[c + 1] + (c < 3 ? 2 : 1)));
+      pillow(mb, band(seg), w * tk[c], bandR(seg, 0.92), 2);
+    }
+  }
+  // 吻尾鳍瓣（第 6 轮）：卷尾第一圈外缘一排后掠的火焰形鳍瓣，比卷尾薄，自卷尾圆边里长出
+  {
+    const cum = [0]; for (let i = 1; i < tail.length; i++) cum.push(cum[i - 1] + Math.hypot(tail[i][0] - tail[i - 1][0], tail[i][1] - tail[i - 1][1]));
+    const s0 = cum[tsub * 1] + 0.02, s1 = cum[tsub * 5], nL = hi ? 8 : 6, ds = (s1 - s0) / nL;
+    const off = (sq, k, lean = 0) => { const [x, y, hwid, tx, ty] = along(tail, cum, sq); const d = hwid * k[0] + (k[1] || 0); return [x - ty * d - tx * lean, y + tx * d - ty * lean]; };
+    const outer = [], inner = [];
+    for (let j = 0; j < nL; j++) {
+      const sa = s0 + j * ds, L = 0.035 + 0.25 * along(tail, cum, sa + ds * 0.4)[2];
+      // 一瓣：自根部鼓出、尖端向卷尾根部后掠的火焰形（凸轮廓，尖角保留）
+      outer.push(off(sa, [0.8]));
+      if (hi) outer.push(off(sa + ds * 0.2, [1.0, L * 0.55], ds * 0.25));
+      outer.push(off(sa + ds * 0.32, [1.0, L], ds * 0.9));                  // 鳍尖
+      if (hi) outer.push(off(sa + ds * 0.62, [1.0, L * 0.62], ds * 0.2));
+      outer.push(off(sa + ds * 0.9, [1.0, L * 0.18], 0));
+    }
+    outer.push(off(s1, [0.75]));
+    for (let k = 0; k <= nL; k++) inner.push(off(s1 - k * ds, [0.25]));
+    pillow(mb, [...outer, ...inner], w * 0.12, 0.016, 1, { sharp: 0.5 });
+  }
   // 背鳍（外侧一排锯齿，尖角保留）
   const fin = [[0.24, 0.2]];
   for (let i = 0; i < 6; i++) { const y = 0.22 + i * 0.09; fin.push([0.29, y], [0.405 - i * 0.01, y + 0.075], [0.3, y + 0.06]); }
@@ -421,38 +525,51 @@ function wenSlab(w, q) {
     mb.pop();
   }
   // 两面：眼、眉、角、鼻、须
-  domeZ(mb, -0.31, 0.6, hw - 0.01, 0.066, 0.038, hi ? 14 : 6);
-  domeZ(mb, -0.315, 0.6, hw + 0.024, 0.03, 0.026, hi ? 10 : 5);
+  domeZ(mb, -0.31, 0.6, hw - 0.01, 0.066, 0.038, hi ? 11 : 6);
+  domeZ(mb, -0.315, 0.6, hw + 0.024, 0.03, 0.026, hi ? 8 : 5);
+  let b0 = mb.count;
   reliefR(mb, hi ? crClosed(BROW, 2) : BROW, hw - 0.01, 0.045, 0.03, hi ? 2 : 1);
+  conform(mb, b0, headO, hw, headR);
   const horn = [[-0.14, 0.7], [-0.05, 0.735], [0.1, 0.86], [0.17, 0.94], [0.11, 0.92], [0.0, 0.84], [-0.13, 0.765]];
   for (const s of [1, -1]) pillow(mb, horn, 0.03, 0.026, hi ? 2 : 1, { zc: s * (hw * 0.55 + 0.02), sharp: 0.2 });
   if (hi) {
+    b0 = mb.count;
     reliefR(mb, crClosed(NOSTRIL, 2), hw - 0.01, 0.03, 0.022);
     reliefR(mb, crClosed(WHISKER, 2), hw - 0.01, 0.026, 0.018);
     // 上唇线、下颚线（细棱）
     const lip = crSpline([[-0.6, 0.56, 0.009], [-0.48, 0.5, 0.009], [-0.3, 0.47, 0.008], [-0.16, 0.45, 0.005]], 3);
     reliefR(mb, band(lip), hw - 0.008, 0.016, bandR(lip, 0.9));
-    const jaw = crSpline([[-0.54, 0.24, 0.009], [-0.4, 0.2, 0.009], [-0.22, 0.18, 0.006]], 3);
+    const jaw = crSpline([[-0.51, 0.265, 0.009], [-0.38, 0.235, 0.009], [-0.22, 0.215, 0.006]], 3);
     reliefR(mb, band(jaw), hw - 0.008, 0.016, bandR(jaw, 0.9));
-    // 鳞片：吻身两面，错行排列的半圆鳞
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
-      const cx = 0.07 + c * 0.075 + (r % 2) * 0.037, cy = 0.8 - r * 0.065;
-      if (cx > 0.27 || cy < 0.6) continue;
-      const sc = []; for (let k = 0; k <= 6; k++) { const a = Math.PI * (k / 6); sc.push([cx + Math.cos(a) * 0.032, cy - Math.sin(a) * 0.03]); }
-      reliefR(mb, sc, t - 0.006, 0.016, 0.012);
+    conform(mb, b0, headO, hw, headR);
+    // 吻身两面（第 6 轮加深）：错行鱼鳞铺满龙头以外的吻身（原来只有顶部 9 片、凸起 0.016），凸起 0.024，
+    // 贴合吻身圆边；龙爪加厚。
+    b0 = mb.count;
+    for (let r = 0; r < 13; r++) for (let c = 0; c < 6; c++) {
+      const cx = -0.03 + c * 0.064 + (r % 2) * 0.032, cy = 0.84 - r * 0.056;
+      if (polyDist(HEAD, cx, cy) > -0.04) continue;                       // 龙头（更厚）盖住的部分
+      if (polyDist(bodyO, cx, cy) < 0.035) continue;                      // 太靠轮廓
+      if (cx > 0.04 && cx < 0.29 && cy > 0.41 && cy < 0.66) continue;     // 龙爪
+      // 鳞片：下缘半圆、上缘微拱；凸起由上缘（齐平）到下缘（0.024）渐增，鳞鳞相压
+      const sc = []; for (let k = 0; k <= 6; k++) { const a = Math.PI * (k / 6); sc.push([cx + Math.cos(a) * 0.034, cy + 0.012 - Math.sin(a) * 0.036]); }
+      sc.push([cx - 0.017, cy + 0.02], [cx + 0.017, cy + 0.02]);
+      const s0 = mb.count;
+      reliefR(mb, sc.slice(0, 7).concat([sc[8], sc[7]]), t - 0.006, 0.024, 0.014, 1);
+      const P = mb.P.a, zb = t - 0.006;
+      for (let i = s0; i < mb.count; i++) { const az = Math.abs(P[i * 3 + 2]); if (az > zb) { const f = Math.max(0.12, Math.min(1, (cy + 0.02 - P[i * 3 + 1]) / 0.05)); P[i * 3 + 2] = Math.sign(P[i * 3 + 2]) * (zb + (az - zb) * f); } }
     }
     // 龙爪：前臂 + 三趾（截面圆）
-    const arm = crSpline([[0.26, 0.62, 0.032], [0.17, 0.56, 0.03], [0.1, 0.5, 0.026]], 3);
-    reliefR(mb, band(arm), t - 0.01, 0.036, bandR(arm, 0.9));
-    for (let k = -1; k <= 1; k++) { const toe = [[0.11, 0.5, 0.018], [0.05 + k * 0.01, 0.47 + k * 0.035, 0.012], [0.02 + k * 0.02, 0.45 + k * 0.05, 0.004]]; reliefR(mb, band(toe), t - 0.01, 0.032, bandR(toe, 0.9)); }
-    // 尾涡分节棱：横跨卷尾的圆棱
-    for (let i = 4; i < tail.length - 4; i += 4) {
-      const a = tail[i - 1], b = tail[i + 1], p = tail[i];
-      let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
-      const r = p[2] * 0.8;
-      const rib = [[p[0] - ty * r, p[1] + tx * r, 0.009], [p[0] + ty * r, p[1] - tx * r, 0.009]];
-      reliefR(mb, band(rib), w * 0.42 - 0.012, 0.018, 0.008, 1);
+    // 龙爪（第 6 轮放大）：粗壮前臂自外缘斜伸、肘后一撮毛，掌心 + 三趾张开抓向吻身
+    const arm = crSpline([[0.27, 0.64, 0.04], [0.2, 0.58, 0.043], [0.14, 0.53, 0.038]], 3);
+    reliefR(mb, band(arm), t - 0.01, 0.05, bandR(arm, 0.85));
+    pillow(mb, crClosed([[0.255, 0.6], [0.29, 0.56], [0.27, 0.6], [0.29, 0.62]], 2), 0.012, 0.008, 1, { zc: t + 0.012 });
+    pillow(mb, crClosed([[0.24, 0.61], [0.285, 0.555], [0.265, 0.6], [0.285, 0.625]], 2), 0.012, 0.008, 1, { zc: -t - 0.012 });
+    domeZ(mb, 0.125, 0.515, t - 0.012, 0.045, 0.045, 8);
+    for (let k = -1; k <= 1; k++) {
+      const toe = [[0.12, 0.51, 0.022], [0.07 + k * 0.004, 0.5 + k * 0.04, 0.016], [0.04 + k * 0.012, 0.475 + k * 0.07, 0.008]];
+      reliefR(mb, band(crSpline(toe, 2)), t - 0.01, 0.044, bandR(crSpline(toe, 2), 0.9));
     }
+    conform(mb, b0, bodyO, t, bodyR);
   }
   return mb;
 }
@@ -515,7 +632,7 @@ function chuishouSlab(q) {
   pillow(mb, [[-0.36, 0], [0.3, 0], [0.3, 0.2], [0.26, 0.24], [-0.32, 0.24], [-0.36, 0.2]], 0.2, 0.025, hi ? 2 : 1);
   // 龙头：正吻龙头轮廓整体上移、外移
   const H2 = HEAD.map(([x, y]) => [x * 0.95 + 0.22, y * 0.95 + 0.14]);
-  pillow(mb, H2, hw, hw * 0.5, sg, { sharp: 0.1 });
+  pillow(mb, H2, hw, hw * 0.5, 1, { sharp: 0.1 });   // 第 6 轮：倒角 1 段（远看无差，省三角形给仙人、正吻）
   // 后颈与鬃卷（向后上方的一排卷）
   const neck = [[0.18, 0.2], [0.3, 0.24], [0.33, 0.5], [0.3, 0.74], [0.2, 0.86], [0.12, 0.8], [0.2, 0.5]];
   pillow(mb, hi ? crClosed(neck, 2) : neck, hw * 0.8, hw * 0.45, 1);

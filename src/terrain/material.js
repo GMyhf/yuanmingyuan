@@ -195,6 +195,9 @@ if (outside > 0.0) {
   float crown = 1.0 - smoothstep(0.35, 0.65, cr.x);
   vec3 vcol = mix(vec3(0.034, 0.052, 0.024), vec3(0.05, 0.068, 0.032), cr.z) * (0.75 + 0.35 * crown);
   vcol = mix(vcol, vec3(0.028, 0.045, 0.02), smoothstep(0.5, 0.7, treesN) * 0.5);
+#ifdef USE_FOG
+  vcol *= 1.0 + uFolFar.x * smoothstep(uFolFar.y, uFolFar.z, dist);
+#endif
   float vm = village * mix(crown, 1.0, smoothstep(0.4, 0.9, village)) * mix(1.0, 0.6 + 0.4 * crown, 1.0 - fMid);
   crop = mix(crop, mix(vec3(0.09, 0.085, 0.07), vcol, 0.4 + 0.6 * crown), vm);
   // r4：园外林地——大片连贯的杂木林（离园越远越多），北望镜头 2、3 里 1–5 km 的平原读成"林地 + 田块 + 村落"
@@ -211,8 +214,12 @@ if (outside > 0.0) {
   if (wood > 0.0) {
     vec3 wc = cgVoronoi2(xz / 6.0 + 2.7);
     float wcr = 1.0 - smoothstep(0.3, 0.75, wc.x);
-    vec3 wcol = mix(vec3(0.028, 0.044, 0.021), vec3(0.046, 0.062, 0.029), wc.z) * (0.62 + 0.45 * wcr);
-    wcol = mix(wcol, vec3(0.024, 0.04, 0.02), smoothstep(0.55, 0.75, treesN) * 0.5);
+    // 修补：林地树冠底色提亮约 25%（原值在镜头 11 读成黑色团块），并与立体树一样按距离补偿（ATMO.uFolFar）
+    vec3 wcol = mix(vec3(0.036, 0.055, 0.026), vec3(0.057, 0.076, 0.035), wc.z) * (0.66 + 0.42 * wcr);
+    wcol = mix(wcol, vec3(0.031, 0.049, 0.024), smoothstep(0.55, 0.75, treesN) * 0.5);
+#ifdef USE_FOG
+    wcol *= 1.0 + uFolFar.x * smoothstep(uFolFar.y, uFolFar.z, dist);
+#endif
     crop = mix(crop, wcol, wood * mix(1.0, 0.9 + 0.1 * wcr, fMid));
   }
   // 树行：沿田块长边的防护林带

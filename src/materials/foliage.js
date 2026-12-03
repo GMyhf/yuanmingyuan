@@ -80,6 +80,10 @@ c *= 1.0 + uVar * (vgR - 0.5) * 0.5;
 float vgWv = cgVnoise2(cgP.xz * 0.013 + vec2(cgSeed * 3.7, 0.0));
 c = mix(c, c * uDryTint, smoothstep(0.45, 0.95, vgWv) * 0.6 * uVar);
 c *= (0.88 + 0.24 * cgSeed) * uGain;
+#ifdef USE_FOG
+// 远景树冠补偿（ATMO.uFolFar）：远处 LOD 没有近景受光叶梢，平均反照率偏低，按距离提亮
+c *= 1.0 + uFolFar.x * smoothstep(uFolFar.y, uFolFar.z, length(cameraPosition - cgP));
+#endif
 if (uRelief > 0.0) c *= mix(1.0, 0.55 + 0.75 * vgRelief(cgO + cgSeed * 13.7, vFol.z), uRelief);
 diffuseColor.rgb = c;
 `;
@@ -105,6 +109,10 @@ roughnessFactor = clamp(roughnessFactor - 0.12 * vFol.y, 0.3, 1.0);
 
 const FOL_AO = /* glsl */ `
 cgAO = mix(0.52, 1.0, clamp(vFol.x, 0.0, 1.0)) * uAmb;
+#ifdef USE_FOG
+// 远处冠内 AO 放松（远级 LOD 叶团少、冠隙看不见，AO 再乘上去整团发黑）
+cgAO = mix(cgAO, uAmb, uFolFar.w * smoothstep(uFolFar.y, uFolFar.z, length(cameraPosition - cgP)));
+#endif
 // foliage: rough, sub-pixel leaves → much weaker sky reflection than a smooth surface
 reflectedLight.indirectSpecular *= 0.3 * cgAO;
 // 叶片卡片的边缘法线在逆光时会产生白色闪点：直射高光压到很弱

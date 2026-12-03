@@ -36,6 +36,10 @@ export const ATMO = {
   uCloudShadow: { value: 0.0 },
   tCloudShadow: { value: stableTexture(Object.assign(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), { needsUpdate: true })) },
   uCloudShadowBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+  // 远景树冠补偿（vegetation 的 foliage 材质读取；地形林地树冠纹理同步）：x = 反照率增益（距离权重 1 处 ×(1+x)），
+  // y/z = 渐入起止距离（m），w = 远处冠内 AO 放松比例。远处的 L2/L3 叶团与 billboard 没有近景叶片卡片的受光梢，
+  // 冠内 AO、背光面与远级联阴影叠在一起，平均下来比同树近看暗得多（镜头 11 读成黑块）；按距离把它补回来。
+  uFolFar: { value: new THREE.Vector4(0.3, 700, 2500, 0.5) },
   uHazeColor: { value: new THREE.Color(1.28, 1.55, 2.0) },           // ambient sky in-scatter (pale horizon, refs ≈ #dfe3e8)
   uExtinction: { value: new THREE.Vector3(0.62, 0.85, 1.25) },        // per-channel extinction weights (rayleigh-ish)
   // mist: low, dense, white layer (valleys, waterfalls, lagoon)
@@ -58,6 +62,7 @@ uniform vec3 uHaze;
 uniform vec2 uHazeFar;
 uniform vec2 uHazeLow;
 uniform vec4 uHazePlain;
+uniform vec4 uFolFar;
 uniform vec3 uHazeColor;
 uniform vec3 uExtinction;
 uniform vec3 uMist;

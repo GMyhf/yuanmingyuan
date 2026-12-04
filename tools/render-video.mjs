@@ -145,7 +145,7 @@ async function renderAttempt(server, setBrowser) {
   });
   setBrowser(browser);
   const page = await browser.newPage();
-  page.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !t.includes('Failed to load resource')) console.log('[page:error]', t); });
+  page.on('console', (m) => { const t = m.text(); if (m.type() === 'error' && !t.includes('Failed to load resource')) console.log('[page:error]', t); else if (t.startsWith('[lod]')) console.log(t); });
   page.on('pageerror', (e) => console.log('[page:error]', e.message));
   const qs = new URLSearchParams({ quality: QUALITY, w: String(W), h: String(H), mode: 'still', shot: '1' });
   const t0 = Date.now();

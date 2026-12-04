@@ -122,6 +122,7 @@ export class VegSystem {
   resetHistory() { for (const v of this.variants) if (v.lastLod) v.lastLod.fill(-1); }
 
   maybeUpdate(camera = this.engine.camera) {
+    if (this.engine.lodLocked) return false; // 成片：整段运镜锁定 LOD（engine.lockLod）
     const c = camera;
     const key = [c.position.x, c.position.y, c.position.z, c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w, c.fov];
     if (this.lastCam) {
@@ -170,6 +171,14 @@ export class VegSystem {
     cam2.updateMatrixWorld(true);
     _pm.multiplyMatrices(cam2.projectionMatrix, cam2.matrixWorldInverse);
     _frustum.setFromProjectionMatrix(_pm);
+    // 成片锁定 LOD 时：视锥取整段运镜各采样机位的并集（分级仍按 camera 的距离）
+    const frs = [_frustum];
+    for (const lc of this.lockCams || []) {
+      const q = lc.clone(); q.fov = Math.min(170, lc.fov * 1.12); q.aspect = lc.aspect * 1.04; q.near = 0.1; q.far = 40000;
+      q.updateProjectionMatrix(); q.updateMatrixWorld(true);
+      frs.push(new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(q.projectionMatrix, q.matrixWorldInverse)));
+    }
+    const hitAny = (s) => { for (const f of frs) if (f.intersectsSphere(s)) return true; return false; };
     const focalPx = (this.engine.height * 0.5) / Math.tan((c.fov * Math.PI) / 360);
     const sun = ATMO.uSunDir.value;
     const sy = Math.max(0.12, sun.y);
@@ -187,13 +196,13 @@ export class VegSystem {
         const x = v.ctr[i * 4], y = v.ctr[i * 4 + 1], z = v.ctr[i * 4 + 2], h = v.ctr[i * 4 + 3];
         const r = h * 0.5 + 1.5;
         _sph.center.set(x, y, z); _sph.radius = r;
-        let vis = _frustum.intersectsSphere(_sph);
+        let vis = hitAny(_sph);
         if (!vis) {
           // shadow volume: from the crown away from the sun down to the ground
           const L = Math.min(220, (h * 0.6) / sy);
           _sph.center.set(x - sun.x * L * 0.5, y - sun.y * L * 0.5, z - sun.z * L * 0.5);
           _sph.radius = r + L * 0.5;
-          vis = _frustum.intersectsSphere(_sph);
+          vis = hitAny(_sph);
           if (vis) {
             // only near trees can cast meaningful shadows into view
             const d = Math.hypot(x - cx, y - cy, z - cz);

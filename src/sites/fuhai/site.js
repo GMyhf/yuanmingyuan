@@ -125,7 +125,14 @@ export async function buildFuhai(engine) {
     for (const t of toggles) t.sets.far.visible = false;
     engine.onShot(() => apply(engine.camera.position));
     let last = -1;
-    engine.onUpdate((tm) => { if (tm - last > 0.25 || tm < last) { last = tm; apply(engine.camera.position); } });
+    engine.onUpdate((tm) => { if (engine.lodLocked) return; if (tm - last > 0.25 || tm < last) { last = tm; apply(engine.camera.position); } });
+    // 成片锁定：整段运镜中任一机位进入近景范围就用近景版
+    engine.onLodLock?.((cam, cams) => {
+      for (const t of toggles) {
+        const near = cams.some((c) => t.box.distanceToPoint(c.position) < NEAR_D);
+        t.sets.near.visible = near; t.sets.far.visible = !near;
+      }
+    });
     timing.cells = cells.size;
   }
   engine.registry.fuhai = {

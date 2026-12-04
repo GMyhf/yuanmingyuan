@@ -23,6 +23,7 @@ def pluck(freq, dur, amp=0.3, bright=0.5, decay=0.996):
     """Karplus-Strong 拨弦，按周期分块向量化。"""
     n = int(dur * SR); P = max(2, int(round(SR / freq)))
     buf = rng.uniform(-1, 1, P)
+    buf -= buf.mean()  # 去直流：KS 的平均滤波对直流增益为 1，不去会留下慢衰减的次声偏移
     # 拨弦位置与亮度：先低通一次初始噪声
     for _ in range(int((1 - bright) * 4)): buf = 0.5 * (buf + np.roll(buf, 1))
     out = np.empty(n + P); out[:P] = buf
@@ -47,11 +48,13 @@ def add(sig, t0, pan=0.0):
     gl = np.cos((pan + 1) * np.pi / 4); gr = np.sin((pan + 1) * np.pi / 4)
     L[s:e] += sig[:e - s] * gl; R[s:e] += sig[:e - s] * gr
 
-# —— 低音持续音（宫、徵），缓慢起伏 ——
+# —— 持续音（宫、徵），缓慢起伏 ——
+# v2：原版用 D2/A2（73/110 Hz），60–120 Hz 占全曲能量约 76%，在手机/耳机上低频轰鸣。
+# 改为 D3/A3/D4（147/220/294 Hz）并整体降约 14 dB，只作衬底；旋律成为主体。
 t = np.arange(N) / SR
 swell = 0.5 - 0.5 * np.cos(2 * np.pi * t / 16.0)
-drone = (np.sin(2 * np.pi * hz(38) * t) * 0.05 + np.sin(2 * np.pi * hz(45) * t + 1.3) * 0.035
-         + np.sin(2 * np.pi * hz(50) * t * 1.0015) * 0.02) * (0.55 + 0.45 * swell)
+drone = (np.sin(2 * np.pi * hz(50) * t) * 0.010 + np.sin(2 * np.pi * hz(57) * t + 1.3) * 0.007
+         + np.sin(2 * np.pi * hz(62) * t * 1.0015) * 0.004) * (0.55 + 0.45 * swell)
 fade = np.minimum(1, t / 4.0) * np.minimum(1, (DUR - t) / 5.0)
 L += drone * fade; R += drone * fade
 
@@ -91,6 +94,14 @@ def reverb(x, seed, t60=3.2, mix=0.32):
     return (1 - mix) * x + mix * wet
 
 L = reverb(L, 1); R = reverb(R, 2)
+
+# —— 高通（约 40 Hz，频域平滑过渡）：去掉次声与残余直流 ——
+def highpass(x, fc=40.0):
+    m = 1 << int(np.ceil(np.log2(len(x))))
+    X = np.fft.rfft(x, m); f = np.fft.rfftfreq(m, 1 / SR)
+    g = 1 / np.sqrt(1 + (fc / np.maximum(f, 1e-3)) ** 8)  # 4 阶巴特沃斯幅频
+    return np.fft.irfft(X * g, m)[: len(x)]
+L = highpass(L); R = highpass(R)
 peak = max(np.abs(L).max(), np.abs(R).max())
 L, R = L / peak * 0.89, R / peak * 0.89
 pcm = (np.stack([L, R], 1) * 32767).astype('<i2')

@@ -173,7 +173,46 @@ export class Engine {
   }
 
   // ------------------------------------------------------------------ shots
+  /**
+   * 成片：锁定一段运镜内所有随相机变化的 LOD 与剔除，运镜中不再跳档（植被分级、THREE.LOD、福海近/远版本、实例剔除）。
+   * cams：这一段的若干采样机位 [{pos, target, fov, roll?}]；lodIdx：选档用的机位（一般取离目标最近的，细节最高）。
+   * 选档按 lodIdx 机位；视锥剔除取所有采样机位的并集（运镜中画面边缘不会缺东西）。下一次 applyShot 自动解锁。
+   */
+  lockLod(cams, lodIdx = 0) {
+    this.unlockLod();
+    const cam = this.camera;
+    const cs = cams.map((c) => {
+      const o = cam.clone();
+      o.fov = c.fov ?? cam.fov; o.position.set(...c.pos); o.up.set(0, 1, 0);
+      o.lookAt(c.target[0], c.target[1], c.target[2]);
+      if (c.roll) o.rotateZ((c.roll * Math.PI) / 180);
+      o.updateProjectionMatrix(); o.updateMatrixWorld(true);
+      return o;
+    });
+    const lc = cs[lodIdx] || cs[0];
+    this.instCull?.release();
+    cam.fov = lc.fov; cam.position.copy(lc.position); cam.quaternion.copy(lc.quaternion);
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    this.lodLockCams = cs;
+    for (const fn of this.lodLockHooks || []) fn(lc, cs);
+    this.scene.traverse((o) => { if (o.isLOD) { o.update(lc); o.autoUpdate = false; } });
+    this.lodLocked = true;
+    if (this.instCull?.enabled) {
+      const csm = this.lighting.csm, far = Math.min(cam.far, csm.maxFar);
+      this.instCull.apply(SUN.dir, (csm.breaks || []).map((b) => b * far), cs);
+    }
+    const st = this.instCull?.stats;
+    console.log(`[lod] shot ${this.shot?.id ?? '-'} 锁定：${cs.length} 个采样机位，按第 ${lodIdx} 个选档` + (st ? `；实例剔除 ${st.before} → ${st.after}` : ''));
+  }
+  unlockLod() {
+    if (!this.lodLocked) return;
+    this.lodLocked = false; this.lodLockCams = null;
+    this.scene.traverse((o) => { if (o.isLOD) o.autoUpdate = true; });
+  }
+  onLodLock(fn) { (this.lodLockHooks ||= []).push(fn); }
+
   applyShot(shotIn) {
+    this.unlockLod();
     this.instCull?.release();
     // merge the per-shot look (src/world/looks.js) under any explicit overrides on the shot
     const look = LOOKS[shotIn.id] || {};

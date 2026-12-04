@@ -122,14 +122,21 @@ export class InstanceCuller {
   }
 
   /** applyShot 之后调用 */
-  apply(sunDir, breaks = null) {
+  /** extraCams：成片锁定 LOD 时整段运镜的采样机位，视锥取并集（选粗模仍按当前相机） */
+  apply(sunDir, breaks = null, extraCams = null) {
     if (!this.enabled) return;
     const t0 = performance.now();
     const eng = this.engine, cam = eng.camera;
     cam.updateMatrixWorld(true);
     const far = Math.min(cam.far, this.maxFar);
     const pc = new THREE.PerspectiveCamera(Math.min(170, cam.fov * this.widen), cam.aspect * this.widen, cam.near, far);
-    const fr = new THREE.Frustum().setFromProjectionMatrix(_m.multiplyMatrices(pc.projectionMatrix, cam.matrixWorldInverse));
+    const frs = [new THREE.Frustum().setFromProjectionMatrix(_m.multiplyMatrices(pc.projectionMatrix, cam.matrixWorldInverse))];
+    for (const c of extraCams || []) {
+      const q = new THREE.PerspectiveCamera(Math.min(170, c.fov * this.widen), cam.aspect * this.widen, cam.near, far);
+      c.updateMatrixWorld(true);
+      frs.push(new THREE.Frustum().setFromProjectionMatrix(_m.multiplyMatrices(q.projectionMatrix, c.matrixWorldInverse)));
+    }
+    const hitAny = (s) => { for (const f of frs) if (f.intersectsSphere(s)) return true; return false; };
     const d = sunDir.clone().normalize();
     const dy = Math.max(0.05, d.y);
     const camPos = cam.position.clone(), fwd = new THREE.Vector3();
@@ -165,7 +172,7 @@ export class InstanceCuller {
         const t = Math.min(1500, Math.max(0, top) / dy);
         _s.center.addScaledVector(d, -t * 0.5);
         _s.radius += t * 0.5;
-        if (fr.intersectsSphere(_s)) {
+        if (hitAny(_s)) {
           keep.push(i);
           depth.push((cx - camPos.x) * fwd.x + (cy - camPos.y) * fwd.y + (cz - camPos.z) * fwd.z);
           spheres.push(cx, cy, cz, r);

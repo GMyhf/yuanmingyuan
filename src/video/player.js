@@ -19,7 +19,17 @@ export function setupVideo(engine, SHOTS) {
   window.__renderVideoFrame = async (si, frame, spp = 8, timeShift = 0) => {
     const seg = segs[si];
     const shot = shotById(seg.shot);
-    if (current !== si) { engine.applyShot(shot); current = si; }
+    if (current !== si) {
+      engine.applyShot(shot);
+      // 锁定整段运镜的 LOD：选档按离目标最近的机位（细节最高），剔除取各采样机位视锥的并集
+      const cams = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((u) => ({ ...cameraAt(shot, seg, u), roll: shot.roll }));
+      // dolly 会把机位和目标点一起平移，所以按到定稿构图目标点（shot.target）的距离选
+      const T0 = shot.target, dist = (c) => Math.hypot(c.pos[0] - T0[0], c.pos[1] - T0[1], c.pos[2] - T0[2]);
+      let li = 4;
+      cams.forEach((c, k) => { if (dist(c) < dist(cams[li]) - 1e-3) li = k; });
+      engine.lockLod(cams, li);
+      current = si;
+    }
     const cam = engine.camera;
     const gl = engine.renderer.getContext();
     engine.ensurePatched();

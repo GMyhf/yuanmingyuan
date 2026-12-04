@@ -22,6 +22,10 @@ function hookSystem(engine, sys) {
     console.log(`[vegetation] shot LOD: drawn ${s.drawn}/${s.instances} instances, ~${(s.tris / 1e6).toFixed(2)} M tris (LOD scale ${s.lodScale}), ${s.updateMs} ms`);
   });
   engine.onUpdate((t) => { WIND.uWindTime.value = t; sys.maybeUpdate(engine.camera); });
+  // 成片：整段运镜锁定一次（选档按最近机位，视锥取整段并集）
+  engine.onLodLock?.((cam, cams) => {
+    sys.lockCams = cams; sys.resetHistory(); sys.update(cam); sys.lockCams = null;
+  });
   engine.registry.vegetation = sys;
 }
 

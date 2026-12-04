@@ -61,12 +61,12 @@ export function buildBamboo(seed) {
         const up = v3.norm([out[0], rS.range(-0.5, 0.35), out[2]]);
         const side = rotAxis(perp(up), up, rS.random() * Math.PI * 2);
         const sz = rS.range(1.0, 1.5) * sizeK;
-        const rect = cellRect(LEAF.bamboo[Math.floor(rS.random() * LEAF.bamboo.length)], GRID, 0);
+        const rect = cellRect(LEAF.bamboo[Math.floor(rS.random() * LEAF.bamboo.length)], GRID, 0.03); // r8：uv 内缩，卡边不越界采到邻格
         const rnd = rS.random();
         addCard(gb, v3.mad(p, up, -0.05), up, side, sz * 0.9, sz, rect,
           (q) => v3.norm(v3.add(v3.mul(bentAt(q), 0.75), v3.mul(up, 0.25))),
           (q, s) => [clamp(ao(q) * (0.65 + 0.35 * s), 0.08, 1), s * 0.7, rnd, sway(q) + 0.3 * s],
-          rS.range(0.05, 0.2), rS.chance(0.5));
+          (rS.range(0.05, 0.2), 0), rS.chance(0.5)); // r8：平面卡（弯折卡掠射淡出时只溶掉一段，留下直边碎片）；随机数照取，丛形不变
       }
     }
   }

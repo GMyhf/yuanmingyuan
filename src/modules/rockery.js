@@ -10,7 +10,7 @@ import { loadLibrary } from '../rockery/library.js';
 import { RockBatch } from '../rockery/batch.js';
 import { revetment, taihuGroup, yellowBand, steps, shoreCluster, yellowPile } from '../rockery/compose.js';
 import { buildWorldRockery } from '../rockery/world.js';
-import { buildCloseHeroes } from '../rockery/close.js';
+import { buildCloseHeroes, heroGeo, heroMaterial, HEROES } from '../rockery/close.js';
 import { proceduralMaterial } from '../core/materials.js';
 
 export async function build(engine) {
@@ -89,6 +89,7 @@ export async function test(engine) {
     await buildWorld(engine);
     return { views: WORLD_VIEWS };
   }
+  if (engine.params.get('hero')) return testHero(engine);
   const t0 = performance.now();
   const lib = await loadLibrary(engine.quality.name);
   const batch = new RockBatch(lib);
@@ -132,3 +133,28 @@ export async function test(engine) {
   };
 }
 const lerp = (a, b, t) => a + (b - a) * t;
+
+// 第 8 轮：近景太湖石精模检视（?test=rockery&params=hero=1）：镜头 14 的三块石头并排立在水里
+function testHero(engine) {
+  testTerrain(engine);
+  const H = HEROES[0];
+  const mat = heroMaterial();
+  const xs = [-2.2, 0.6, 2.6];
+  H.rocks.forEach((r, i) => {
+    const t0 = performance.now();
+    const geo = heroGeo(H, i);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(xs[i], -0.85, 10.5 + (i === 0 ? 0 : 0.8));
+    m.rotation.y = -geo.userData.faceAng + (i - 1) * 0.3;
+    engine.add(m, { castShadow: true, receiveShadow: true });
+    console.log(`[rockery] hero ${i} ${r[0]} ${r[1]} m：${(geo.index.count / 3e3).toFixed(0)} k 三角形，${Math.round(performance.now() - t0)} ms`);
+  });
+  return {
+    views: [
+      { pos: [0.4, 0.9, 18.5], target: [0.2, 0.9, 10.5], fov: 45 },     // 0 人眼贴水，正面
+      { pos: [-4.5, 1.2, 14.5], target: [-1.8, 1.3, 10.5], fov: 40 },   // 1 峰石近看（侧逆光）
+      { pos: [-2.0, 1.4, 13.2], target: [-2.2, 1.2, 10.5], fov: 45 },   // 2 峰石 3 m 特写
+      { pos: [5.5, 1.0, 15.0], target: [2.0, 0.5, 11.0], fov: 40 },     // 3 团石近看
+    ],
+  };
+}

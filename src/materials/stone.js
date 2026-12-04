@@ -595,8 +595,10 @@ void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, v
 
   // ---- 凹处与孔洞：发暗、偏绿褐（太湖石孔内几乎全黑）
   float cv = clamp(cav, 0.0, 1.0);
-  c *= 1.0 - (0.55 - 0.1 * isT) * cv * cv - 0.15 * cv;
-  c = mix(c, vec3(0.05, 0.05, 0.035), cv * cv * 0.3);
+  // 第 8 轮：近景孤石（uCnNear = 2）满身涡洞，aCavity 普遍偏高，按原曲线会整块发黑：只压深孔
+  float cvD = uCnNear > 1.5 ? smoothstep(0.25, 1.0, cv) : cv;
+  c *= 1.0 - (0.55 - 0.1 * isT) * cvD * cvD - 0.15 * cvD;
+  c = mix(c, vec3(0.05, 0.05, 0.035), cvD * cvD * 0.3);
 
   // ---- 地衣：黑色点簇 + 灰白结壳
   float lm = smoothstep(0.1, 0.6, stFbm(q * 0.6 + 4.0, 3, fp * 0.6, 0.5) + 0.25 * upw);
@@ -654,20 +656,60 @@ void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, v
         float pit = (1.0 - smoothstep(0.0, 0.35, cc3.x)) * step(0.45, cc3.z);
         h -= 0.002 / sc * pit * nfp;
         c *= 1.0 - 0.35 * pit * nfp;
-        float wr = abs(cgSnoise(q * 18.0 + 3.0));
-        h -= 0.0015 / sc * (1.0 - smoothstep(0.0, 0.12, wr)) * nfp;
+        // 细皱：顺水流竖向拉长的溶蚀细沟（第 8 轮：原各向同性的零值线在 4K 下读作干泥龟裂网，改为竖向拉长、减浅）
+        float wr = abs(cgSnoise(vec3(q.x * 16.0, q.y * 5.0, q.z * 16.0) + 3.0));
+        h -= 0.0008 / sc * (1.0 - smoothstep(0.0, 0.18, wr)) * nfp;
       }
       // 凹处与近水处的黑色地衣点更密；水线上方 0.3 m 的湿痕边界更清楚
       float lich = smoothstep(0.55, 0.8, cgSnoise(q * 30.0 + 1.0)) * smoothstep(0.0, 0.5, cgSnoise(q * 1.7 + 8.0));
       c = mix(c, vec3(0.05, 0.05, 0.045), lich * 0.6 * nfp);
       nearRgh = 0.06 * gr * nfp;
     }
+    // 第 8 轮：近景驳岸青石——水线处的湿痕要读得出：常水位以上 5–25 cm 一条边缘参差的深色湿带（沿层理缝向上多爬），
+    // 湿带上沿一道淡色钙质水线（旧水位留下的白痕），湿带里贴水一线绿褐藻
+    if (isQ > 0.5) {
+      float wfq = 1.0 - smoothstep(0.004, 0.03, fp);
+      float edge = wl + 0.08 + 0.10 * cgSnoise(vec3(q.x * 2.5, 0.0, q.z * 2.5)) + 0.04 * cgSnoise(q * 11.0);
+      float band = 1.0 - smoothstep(edge - 0.02, edge + 0.02, p.y);
+      c = mix(c, c * vec3(0.5, 0.52, 0.5), band * (1.0 - wet) * vert);
+      float tide = (1.0 - smoothstep(0.0, 0.025, abs(p.y - edge - 0.05))) * smoothstep(-0.3, 0.3, cgSnoise(q * 1.3 + 4.0));
+      c = mix(c, c * 1.25, tide * smoothstep(0.1, 0.6, cgSnoise(q * 5.0 + 1.0)) * 0.5 * vert * wfq);
+      float alg = (1.0 - smoothstep(wl - 0.06, wl + 0.06, p.y)) * smoothstep(wl - 0.45, wl - 0.1, p.y) * smoothstep(-0.2, 0.5, cgSnoise(q * 7.0));
+      c = mix(c, vec3(0.04, 0.06, 0.025), alg * 0.7 * wfq);
+      wet = max(wet, band * 0.8);
+    }
+    // 第 8 轮：近景孤赏太湖石（uCnNear = 2，rockery/close.js 的前景石）：水痕、窝底积苔、钙华流挂、湿痕上爬
+    if (uCnNear > 1.5) {
+      float wfp = 1.0 - smoothstep(0.004, 0.03, fp);
+      // 色斑：青灰底上大片的暖灰黄（铁质浸染）与冷青灰（10–60 cm），棱脊上的风化面略浅
+      float pt = stFbm(q * 1.6 + 31.0, 3, fp * 1.6, 0.55);
+      c = mix(c, c * vec3(1.22, 1.12, 0.92), smoothstep(0.05, 0.55, pt) * 0.8);
+      c = mix(c, c * vec3(0.86, 0.95, 1.02), smoothstep(0.05, 0.5, -pt) * 0.7);
+      c *= 1.0 + 0.08 * (1.0 - smoothstep(0.0, 0.25, cv)) * upw;
+      // 水痕：顺坡向下的细长暗条（溶沟里雨水带下的铁锰质），宽 1–4 cm，只在立面上
+      float st = cgSnoise(vec3(q.x * 9.0, q.y * 0.55, q.z * 9.0)) * 0.6 + cgSnoise(vec3(q.x * 24.0, q.y * 1.4, q.z * 24.0)) * 0.4;
+      float drip = smoothstep(0.22, 0.62, st) * smoothstep(0.15, 0.65, vert) * smoothstep(-0.2, 0.4, cgSnoise(q * 0.9 + 6.0));
+      c = mix(c, c * vec3(0.45, 0.43, 0.38), drip * 0.7 * wfp);
+      // 钙华流挂：暗条之间偶有灰白的淡色流痕
+      float calc = smoothstep(0.5, 0.75, cgSnoise(vec3(q.x * 6.0 + 3.0, q.y * 0.4, q.z * 6.0))) * smoothstep(0.2, 0.7, vert) * (1.0 - drip);
+      c = mix(c, vec3(0.30, 0.30, 0.28), calc * 0.35 * wfp);
+      // 窝底积苔：朝上的凹窝、孔洞下缘（aCavity 中等 + 朝上），苔面细碎
+      float mf = smoothstep(-0.1, 0.5, cgSnoise(q * 11.0 + 2.0) * 0.6 + cgSnoise(q * 37.0) * 0.4);
+      float cupM = smoothstep(0.18, 0.55, cv) * smoothstep(0.25, 0.85, upw) * mf;
+      vec3 mossH = mix(vec3(0.045, 0.07, 0.02), vec3(0.10, 0.12, 0.035), mf);
+      c = mix(c, mossH, cupM * 0.85);
+      h += cupM * 0.003 / sc;
+      // 湿痕上爬：水线以上沿溶沟、凹处多湿 10–25 cm
+      float wet2 = (1.0 - smoothstep(wl + 0.05, wl + 0.35 + 0.25 * cv, p.y)) * smoothstep(-0.2, 0.5, cgSnoise(vec3(q.x * 3.0, q.y * 0.8, q.z * 3.0)) + 0.6 * cv);
+      c = mix(c, c * vec3(0.55, 0.57, 0.55), wet2 * (1.0 - wet) * 0.8);
+      wet = max(wet, wet2 * 0.6);
+    }
   }
 
   cnAlb = max(c, vec3(0.0));
   cnRgh = mix(mix(0.88, 0.72, isT), 0.28, wet * (1.0 - algae * 0.5)) + nearRgh;
   cnH = h * B.y;
-  cnAO = 1.0 - 0.8 * cv - 0.2 * moss * upw;
+  cnAO = 1.0 - 0.8 * cvD - 0.2 * moss * upw;
 }
 #endif
 `;
@@ -706,7 +748,7 @@ function makeCnStone(name, kindKey, opts) {
     uCnC0: { value: v3(o.c0) }, uCnC1: { value: v3(o.c1) }, uCnC2: { value: v3(o.c2) },
     uCnA: { value: new THREE.Vector4(o.scale, o.moss, o.lichen, o.streaks) },
     uCnB: { value: new THREE.Vector4(o.wetBelow, o.bump, o.kind, o.variation) },
-    uCnNear: { value: o.near ? 1 : 0 },   // 第 7 轮：近景精模材质（见 CN_STONE_GLSL 末尾）
+    uCnNear: { value: o.near === 'hero' ? 2 : o.near ? 1 : 0 },   // 第 7 轮：近景精模材质（见 CN_STONE_GLSL 末尾）；第 8 轮 'hero'：近景孤石
     uStOne: ST_ONE,
   };
   const mat = proceduralMaterial({

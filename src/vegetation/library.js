@@ -46,6 +46,7 @@ export function buildLibrary(sys, engine) {
     const atlas = atlasOf(sp);
     const fm = foliageMaterials(sp, atlas);
     const materials = { blob: fm.blob, card: fm.card, bark: barkMaterial(sp), bb: billboardMaterial(sp, atlas) };
+    (sys.speciesDefs ||= {})[sp] = { materials, px: PX[sp] };   // 第 8 轮：供 overhang.js 等追加变体复用
     for (let i = 0; i < counts[sp]; i++) {
       let t, style = '';
       if (sp === 'pine') { style = PINE_STYLES[i % PINE_STYLES.length]; t = buildPine(300 + i * 37, style); }

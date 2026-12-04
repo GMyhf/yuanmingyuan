@@ -91,13 +91,14 @@ const CLOSE_COLOR = /* glsl */ `
     float e = vo.y - vo.x;
     float aa = fwidth(e) * 1.2 + 0.015;
     float patchM = smoothstep(0.45, 0.7, cgN4(pc * 1.3 + 3.1).x) * (0.5 + 0.5 * smoothstep(0.35, 0.7, cgN4(pc * 4.1).y));
-    float crk = (1.0 - smoothstep(0.0, aa + 0.018, e)) * patchM * near;
+    // 第 8 轮：4K 下断纹网读成长颈鹿纹——线收细、覆盖面收小、压暗减半
+    float crk = (1.0 - smoothstep(0.0, aa + 0.008, e)) * patchM * smoothstep(0.3, 0.6, cgN4(pc * 2.7 + 8.0).z) * near;
     // 剥落：断纹区内少数胞元整块脱落
     float cid = cgHash13(floor(pc * sc * 0.5) + 0.37);
     float flake = step(0.965, cid) * smoothstep(0.6, 0.85, patchM) * near * smoothstep(aa, aa + 0.08, e);
     vec3 ground = vec3(0.17, 0.15, 0.12);
     c = mix(c, ground * (0.8 + 0.3 * hi.x), flake * 0.85);
-    c *= 1.0 - 0.32 * crk;
+    c *= 1.0 - 0.2 * crk;
     // 柱根：泥污、磨损（aux.w = 10 + 高度）
     if (vCgAux.w >= 9.5) {
       float hb = vCgAux.w - 10.0;
@@ -140,6 +141,81 @@ const CLOSE_NORMAL = /* glsl */ `
   }
 `;
 
+// ------------------------------------------------------------------ 第 8 轮：坐凳面（close + seat）
+// 坐凳面在镜头 13 里占画面下半，原精模的龟背断在水平面上读成"鳞片"。坐凳版不用断纹，改为：
+//   木纹：沿凳长（uv.x，米）的年轮条纹（域扭曲 + 纤维细纹），隔着薄漆隐约透出；
+//   磨损：朝上的坐面中部成片磨薄（漆色发灰发暗）→ 磨穿露出本色木（年轮清楚、沟里残留漆），棱边磨得更多；
+//   顺纹细裂：漆皮沿木纹方向的细长裂缝；
+//   粗糙度：坐磨处较光（0.3），露木处较糙（0.75）。
+// uv 由 geom.box 写入（米）：顶面 u = 沿凳长、v = 横向；立面 u = 沿凳长、v = 竖向。
+const SEAT_VHEAD = AUX_VERTEX_HEAD + /* glsl */ `varying vec2 vLUv;`;
+const SEAT_VPRE = AUX_VERTEX_PRE + /* glsl */ `vLUv = uv;`;
+const SEAT_HEAD = /* glsl */ `
+varying vec2 vLUv;
+float cgSeatWear = 0.0;   // 0 原漆 … 1 露木
+float cgSeatPol = 0.0;    // 坐磨抛光
+float cgSeatRing = 0.0;   // 年轮高度（法线用）
+`;
+const SEAT_COLOR = /* glsl */ `
+  {
+    vec2 su = vLUv + vec2(uLP.w * 3.1, 0.0);
+    float pf = length(fwidth(su)) + 1e-5;            // 每像素跨多少米
+    float nearS = 1.0 - smoothstep(0.006, 0.03, pf);
+    float up = smoothstep(0.75, 0.95, cgN.y);
+    // 年轮：沿 u 方向拉长，域扭曲成弧形纹
+    float w1 = cgN4(vec3(su.x * 0.55, su.y * 2.5, 1.7)).x;
+    float w2 = cgN4(vec3(su.x * 2.1, su.y * 9.0, 5.1)).y;
+    float ring = su.y * (22.0 + 8.0 * w2) + w1 * 9.0 + w2 * 1.5 + su.x * 0.25;
+    float fr = fract(ring);
+    float aaR = clamp(fwidth(ring) * 1.5, 0.0, 0.5);
+    float late = smoothstep(0.72 - aaR, 0.84 + aaR, fr) * (1.0 - smoothstep(0.9, 0.98, fr));   // 晚材（深色窄带）
+    float fib = cgN4(vec3(su.x * 6.0, su.y * 220.0, 9.3)).z;                                   // 纤维细纹
+    float grainT = mix(0.5, late * 0.75 + fib * 0.25, nearS * (1.0 - smoothstep(0.25, 0.6, aaR)));
+    cgSeatRing = grainT;
+    // 薄漆透出木纹
+    c *= 0.95 + 0.1 * (0.5 - grainT) + 0.05 * (fib - 0.5) * nearS;
+    // 磨损：坐面上一块块磨穿的漆皮（边缘清楚的不规则斑，横向中段更多），棱边成串的磕掉
+    float pw = cgN4(vec3(su.x * 2.4, su.y * 7.0, 2.2)).x * 0.62 + cgN4(vec3(su.x * 8.0, su.y * 22.0, 6.6)).y * 0.38;
+    float midBand = smoothstep(0.03, 0.1, su.y) * (1.0 - smoothstep(0.26, 0.34, su.y));
+    float aaW = fwidth(pw) + 0.004;
+    float wear = up * smoothstep(0.69 - aaW, 0.69 + aaW, pw + 0.08 * midBand);
+    wear = max(wear, clamp(edge, 0.0, 1.0) * smoothstep(0.6 - aaW, 0.6 + aaW, pw));
+    float halo = up * smoothstep(0.55, 0.66, pw + 0.08 * midBand) * (1.0 - wear);   // 磨穿处周围漆面磨薄发灰
+    // 磨穿处年轮沟里残留漆（早材磨得深，漆留在晚材线里）
+    float bare = wear * smoothstep(0.25, 0.55, (1.0 - grainT) + 0.25 * (fib - 0.5));
+    vec3 wood = mix(vec3(0.2, 0.155, 0.11), vec3(0.11, 0.08, 0.055), clamp(late * 0.7 + (fib - 0.5) * 0.5 + 0.15, 0.0, 1.0)) * (0.88 + 0.24 * w2);
+    vec3 thinC = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 1.1 + vec3(0.02, 0.016, 0.01), 0.45);
+    c = mix(c, thinC, halo * 0.45 * nearS);
+    c = mix(c, c * 0.8, wear * (1.0 - bare) * 0.5 * nearS);
+    c = mix(c, wood, bare * nearS);
+    // 顺纹细裂（漆皮，未磨穿处）
+    float crl = abs(fract(ring * 0.5 + 0.25 * w2) - 0.5);
+    float crk = (1.0 - smoothstep(0.0, 0.02 + aaR, crl)) * smoothstep(0.65, 0.8, cgN4(vec3(su.x * 2.6, su.y * 5.0, 3.9)).w) * (1.0 - wear) * nearS;
+    c *= 1.0 - 0.15 * crk;
+    // 顶面积尘：凹处、未磨处
+    c = mix(c, vec3(0.15, 0.14, 0.12), up * (1.0 - wear) * 0.06 * (0.5 + lo.z));
+    cgSeatWear = bare * nearS;
+    cgSeatPol = halo * nearS;
+  }
+`;
+const SEAT_ROUGH = /* glsl */ `
+  roughnessFactor = max(roughnessFactor, 0.58);   // 旧漆面发乌、不反天光
+  roughnessFactor = mix(roughnessFactor, 0.4, cgSeatPol * 0.7);
+  roughnessFactor = mix(roughnessFactor, 0.72, cgSeatWear);
+`;
+const SEAT_NORMAL = /* glsl */ `
+  {
+    // 露木处的年轮凹凸（早材软、磨得更低），按屏幕导数（Mikkelsen 法）
+    float hgt = -cgSeatRing * 0.00035 * cgSeatWear;
+    vec3 sx = dFdx(cgP), sy = dFdy(cgP);
+    vec3 R1 = cross(sy, cgN), R2 = cross(cgN, sx);
+    float fDet = dot(sx, R1);
+    vec3 grad = sign(fDet) * (dFdx(hgt) * R1 + dFdy(hgt) * R2);
+    vec3 nn = normalize(abs(fDet) * cgN - grad);
+    cgBump += nn - cgN;
+  }
+`;
+
 /**
  * @param {object} o
  * @param {'red'|'green'|'dark'|'black'|'wood'|'blue'|'gold'} [o.color='red']
@@ -150,7 +226,24 @@ const CLOSE_NORMAL = /* glsl */ `
 export function lacquerMaterial(o = {}) {
   const name = o.color || 'red';
   const close = !!o.close;   // 第 7 轮：近景精模（断纹、剥落、柱根泥污、坐面磨亮）
-  const key = `lacquer:${name}:${o.vertexColors ? 1 : 0}:${o.seed ?? 0}:${o.side ?? 0}` + (close ? ':c' : '');
+  const seat = close && !!o.seat;   // 第 8 轮：坐凳面（木纹 + 漆面磨损，见 SEAT_COLOR）
+  const key = `lacquer:${name}:${o.vertexColors ? 1 : 0}:${o.seed ?? 0}:${o.side ?? 0}` + (close ? ':c' : '') + (seat ? ':s' : '');
+  if (seat) return cached(key, () => {
+    const C = LACQUER_COLORS[name] || LACQUER_COLORS.red;
+    return proceduralMaterial({
+      name: 'lacquer-' + name + '-seat',
+      params: { color: 0xffffff, roughness: C.rough, metalness: C.metal || 0, vertexColors: !!o.vertexColors, side: o.side ?? THREE.FrontSide },
+      uniforms: {
+        uLCol: { value: new THREE.Vector3(...C.c) },
+        uLP: { value: new THREE.Vector4(C.fade, C.rough, C.metal || 0, o.seed ?? 0) },
+        uNoise3D: { value: noiseTexture() },
+      },
+      vertexHead: SEAT_VHEAD, vertexPre: SEAT_VPRE,
+      head: HEAD + SEAT_HEAD,
+      color: COLOR.replace('c *= 1.0 - 0.35 * crack;', '').replace('diffuseColor.rgb *= c;', SEAT_COLOR + '\n  diffuseColor.rgb *= c;'),
+      roughness: ROUGH + SEAT_ROUGH, metalness: METAL, normal: NORMAL + SEAT_NORMAL, ao: AO,
+    });
+  });
   return cached(key, () => {
     const C = LACQUER_COLORS[name] || LACQUER_COLORS.red;
     const m = proceduralMaterial({

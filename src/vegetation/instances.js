@@ -6,12 +6,14 @@
 // shot change, whenever the camera moved (video / interactive), and costs a few ms.
 import * as THREE from 'three';
 import { ATMO } from '../core/atmosphere.js';
-import { windDepthMaterial } from '../materials/foliage.js';
+import { windDepthMaterial, FOL_NEAR } from '../materials/foliage.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
 const _Y = new THREE.Vector3(0, 1, 0), _up = new THREE.Vector3(), _qt = new THREE.Quaternion();
 const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
 const MAX_TRIS = 350000;
+// 第 8 轮：近景镜头水面反射的分档系数（投影像素 × REFL_K 再按 PX 阈值选级）
+const REFL_K = 0.3;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 export class VegSystem {
@@ -86,8 +88,12 @@ export class VegSystem {
     this.group.add(sentinel);
   }
 
-  _newPage(v, L) {
+  /**
+   * refl = true：第 8 轮水面反射专用的一页（近景镜头里反射 pass 画它、主通道与阴影不画；见 _update 的 reflMode）
+   */
+  _newPage(v, L, refl = false) {
     const cap = L.page;
+    const list = refl ? (L.rpages ||= []) : L.pages;
     const im = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
     im.setUsage(THREE.DynamicDrawUsage);
     const ic = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -104,18 +110,38 @@ export class VegSystem {
       mesh.count = 0;
       mesh.visible = false;
       mesh.frustumCulled = false;
-      mesh.name = `veg:${v.name}:L${L.l}:${part}:p${L.pages.length}`;
+      mesh.name = `veg:${v.name}:L${L.l}:${part}:p${list.length}${refl ? ':r' : ''}`;
       // far LODs and mid-range leaf cards add nothing visible to the (coarse) shadow cascades
-      const cast = (L.near || (L.l <= (v.shadowLod ?? 3) && !(part === 'card' && L.l > 0))) && !P?.get?.('vegNoShadow');
+      const cast = !refl && (L.near || (L.l <= (v.shadowLod ?? 3) && !(part === 'card' && L.l > 0))) && !P?.get?.('vegNoShadow');
       mesh.castShadow = cast; mesh.receiveShadow = true;
       mesh.userData.castShadow = cast; mesh.userData.receiveShadow = true;
       mesh.customDepthMaterial = windDepthMaterial(part === 'card' || part === 'bb');
+      this._passGate(mesh, refl);
       this.group.add(mesh);
       parts.push(mesh);
     }
     const pg = { im, ic, parts, cap };
-    L.pages.push(pg);
+    list.push(pg);
     return pg;
+  }
+
+  /**
+   * 第 8 轮：按渲染 pass 门控实例数。水面反射 pass（相机 ≠ engine.camera；阴影 pass 走 onBeforeShadow，不经过这里）：
+   *   reflMode 0（镜头 1–11、自由机位，与第 7 轮相同）：反射 pass 画主通道的分档，反射页不画；
+   *   reflMode 1（近景镜头）：反射 pass 只画反射页（按 REFL_K 降一档的分档），主通道页在反射 pass 里不画；
+   *   reflMode 2（调试 ?vegRefl=off）：反射 pass 里不画植被。
+   * 实例数为 0 时 three 不提交绘制（renderInstances 直接返回）。
+   */
+  _passGate(mesh, refl) {
+    const sys = this;
+    mesh.onBeforeRender = function (renderer, scene, camera) {
+      const main = camera === sys.engine.camera;
+      const draw = refl ? !main && sys.reflMode === 1 : main || sys.reflMode === 0;
+      if (!draw && this.count) { this.userData.gateN = this.count; this.count = 0; }
+    };
+    mesh.onAfterRender = function () {
+      if (this.userData.gateN !== undefined) { this.count = this.userData.gateN; this.userData.gateN = undefined; }
+    };
   }
 
   /** forget LOD history (a camera cut): stills are then independent of previously rendered shots */
@@ -189,10 +215,25 @@ export class VegSystem {
     const lodK = (qn === 'ultra' ? 1.35 : this.detail >= 1 ? 1 : 0.7) * kScale;
     const closeShot = !!(this.engine.shot && this.engine.shot.close) && this.forceLod === undefined;
     const nearPx = (this.engine.height || 941) * 0.32;
+    // 第 8 轮：人眼高度的叶片着色（foliage.js FOL_NEAR）。只认近景镜头（成片锁 LOD 时 engine.shot 仍是该段镜头），
+    // 镜头 1–11 与自由机位保持 0，着色与第 7 轮相同；测试场景可用 ?vegNear=1 强制打开、?vegNear=0 强制关闭（A/B）
+    const qNear = this.engine.params?.get?.('vegNear');
+    FOL_NEAR.value = qNear === '0' ? 0 : qNear === '1' || (this.engine.shot && this.engine.shot.close) ? 1 : 0;
+    // 第 8 轮：近景镜头的水面反射另按粗一档分（反射是半分辨率、被波纹扰动的倒影，L0 叶卡与近景精模在里面看不出；
+    // 镜头 12、16 的反射 pass 原来要再画一遍 13–15 M 的植被主通道）。?vegRefl=full 关闭（反射画主通道分档），=off 反射里不画植被
+    const qRefl = this.engine.params?.get?.('vegRefl');
+    this.reflMode = !closeShot || qRefl === 'full' ? 0 : qRefl === 'off' ? 2 : 1;
+    const reflK = REFL_K;
+    let rtris = 0;
     for (const v of this.variants) {
       if (!v.inst.length) continue;
-      const n = v.inst.length;
+      // 第 8 轮：closeOnly 变体（overhang.js 的压顶柳）只在近景镜头、相机离指定机位 < R 时画
+      const co = v.closeOnly;
+      const gateOK = !co || (!!(this.engine.shot && this.engine.shot.close) && Math.hypot(cx - co.pos[0], cz - co.pos[2]) < co.R);
+      const n = gateOK ? v.inst.length : 0;
       const counts = new Array(v.lodMeshes.length + 1).fill(0);
+      const rcounts = new Array(v.lodMeshes.length + 1).fill(0);
+      const lastBase = v.lodMeshes.length - 1 - (v.nearIdx !== undefined ? 1 : 0);   // 最后一级常规 LOD（billboard）
       const px = v.px;
       for (let i = 0; i < n; i++) {
         const x = v.ctr[i * 4], y = v.ctr[i * 4 + 1], z = v.ctr[i * 4 + 2], h = v.ctr[i * 4 + 3];
@@ -225,7 +266,7 @@ export class VegSystem {
           if (p > th * 0.88 && p < th * 1.12) l = prev;
         }
         // 第 7 轮：近景镜头（shots.js CLOSE_SHOTS）里占画面高度近半的树换近景精模（树种提供 nearBuild 时；首次用到才生成）
-        if (closeShot && v.nearBuild && p > nearPx) {
+        if (closeShot && v.nearBuild && p > nearPx * (v.nearPxK ?? 1)) {
           if (v.nearIdx === undefined) this._addNear(v);
           l = v.nearIdx;
         }
@@ -237,6 +278,19 @@ export class VegSystem {
         const pg = L.pages[pi] || this._newPage(v, L);
         pg.im.array.set(v.mat.subarray(i * 16, i * 16 + 16), s * 16);
         pg.ic.array[s * 3] = v.col[i * 3]; pg.ic.array[s * 3 + 1] = v.col[i * 3 + 1]; pg.ic.array[s * 3 + 2] = v.col[i * 3 + 2];
+        if (this.reflMode === 1) {
+          // 反射分档：投影按 REFL_K 缩小后重新选级，且不细于主通道（近景精模 → 按常规级算）
+          const pr = p * reflK;
+          let lr = px.length; for (let q = 0; q < px.length; q++) if (pr > px[q]) { lr = q; break; }
+          if (l !== v.nearIdx) lr = Math.max(lr, l);
+          lr = Math.min(lr, lastBase);
+          const Lr = v.lodMeshes[lr];
+          const kr = rcounts[lr]++;
+          const pir = Math.floor(kr / Lr.page), sr = kr - pir * Lr.page;
+          const pgr = (Lr.rpages && Lr.rpages[pir]) || this._newPage(v, Lr, true);
+          pgr.im.array.set(v.mat.subarray(i * 16, i * 16 + 16), sr * 16);
+          pgr.ic.array[sr * 3] = v.col[i * 3]; pgr.ic.array[sr * 3 + 1] = v.col[i * 3 + 1]; pgr.ic.array[sr * 3 + 2] = v.col[i * 3 + 2];
+        }
       }
       for (let l = 0; l < v.lodMeshes.length; l++) {
         const L = v.lodMeshes[l];
@@ -251,12 +305,24 @@ export class VegSystem {
             pg.im.needsUpdate = true; pg.ic.needsUpdate = true;
           }
         }
+        for (let pi = 0; pi < (L.rpages ? L.rpages.length : 0); pi++) {
+          const pg = L.rpages[pi];
+          const c = clamp(rcounts[l] - pi * L.page, 0, L.page);
+          for (const m of pg.parts) { m.count = c; m.visible = c > 0; }
+          pg.im.clearUpdateRanges(); pg.ic.clearUpdateRanges();
+          if (c) {
+            pg.im.addUpdateRange(0, c * 16); pg.ic.addUpdateRange(0, c * 3);
+            pg.im.needsUpdate = true; pg.ic.needsUpdate = true;
+          }
+        }
         drawn += counts[l];
         tris += counts[l] * (v.lods[l].tris || 0);
+        rtris += rcounts[l] * (v.lods[l].tris || 0);
       }
     }
     this.stats.drawn = drawn;
     this.stats.tris = tris;
+    this.stats.reflTris = rtris;
     this.stats.updateMs = +(performance.now() - t0).toFixed(1);
     return this.stats;
   }
@@ -269,6 +335,25 @@ export class VegSystem {
     v.nearIdx = v.lods.length - 1;
     v.lodMeshes.push({ l: v.nearIdx, lod, pages: [], page: clamp(Math.floor(MAX_TRIS / Math.max(1, lod.tris || 1)), 1, 64), near: true });
     console.log(`[vegetation] ${v.name} 近景精模 ${(lod.tris / 1e3).toFixed(0)} k 三角形，${Math.round(performance.now() - t0)} ms`);
+  }
+
+  /** 调试（?vegHist=1）：按树种、到相机的距离段统计各级 LOD 的实例数（只算本次画出的） */
+  distHistogram(camera) {
+    const B = [20, 50, 100, 150, 300, 1e9], acc = {};
+    const cp = camera.position;
+    for (const v of this.variants) {
+      if (!v.lastLod) continue;
+      const a = acc[v.kind] || (acc[v.kind] = B.map(() => ({})));
+      for (let i = 0; i < v.inst.length; i++) {
+        const l = v.lastLod[i];
+        if (l < 0) continue;
+        const d = Math.hypot(v.ctr[i * 4] - cp.x, v.ctr[i * 4 + 2] - cp.z);
+        const b = B.findIndex((x) => d < x);
+        const key = l === v.nearIdx ? 'N' : 'L' + l;
+        a[b][key] = (a[b][key] || 0) + 1;
+      }
+    }
+    return Object.entries(acc).map(([k, a]) => `  ${k}: ` + a.map((o, b) => `<${B[b] > 1e8 ? '∞' : B[b]}m{${Object.entries(o).sort().map(([l, n]) => l + ':' + n).join(' ')}}`).join(' ')).join('\n');
   }
 
   lodHistogram() {

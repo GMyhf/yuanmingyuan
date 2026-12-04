@@ -15,9 +15,18 @@
 // ignores the face direction so both sides of a card light like part of the crown volume.
 import * as THREE from 'three';
 import { proceduralMaterial, col } from '../core/materials.js';
+import { SKY } from '../core/sky.js';
+import { ATMO } from '../core/atmosphere.js';
 
 /** 第 7 轮：近景镜头（shots.js CLOSE_SHOTS）打开树皮近看细节；vegetation 模块按镜头设 0/1 */
 export const BARK_NEAR = { value: 0 };
+/**
+ * 第 8 轮：人眼高度的叶片着色（vegsys）。VegSystem 每次分档时按 engine.shot.close 设 0/1（URL ?vegNear=1 强制）。
+ * = 0 时所有叶片材质的着色与第 7 轮逐像素相同（镜头 1–11 不变）。= 1 时：
+ *   叶卡：按真实叶面朝向算薄叶透射（太阳 + 天光），背光面不再发黑；外层叶卡的法线部分取真实叶面朝向（片片明暗不同）；
+ *   叶团：轮廓处（掠射）按叶片尺度的 Voronoi 镂空，打碎"生菜"式的圆疙瘩边，并叠加细一级的叶簇凹凸。
+ */
+export const FOL_NEAR = { value: 0 };
 
 export const WIND = {
   uWindTime: { value: 0 },
@@ -64,6 +73,26 @@ uniform float uAmb;
 uniform float uUpBias;
 uniform float uGain;
 uniform float uCardFade;
+uniform float uFolNear;   // 第 8 轮：人眼高度 = 1
+uniform float uIsBlob;    // 叶团材质 = 1（叶卡、billboard = 0）
+uniform vec3 uSunIrr;     // 太阳辐照度（颜色 × 强度，sky.js）
+uniform vec3 uZenith;     // 天顶色（只取色相）
+uniform vec3 uSunDirT;    // 朝向太阳（= ATMO.uSunDir）
+// 叶片尺度的胞元：F1、F2、胞元随机值（叶团轮廓镂空用）
+vec3 vgLeafCell(vec3 p){
+  vec3 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0, id = 0.0;
+  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    vec3 o = cgHash33(i + g);
+    vec3 r = g + o - f;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; id = o.x; } else if (d < d2) { d2 = d; }
+  }
+  return vec3(sqrt(d1), sqrt(d2), id);
+}
+// 叶卡的真实叶面法线（世界空间，朝向相机一侧）
+vec3 vgFaceN(vec3 p, vec3 V){ vec3 n = normalize(cross(dFdx(p), dFdy(p))); return dot(n, V) < 0.0 ? -n : n; }
 // (uGain: per-species albedo factor; effective linear albedo ≈ atlas × color × gain: cypress ≈ 0.034 (r5b),
 //  olive ≈ 0.053, broadleaf ≈ 0.048, pine ≈ 0.041, shrubs ≈ 0.041 green channel (crown AO darkens further))
 // leaf-cluster micro relief (object space, so it sticks to each instance)
@@ -97,11 +126,30 @@ if (uCardFade > 0.0) {
   float vgFace = abs(dot(vgNg, cgV));
   diffuseColor.a *= mix(1.0, smoothstep(0.05, 0.26, vgFace), uCardFade);
 }
+// 第 8 轮（人眼高度）：叶团轮廓镂空。以天空为背景时叶团的边缘是一圈光滑的圆疙瘩（"生菜"）；
+// 按几何法线与视线的掠射程度，用叶片尺度（约 12–20 cm）的 Voronoi 胞元整片地剔除，边缘读成一片片叶子和透光的缝。
+if (uFolNear > 0.5 && uIsBlob > 0.5) {
+  vec3 vgNg = normalize(cross(dFdx(cgP), dFdy(cgP)));
+  float vgGraz = 1.0 - abs(dot(vgNg, cgV));
+  vec3 vgO = cgO * 6.5 + cgSeed * 17.0;
+  vec3 vgC = vgLeafCell(vgO);
+  float vgCut = smoothstep(0.42, 0.95, vgGraz) * (0.55 + 0.45 * (1.0 - clamp(vFol.x, 0.0, 1.0) * 0.4));
+  if (vgC.z < vgCut * 0.9 - 0.08) discard;
+  // 胞元边缘（叶缘）一圈暗线 + 胞元间明暗跳动：叶片一片片可数
+  float vgEdge = smoothstep(0.0, 0.12, vgC.y - vgC.x);
+  diffuseColor.rgb *= mix(0.78, 1.04, vgEdge) * (0.9 + 0.2 * vgC.z);
+}
 `;
 
 const FOL_NORMAL = /* glsl */ `
 // bent normals, biased upward: foliage facing down still sees sky through the gaps of the crown
 normal = normalize( normalize( vNormal ) + ( viewMatrix * vec4( 0.0, uUpBias, 0.0, 0.0 ) ).xyz );
+// 第 8 轮（人眼高度）：外层叶卡的法线部分取真实叶面朝向（朝相机一侧），每片叶卡有自己的明暗；
+// 叶面背着太阳时的暗面由 FOL_EMISSIVE 的透射补上
+if (uFolNear > 0.5 && uCardFade > 0.0) {
+  vec3 vgFn = vgFaceN(cgP, cgV);
+  normal = normalize( mix( normal, ( viewMatrix * vec4( vgFn, 0.0 ) ).xyz, 0.3 * smoothstep(0.25, 0.9, vFol.x) ) );
+}
 if (uRelief > 0.0) {
   float h = vgRelief(cgO + cgSeed * 13.7, vFol.z);
   vec3 dpx = dFdx(cgP), dpy = dFdy(cgP);
@@ -144,6 +192,19 @@ const FOL_EMISSIVE = /* glsl */ `
   totalEmissiveRadiance += diffuseColor.rgb * uSunColor * (vgBack * (0.35 + 0.65 * vgEdge) * uTransl * (0.3 + 0.7 * vFol.y) * vFol.x);
 }
 #endif
+// 第 8 轮（人眼高度）：薄叶透射。叶卡按真实叶面朝向：太阳在叶片背面时，透过叶片的光（偏黄绿）；
+// 从下往上看时叶片背后是天空，天光透过来。只给外层（vFol.x 大）的叶，冠内的叶本来就在阴影里。
+// 叶团没有真实叶面，用弯曲法线的一半强度近似。
+if (uFolNear > 0.5) {
+  vec3 vgFn = uCardFade > 0.0 ? vgFaceN(cgP, cgV) : normalize(vCgWorldNormal);
+  float vgOut = uCardFade > 0.0 ? smoothstep(0.05, 0.75, clamp(vFol.x, 0.0, 1.0)) : smoothstep(0.3, 0.95, clamp(vFol.x, 0.0, 1.0));
+  float vgSunT = max(-dot(vgFn, uSunDirT), 0.0);
+  float vgSkyT = clamp(0.5 - 0.5 * vgFn.y, 0.0, 1.0);
+  vec3 vgTint = diffuseColor.rgb * vec3(1.15, 1.2, 0.55);       // 透射光比反射光更黄、更饱和
+  float vgK = uTransl * (uCardFade > 0.0 ? 1.0 : 0.5) * vgOut;
+  vec3 vgSky = uSunIrr * 0.07 * normalize(uZenith + vec3(0.35)) * 1.6;
+  totalEmissiveRadiance += vgTint * vgK * (uSunIrr * vgSunT * 0.2 + vgSky * vgSkyT * 0.5);
+}
 `;
 
 // r5b (colour): base albedo / ambient / interior darkening lowered (≈ ×0.7 gain, ×0.85 amb, ×0.8 deepK; ×0.62 made near shaded cypresses read black, shot 6): graded foliage
@@ -170,6 +231,8 @@ const SPECIES = {
 SPECIES.thicket = SPECIES.shrub;
 
 const _cache = new Map();
+// 透射用的太阳方向：FOL_EMISSIVE 的透射项不在 USE_FOG 宏里，自带一份（与 ATMO.uSunDir 共用同一个值对象）
+const SKY_SUN_DIR = ATMO.uSunDir;
 
 function folUniforms(sp) {
   return {
@@ -180,6 +243,7 @@ function folUniforms(sp) {
     uTipAmt: { value: sp.tipAmt }, uDeep: { value: sp.deepK },
     uTransl: { value: sp.transl }, uVar: { value: sp.vari }, uRelief: { value: 0 }, uAmb: { value: sp.amb ?? 1.0 }, uUpBias: { value: sp.up ?? 0.5 }, uGain: { value: sp.gain ?? 1.0 },
     uCardFade: { value: 0 },
+    uFolNear: FOL_NEAR, uIsBlob: { value: 0 }, uSunIrr: SKY.uSunIrr, uZenith: SKY.uZenith, uSunDirT: SKY_SUN_DIR,
   };
 }
 
@@ -201,7 +265,7 @@ export function foliageMaterials(species, map) {
         alphaTest: card ? 0.5 : 0,
         vertexColors: false,
       },
-      uniforms: (() => { const u = folUniforms(sp); u.uRelief.value = card ? 0.0 : (sp.relief ?? 1.0); u.uCardFade.value = card ? 1.0 : 0.0; return u; })(),
+      uniforms: (() => { const u = folUniforms(sp); u.uRelief.value = card ? 0.0 : (sp.relief ?? 1.0); u.uCardFade.value = card ? 1.0 : 0.0; u.uIsBlob.value = card ? 0 : 1; return u; })(),
       vertexHead: VERT_HEAD,
       vertexPre: VERT_WIND,
       head: FRAG_HEAD,

@@ -5,13 +5,13 @@
 import * as THREE from 'three';
 import { heightAt, waterSDF } from '../world/heightfield.js';
 import { CLOSE_SHOTS } from '../terrain/closelod.js';
-import { taihuHero } from './library.js';
+import { buildTaihuHero } from './hero.js';
 import { taihuMaterial } from '../materials/stone.js';
 import { RNG } from '../core/rng.js';
 
-const HEROES = [
-  // shot：镜头 id；screen：画面横向 NDC 范围；dist：离机位水平距离；rocks：[种类, 高度]（高度含水下约 0.4 m）
-  { shot: 14, screen: [-1.0, -0.4], dist: [5.5, 12.5], rocks: [['peak', 2.4], ['lump', 1.3], ['lump', 0.9]] },
+export const HEROES = [
+  // shot：镜头 id；screen：画面横向 NDC 范围；dist：离机位水平距离；rocks：[种类, 高度, 种子?, 孔隙度?]（高度含水下约 0.4 m）
+  { shot: 14, screen: [-1.0, -0.4], dist: [5.5, 12.5], rocks: [['peak', 2.8], ['lump', 1.3, null, 0.6], ['lump', 0.9, null, 0.45]] },
 ];
 
 /** 机位基：前、右（水平）与 NDC 投影 */
@@ -52,6 +52,23 @@ function pickSpots(S, H, n, gap = 1.3) {
   return out;
 }
 
+/** 第 8 轮：近景太湖石精模（hero.js，"瘦皱漏透"读得出），按 (镜头, 序号) 缓存 */
+const _geo = new Map();
+export function heroGeo(H, i) {
+  const key = H.shot + '|' + i;
+  if (!_geo.has(key)) {
+    const [kind, Ht, seed, porosity] = H.rocks[i];
+    _geo.set(key, buildTaihuHero(seed ?? 4100 + H.shot * 13 + i * 7, { kind, height: Ht, porosity }));
+  }
+  return _geo.get(key);
+}
+
+/** 第 8 轮：近景孤石材质——青灰偏暖（库里的太湖石偏冷青绿、偏暗，近看像一团灰泥），带水痕、窝底苔、湿痕上爬 */
+let _heroMat = null;
+export function heroMaterial() {
+  return (_heroMat ||= taihuMaterial({ near: 'hero', c0: [0.225, 0.222, 0.2], c1: [0.145, 0.148, 0.135], c2: [0.262, 0.258, 0.24], variation: 0.12, moss: 0.75 }));
+}
+
 export function buildCloseHeroes(engine) {
   const groups = [];
   for (const H of HEROES) {
@@ -67,22 +84,28 @@ export function buildCloseHeroes(engine) {
     engine.add(g, { castShadow: true, receiveShadow: true });
   }
   if (!groups.length) return;
-  const mat = taihuMaterial({ near: true });
-  const build = (G) => {
+  const mat = heroMaterial();
+  const build = (G, shot) => {
     const t0 = performance.now();
     const rng = new RNG('rockery-close-hero-' + G.H.shot);
     let tris = 0;
     G.spots.forEach((sp, i) => {
       const [kind, Ht] = G.H.rocks[i];
-      const geo = taihuHero(4100 + G.H.shot * 13 + i * 7, kind, Ht, kind === 'peak' ? 64 : 48);
+      const geo = heroGeo(G.H, i);
       const m = new THREE.Mesh(geo, mat);
       // 底部落到水底（至多 0.9 m 深），石脚埋进 0.15 m
       const bed = Math.max(heightAt(sp.x, sp.z), -0.9);
       m.position.set(sp.x, bed - 0.15, sp.z);
-      m.rotation.set(rng.range(-0.06, 0.06), rng.range(0, Math.PI * 2), rng.range(-0.06, 0.06), 'YXZ');
+      // 第 8 轮：扁平面（透孔方向）大致对着机位（±0.35 rad），孔洞里透出背后的天光与树
+      //         再向太阳方位偏 12%（偏多了扁平面侧对机位，孔就看不透了）
+      const camAz = Math.atan2(G.S.pos[0] - sp.x, G.S.pos[2] - sp.z);
+      const saz = ((shot?.sun?.azimuth ?? 180) * Math.PI) / 180, sunA = Math.atan2(Math.sin(saz), -Math.cos(saz));
+      const dA = Math.atan2(Math.sin(sunA - camAz), Math.cos(sunA - camAz));
+      m.rotation.set(rng.range(-0.06, 0.06), camAz + 0.12 * dA - geo.userData.faceAng + rng.range(-0.2, 0.2), rng.range(-0.06, 0.06), 'YXZ');
       const k = rng.range(0.95, 1.08);
       m.scale.set(k, 1, k);
       m.castShadow = m.receiveShadow = true;
+      m.userData.shadowCascades = 2;   // 离机位 5–12 m：只进前两级级联（第 8 轮，省阴影三角形）
       G.g.add(m);
       tris += geo.index.count / 3;
     });
@@ -93,7 +116,7 @@ export function buildCloseHeroes(engine) {
   engine.onShot((shot) => {
     for (const G of groups) {
       const on = !!(shot && shot.close && String(shot.id) === String(G.H.shot));
-      if (on && !G.built) build(G);
+      if (on && !G.built) build(G, shot);
       G.g.visible = on;
     }
   });

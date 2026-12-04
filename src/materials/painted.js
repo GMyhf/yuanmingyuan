@@ -266,13 +266,15 @@ function pine(c, x, y, s, col) {
   c.fillStyle = col;
   for (const [dx, dy, w] of [[-0.1, -1.0, 0.45], [0.18, -0.72, 0.38], [-0.22, -0.55, 0.3], [0.05, -0.38, 0.28]]) { c.beginPath(); c.ellipse(x + dx * s, y + dy * s, w * s, w * s * 0.28, -0.1, 0, Math.PI * 2); c.fill(); }
 }
-function landscape(P, x, y, w, h, rnd) {
+function landscape(P, x, y, w, h, rnd, big = false) {
   // 包袱心：青绿山水（远山石青石绿退晕 + 皴线、湖水与小舟、近岸松石、亭子、飞鸟），或花鸟（按种子交替）
   const c = P.c;
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
   const grd = c.createLinearGradient(0, y, 0, y + h); grd.addColorStop(0, '#f4eedc'); grd.addColorStop(1, '#e6dcc0');
   c.fillStyle = grd; c.fillRect(x, y, w, h);
   if (rnd() < 0.35) { c.__r2 = P.close ? P.r2 : null; flowerBird(c, x, y, w, h, rnd); c.__r2 = null; c.restore(); return; }
+  // 第 8 轮：近景图集的大包袱心另画一幅工笔青绿长卷（见 landscapeClose）
+  if (P.close && big) { landscapeClose(c, x, y, w, h, mulberry32(Math.floor(rnd() * 4294967296))); c.restore(); return; }
   // 远山 → 中山
   const layers = [['#b7c6c4', '#dfe3d6', 0.42], ['#6f9a92', '#c9d5c2', 0.52], ['#3f7a6c', '#9bb59a', 0.6]];
   for (let L = 0; L < layers.length; L++) {
@@ -348,6 +350,175 @@ function landscape(P, x, y, w, h, rnd) {
   for (let i = 0; i < 3; i++) { const px = x + w * (0.4 + rnd() * 0.3), py = y + h * (0.12 + rnd() * 0.12), s = h * 0.02; c.beginPath(); c.moveTo(px - s, py); c.quadraticCurveTo(px - s * 0.4, py - s * 0.6, px, py); c.quadraticCurveTo(px + s * 0.4, py - s * 0.6, px + s, py); c.stroke(); }
   c.restore();
 }
+/**
+ * 第 8 轮：近景图集的包袱心——工笔青绿山水长卷。人眼高度近景（镜头 13）里一幅包袱宽约 1.5 m、离机位 2–6 m；
+ * 檩、枋各只露出包袱的上段 / 下段，原画面上段几乎全是空天、下段全是平涂水面，近看是一片糊白。这一幅按
+ * 三段布置内容：上段（檩）远山群峰（石青→石绿退晕、墨线勾勒、披麻皴）、云带与飞雁；中段远寺、塔与中山；
+ * 下段（枋，只剩中间约一半宽）近岸山石、松、柳、亭、桥、渔舟、芦苇和细密的鱼鳞水纹。
+ * 随机数用本幅自己的种子（同一包袱在檩 / 垫板 / 枋三段各画一次，必须完全一致才能对缝）。
+ */
+function landscapeClose(c, x, y, w, h, r) {
+  const lw = (k) => Math.max(0.35, h * k);
+  const ink = (a = 0.9) => `rgba(34,36,30,${a})`;
+  // 绢底：略带暖黄的旧绢色 + 天空淡青晕
+  let g = c.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#e6e6d4'); g.addColorStop(0.35, '#efe8d0'); g.addColorStop(1, '#e8dcba');
+  c.fillStyle = g; c.fillRect(x, y, w, h);
+  // 山脊线生成：若干尖峰叠加 + 碎齿
+  const ridge = (base, amp, nPk, x0, x1, seedK) => {
+    const pk = [];
+    for (let i = 0; i < nPk; i++) pk.push([x0 + (x1 - x0) * ((i + 0.2 + r() * 0.6) / nPk), amp * (0.45 + 0.55 * r()), (x1 - x0) / nPk * (0.35 + 0.35 * r())]);
+    const pts = [];
+    const N = 140;
+    for (let i = 0; i <= N; i++) {
+      const xx = x0 + (x1 - x0) * i / N;
+      let hh = 0;
+      for (const [px, a, wd] of pk) { const t = (xx - px) / wd; hh = Math.max(hh, a * Math.exp(-t * t * 1.6) * (1 + 0.08 * Math.sin(t * 9 + seedK))); }
+      hh += amp * 0.04 * Math.sin(xx * 0.9 + seedK) + amp * 0.025 * Math.sin(xx * 2.3 + seedK * 2);
+      pts.push([xx, base - hh]);
+    }
+    return { pts, pk };
+  };
+  const fillRidge = (R, base, cols, stops) => {
+    const top = Math.min(...R.pts.map((p) => p[1]));
+    const gg = c.createLinearGradient(0, top, 0, base);
+    cols.forEach((col, i) => gg.addColorStop(stops[i], col));
+    c.fillStyle = gg; c.beginPath(); c.moveTo(R.pts[0][0], base + h);
+    for (const p of R.pts) c.lineTo(p[0], p[1]);
+    c.lineTo(R.pts[R.pts.length - 1][0], base + h); c.closePath(); c.fill();
+  };
+  const contour = (R, k, a) => {
+    c.strokeStyle = ink(a); c.lineJoin = 'round'; c.lineCap = 'round';
+    for (let i = 0; i < R.pts.length - 1; i++) { c.lineWidth = lw(k * (0.6 + 0.8 * r())); c.beginPath(); c.moveTo(...R.pts[i]); c.lineTo(...R.pts[i + 1]); c.stroke(); }
+  };
+  // 披麻皴：顺坡而下的长弧线，峰下密
+  const cun = (R, n, len, col, k) => {
+    c.strokeStyle = col; c.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const j = Math.floor(r() * (R.pts.length - 2)) + 1, [px, py] = R.pts[j];
+      const sl = (R.pts[j + 1][1] - R.pts[j - 1][1]) / (R.pts[j + 1][0] - R.pts[j - 1][0] + 1e-6);
+      const d = len * (0.3 + 0.7 * r()), y0 = py + h * 0.006 + r() * len * 0.6, x0 = px + (r() - 0.5) * w * 0.006;
+      c.lineWidth = lw(k * (0.5 + r()));
+      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + sl * d * 0.3 + (r() - 0.5) * d * 0.2, y0 + d * 0.5, x0 + sl * d * 0.5, y0 + d); c.stroke();
+    }
+  };
+  // 苔点（墨绿横点）
+  const dots = (R, n, col) => {
+    c.fillStyle = col;
+    for (let i = 0; i < n; i++) { const j = Math.floor(r() * R.pts.length), [px, py] = R.pts[j]; c.beginPath(); c.ellipse(px + (r() - 0.5) * w * 0.01, py + h * (0.004 + r() * 0.012), lw(0.006 + r() * 0.004), lw(0.0035), 0, 0, Math.PI * 2); c.fill(); }
+  };
+  // 祥云带（勾云：白粉填、淡墨勾）
+  const cloud = (cx, cy, s) => {
+    c.fillStyle = 'rgba(250,248,240,0.92)'; c.strokeStyle = 'rgba(80,96,110,0.7)'; c.lineWidth = lw(0.0035);
+    c.beginPath();
+    c.moveTo(cx - s * 1.6, cy + s * 0.25);
+    c.bezierCurveTo(cx - s * 1.7, cy - s * 0.35, cx - s * 0.9, cy - s * 0.55, cx - s * 0.6, cy - s * 0.2);
+    c.bezierCurveTo(cx - s * 0.4, cy - s * 0.85, cx + s * 0.5, cy - s * 0.85, cx + s * 0.55, cy - s * 0.25);
+    c.bezierCurveTo(cx + s * 1.0, cy - s * 0.55, cx + s * 1.75, cy - s * 0.3, cx + s * 1.6, cy + s * 0.25);
+    c.closePath(); c.fill(); c.stroke();
+    for (const [ox, rr] of [[-0.95, 0.28], [0.05, 0.33], [1.05, 0.25]]) { c.beginPath(); c.arc(cx + ox * s, cy - s * 0.12, s * rr, Math.PI * 0.9, Math.PI * 2.3); c.stroke(); }
+  };
+  // ---------------- 上段：远山群峰
+  const far = ridge(y + h * 0.46, h * 0.4, 7, x - w * 0.02, x + w * 1.02, 1.3);
+  fillRidge(far, y + h * 0.46, ['#2c5f86', '#4f8aa2', '#9dbdb6', '#e3e0cc'], [0, 0.35, 0.75, 1]);
+  cun(far, 260, h * 0.09, 'rgba(28,60,86,0.55)', 0.003);
+  contour(far, 0.005, 0.85);
+  dots(far, 60, 'rgba(26,58,52,0.75)');
+  // 云带穿山
+  for (let i = 0; i < 5; i++) cloud(x + w * (0.08 + 0.21 * i + (r() - 0.5) * 0.05), y + h * (0.3 + 0.08 * r()), h * (0.035 + 0.015 * r()));
+  // 飞雁（人字形一行）
+  c.strokeStyle = ink(0.8); c.lineWidth = lw(0.0035);
+  const gx = x + w * (0.3 + 0.35 * r()), gy = y + h * 0.07;
+  for (let i = 0; i < 7; i++) { const px = gx + i * w * 0.018, py = gy + Math.abs(i - 3) * h * 0.012, s = h * 0.012; c.beginPath(); c.moveTo(px - s, py - s * 0.2); c.quadraticCurveTo(px - s * 0.4, py - s * 0.7, px, py); c.quadraticCurveTo(px + s * 0.4, py - s * 0.7, px + s, py - s * 0.2); c.stroke(); }
+  // ---------------- 中段：中山（石绿）+ 山间寺塔
+  const mid = ridge(y + h * 0.6, h * 0.28, 5, x + w * 0.05, x + w * 0.95, 4.1);
+  fillRidge(mid, y + h * 0.6, ['#2f7a5c', '#5b9c78', '#b9c79c', '#d8c49a'], [0, 0.4, 0.8, 1]);
+  cun(mid, 220, h * 0.08, 'rgba(24,62,44,0.6)', 0.0032);
+  contour(mid, 0.0055, 0.9);
+  dots(mid, 80, 'rgba(18,50,34,0.85)');
+  // 塔（七级，立在最高的中山峰上）
+  {
+    const top = mid.pk.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const tx = top[0], ty = y + h * 0.6 - top[1] + h * 0.02;
+    for (let k = 0; k < 7; k++) {
+      const ww = h * (0.026 - k * 0.0025), yy = ty - k * h * 0.017;
+      c.fillStyle = '#d9d2bf'; c.fillRect(tx - ww * 0.5, yy - h * 0.012, ww, h * 0.012);
+      c.fillStyle = '#3c4446'; c.beginPath(); c.moveTo(tx - ww * 0.9, yy - h * 0.011); c.quadraticCurveTo(tx, yy - h * 0.017, tx + ww * 0.9, yy - h * 0.011); c.lineTo(tx + ww * 0.6, yy - h * 0.016); c.lineTo(tx - ww * 0.6, yy - h * 0.016); c.closePath(); c.fill();
+    }
+    c.strokeStyle = '#3c4446'; c.lineWidth = lw(0.003); c.beginPath(); c.moveTo(tx, ty - h * 0.12); c.lineTo(tx, ty - h * 0.14); c.stroke();
+  }
+  // ---------------- 水面
+  g = c.createLinearGradient(0, y + h * 0.58, 0, y + h); g.addColorStop(0, '#dfe6dc'); g.addColorStop(1, '#cfdad0');
+  c.fillStyle = g; c.fillRect(x, y + h * 0.58, w, h * 0.42);
+  // 鱼鳞水纹：一排排错位的小弧
+  c.strokeStyle = 'rgba(70,110,118,0.55)'; c.lineWidth = lw(0.0025);
+  for (let row = 0; row < 22; row++) {
+    const yy = y + h * (0.6 + row * 0.018), s = w * (0.008 + row * 0.0004), off = (row % 2) * s;
+    for (let xx = x - s + off; xx < x + w + s; xx += s * 2) { c.beginPath(); c.arc(xx, yy, s, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); }
+  }
+  // 远帆
+  for (let i = 0; i < 3; i++) {
+    const fx = x + w * (0.25 + 0.5 * r()), fy = y + h * (0.6 + 0.02 * r()), s = h * 0.035;
+    c.fillStyle = 'rgba(232,226,206,0.95)'; c.strokeStyle = ink(0.7); c.lineWidth = lw(0.0025);
+    c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx, fy - s); c.lineTo(fx + s * 0.45, fy - s * 0.1); c.closePath(); c.fill(); c.stroke();
+  }
+  // ---------------- 下段：近岸（只剩中段宽度可见：内容集中在 0.25–0.75 w）
+  const rock = (cx, by, rw, rh, flip) => {
+    const P2 = [[cx - rw, by], [cx - rw * 0.9, by - rh * 0.5], [cx - rw * 0.5, by - rh * 0.85], [cx - rw * 0.1, by - rh], [cx + rw * 0.35, by - rh * 0.8], [cx + rw * 0.7, by - rh * 0.55], [cx + rw, by]];
+    if (flip) for (const p of P2) p[0] = 2 * cx - p[0];
+    const gg = c.createLinearGradient(0, by - rh, 0, by); gg.addColorStop(0, '#3f7f68'); gg.addColorStop(0.45, '#7fa88a'); gg.addColorStop(1, '#b8946a');
+    c.fillStyle = gg; c.beginPath(); c.moveTo(...P2[0]); for (let i = 1; i < P2.length; i++) { const a = P2[i - 1], b = P2[i]; c.quadraticCurveTo(a[0] + (b[0] - a[0]) * 0.2, b[1], b[0], b[1]); } c.closePath(); c.fill();
+    c.strokeStyle = ink(0.9); c.lineWidth = lw(0.006); c.stroke();
+    // 折带皴
+    c.lineWidth = lw(0.0035); c.strokeStyle = ink(0.6);
+    for (let i = 0; i < 16; i++) { const xx = cx + (r() - 0.5) * rw * 1.4, yy = by - rh * (0.15 + 0.6 * r()), d = rw * (0.1 + 0.2 * r()); c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx + d, yy); c.lineTo(xx + d * 1.1, yy + rh * 0.12); c.stroke(); }
+    c.fillStyle = 'rgba(16,46,30,0.85)';
+    for (let i = 0; i < 14; i++) { c.beginPath(); c.ellipse(cx + (r() - 0.5) * rw * 1.2, by - rh * (0.6 + 0.35 * r()), lw(0.006), lw(0.0035), 0, 0, Math.PI * 2); c.fill(); }
+  };
+  const pineT = (px, py, s) => {
+    c.strokeStyle = '#4d3524'; c.lineWidth = lw(0.012) * s / (h * 0.25); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(px, py); c.bezierCurveTo(px + s * 0.25, py - s * 0.35, px - s * 0.2, py - s * 0.65, px + s * 0.05, py - s); c.stroke();
+    c.strokeStyle = ink(0.8); c.lineWidth = lw(0.003); c.stroke();
+    for (const [dx, dy, ww] of [[0.05, -1.0, 0.36], [0.28, -0.78, 0.3], [-0.22, -0.66, 0.28], [0.18, -0.48, 0.24], [-0.12, -0.36, 0.2]]) {
+      const cx = px + dx * s, cy = py + dy * s;
+      c.fillStyle = 'rgba(30,78,52,0.92)'; c.beginPath(); c.ellipse(cx, cy, ww * s, ww * s * 0.26, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(12,34,22,0.95)'; c.lineWidth = lw(0.0022);
+      for (let k = 0; k < 22; k++) { const a = Math.PI * (1.02 + 0.96 * k / 21); c.beginPath(); c.moveTo(cx, cy + ww * s * 0.05); c.lineTo(cx + Math.cos(a) * ww * s * (0.8 + 0.25 * r()), cy + Math.sin(a) * ww * s * 0.32); c.stroke(); }
+    }
+  };
+  const willow = (px, py, s) => {
+    c.strokeStyle = '#5a4432'; c.lineWidth = lw(0.008); c.beginPath(); c.moveTo(px, py); c.quadraticCurveTo(px - s * 0.1, py - s * 0.5, px + s * 0.05, py - s * 0.9); c.stroke();
+    c.strokeStyle = 'rgba(78,128,64,0.85)'; c.lineWidth = lw(0.0024);
+    for (let k = 0; k < 40; k++) { const sx = px + s * (r() - 0.5) * 0.7, sy = py - s * (0.6 + 0.35 * r()); c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(sx + s * 0.05, sy + s * 0.2, sx + s * (r() - 0.5) * 0.08, sy + s * (0.35 + 0.25 * r())); c.stroke(); }
+  };
+  const pavilion = (px, py, s) => {
+    c.fillStyle = '#c9bfa6'; c.fillRect(px - s * 0.6, py - s * 0.08, s * 1.2, s * 0.08);
+    c.fillStyle = '#9a2a1e'; for (const ox of [-0.42, -0.14, 0.14, 0.42]) c.fillRect(px + ox * s - s * 0.025, py - s * 0.5, s * 0.05, s * 0.42);
+    c.fillStyle = '#34403f'; c.beginPath(); c.moveTo(px - s * 0.78, py - s * 0.48); c.quadraticCurveTo(px - s * 0.5, py - s * 0.56, px - s * 0.3, py - s * 0.72); c.lineTo(px, py - s * 0.95); c.lineTo(px + s * 0.3, py - s * 0.72); c.quadraticCurveTo(px + s * 0.5, py - s * 0.56, px + s * 0.78, py - s * 0.48); c.closePath(); c.fill();
+    c.strokeStyle = ink(0.9); c.lineWidth = lw(0.0028); c.stroke();
+    c.fillStyle = '#d6a23a'; c.beginPath(); c.arc(px, py - s * 0.98, s * 0.03, 0, Math.PI * 2); c.fill();
+  };
+  const by = y + h * 0.76;
+  rock(x + w * 0.32, by, w * 0.09, h * 0.2, false);
+  rock(x + w * 0.69, by - h * 0.01, w * 0.08, h * 0.17, true);
+  pavilion(x + w * 0.35, by - h * 0.17, h * 0.17);
+  pineT(x + w * 0.27, by - h * 0.12, h * 0.3);
+  pineT(x + w * 0.72, by - h * 0.13, h * 0.26);
+  willow(x + w * 0.63, by - h * 0.12, h * 0.24);
+  // 石拱小桥（连两岸）
+  c.strokeStyle = ink(0.85); c.lineWidth = lw(0.004); c.fillStyle = '#d7cfbc';
+  c.beginPath(); c.moveTo(x + w * 0.42, by - h * 0.06); c.quadraticCurveTo(x + w * 0.5, by - h * 0.14, x + w * 0.58, by - h * 0.06); c.lineTo(x + w * 0.58, by - h * 0.04); c.quadraticCurveTo(x + w * 0.5, by - h * 0.1, x + w * 0.42, by - h * 0.04); c.closePath(); c.fill(); c.stroke();
+  // 渔舟 + 蓑笠翁
+  const bx = x + w * 0.5, bY = by + h * 0.005;
+  c.fillStyle = '#5a4030'; c.beginPath(); c.moveTo(bx - w * 0.035, bY - h * 0.012); c.quadraticCurveTo(bx, bY + h * 0.02, bx + w * 0.04, bY - h * 0.016); c.lineTo(bx + w * 0.03, bY - h * 0.005); c.quadraticCurveTo(bx, bY + h * 0.008, bx - w * 0.028, bY - h * 0.004); c.closePath(); c.fill();
+  c.fillStyle = '#3a3a34'; c.beginPath(); c.moveTo(bx - w * 0.006, bY - h * 0.012); c.lineTo(bx + w * 0.006, bY - h * 0.012); c.lineTo(bx + w * 0.003, bY - h * 0.04); c.lineTo(bx - w * 0.003, bY - h * 0.04); c.closePath(); c.fill();
+  c.fillStyle = '#c8b07a'; c.beginPath(); c.moveTo(bx - w * 0.01, bY - h * 0.038); c.lineTo(bx, bY - h * 0.055); c.lineTo(bx + w * 0.01, bY - h * 0.038); c.closePath(); c.fill();
+  c.strokeStyle = ink(0.8); c.lineWidth = lw(0.0025); c.beginPath(); c.moveTo(bx + w * 0.004, bY - h * 0.03); c.lineTo(bx + w * 0.05, bY - h * 0.09); c.quadraticCurveTo(bx + w * 0.055, bY - h * 0.04, bx + w * 0.052, bY); c.stroke();
+  // 芦苇
+  c.strokeStyle = 'rgba(96,110,60,0.85)'; c.lineWidth = lw(0.0022);
+  for (let i = 0; i < 26; i++) { const rx = x + w * (0.4 + 0.08 * r()) + (i % 2 ? w * 0.17 : 0), ry = by + h * 0.015; c.beginPath(); c.moveTo(rx, ry); c.quadraticCurveTo(rx + w * 0.004, ry - h * 0.03, rx + w * (r() - 0.3) * 0.01, ry - h * (0.04 + 0.03 * r())); c.stroke(); }
+}
+
 function flowerBird(c, x, y, w, h, rnd) {
   // 花鸟：一枝折枝花（梅/桃）+ 立在枝上的小鸟
   c.strokeStyle = '#4a3426'; c.lineCap = 'round';
@@ -456,7 +627,7 @@ function drawBand(P, style, x0, y0, w, h, seed) {
       // 包袱心画在中段（只画一次，跨三段：在第二段时画会被垫板覆盖，所以在每段都画同一画面裁剪）
       c.save(); c.beginPath(); c.rect(x0, py, w, ph); c.clip();
       c.beginPath(); const k = 0.78; c.moveTo(bx - bw * k, top); c.lineTo(bx + bw * k, top); c.quadraticCurveTo(bx + bw * k, bot * 0.8 + top * 0.2, bx, bot - (bot - top) * 0.22); c.quadraticCurveTo(bx - bw * k, bot * 0.8 + top * 0.2, bx - bw * k, top); c.clip();
-      landscape(P, bx - bw, top, bw * 2, bot - top, mulberry32(seed + 7));
+      landscape(P, bx - bw, top, bw * 2, bot - top, mulberry32(seed + 7), true);
       c.restore();
       // 卡子（软卡子：卷草）
       if (!isDian) for (const sx of [x0 + w * 0.07, x0 + w * 0.88]) clouds(P, sx, py + ph * 0.15, w * 0.05, ph * 0.7, rnd, C.gold, true);
@@ -706,10 +877,21 @@ function atlasTextures(close = false) {
   _tex = buildAtlas(false);
   return _tex;
 }
+/**
+ * 第 8 轮：近景图集的颜色画布按输出分辨率自适应——输出宽 ≥ 3000 px（4K）且显卡允许时用 3 倍（6144²），
+ * 否则同原图集 2 倍（4096²）。掩码画布（浮雕 / 粗糙度 / 金属）仍是 2 倍。只影响近景图集，镜头 1–11 不变。
+ */
+function closeScale() {
+  if (typeof window === 'undefined') return SC;
+  const r = window.engine?.renderer;
+  const wpx = r?.domElement?.width || 0, maxT = r?.capabilities?.maxTextureSize || 4096;
+  return wpx >= 3000 && maxT >= S * 3 ? 3 : SC;
+}
 function buildAtlas(close) {
   let _tex = null;
   // 第 3 轮：画布按 SC 倍超采样（布局仍按 2048 逻辑像素，atlasRect 不变），4K 近景下彩画不糊
-  const cv = makeCanvas(S * SC, S * SC), mv = makeCanvas(S * SC, S * SC);
+  const SCc = close ? closeScale() : SC;
+  const cv = makeCanvas(S * SCc, S * SCc), mv = makeCanvas(S * SC, S * SC);
   if (!cv) { // 非浏览器（node 测试）：返回占位纹理
     const d = new Uint8Array([200, 60, 40, 255]);
     const t = new THREE.DataTexture(d, 1, 1); t.needsUpdate = true;
@@ -717,7 +899,8 @@ function buildAtlas(close) {
     return _tex;
   }
   const ctx = cv.getContext('2d'), mctx = mv.getContext('2d');
-  ctx.scale(SC, SC); mctx.scale(SC, SC);
+  ctx.scale(SCc, SCc); mctx.scale(SC, SC);
+  if (close) console.log(`[arch-cn] 近景彩画图集 ${S * SCc}²`);
   ctx.fillStyle = C.zhu; ctx.fillRect(0, 0, S, S);
   mctx.fillStyle = 'rgb(90,192,0)'; mctx.fillRect(0, 0, S, S);
   const P = new Painter(ctx, mctx);

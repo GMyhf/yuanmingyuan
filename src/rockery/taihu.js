@@ -15,7 +15,7 @@
 import { meshRock, mulberry32, simplex, worley3, smin, smax, sstep, clamp, lerp } from './gen.js';
 
 // 圆锥台（两端半径不同的胶囊）距离
-function roundCone(x, y, z, ax, ay, az, bx, by, bz, ra, rb) {
+export function roundCone(x, y, z, ax, ay, az, bx, by, bz, ra, rb) {
   const bax = bx - ax, bay = by - ay, baz = bz - az;
   const l2 = bax * bax + bay * bay + baz * baz, rr = ra - rb, a2 = l2 - rr * rr, il2 = 1 / l2;
   const pax = x - ax, pay = y - ay, paz = z - az;
@@ -27,7 +27,7 @@ function roundCone(x, y, z, ax, ay, az, bx, by, bz, ra, rb) {
   if (Math.sign(yv) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - ra;
   return (Math.sqrt(x2 * a2 * il2) + yv * rr) * il2 - ra;
 }
-function capsule(x, y, z, ax, ay, az, bx, by, bz, r) {
+export function capsule(x, y, z, ax, ay, az, bx, by, bz, r) {
   const pax = x - ax, pay = y - ay, paz = z - az, bax = bx - ax, bay = by - ay, baz = bz - az;
   const h = clamp((pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz), 0, 1);
   return Math.hypot(pax - bax * h, pay - bay * h, paz - baz * h) - r;

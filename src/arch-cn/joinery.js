@@ -314,7 +314,8 @@ export function guaLuo(kit, xa, xb, yTop, z, o = {}) {
     const Wi = W - 2 * fw, Hi = h - fw * 1.8;
     const Wq = Math.round(Wi * 10) / 10;
     const m = M.clone().multiply(new THREE.Matrix4().makeTranslation(xa + fw, yTop - h + fw * 0.8, 0)).multiply(new THREE.Matrix4().makeScale(Wi / Wq, 1, 1));
-    placePanel(kit, lk, m, Wq, Hi, { pattern: o.pattern || 'bujin', cell: o.cell ?? 0.11, bar: 0.02, depth: 0.025, seed: 7, coarse: det < 0.9 });
+    if (kit.close) guaLuoLatticeClose(kit, lk, M.clone().multiply(new THREE.Matrix4().makeTranslation(xa + fw, yTop - h + fw * 0.8, 0)), Wi, Hi, o.pattern || 'bujin');
+    else placePanel(kit, lk, m, Wq, Hi, { pattern: o.pattern || 'bujin', cell: o.cell ?? 0.11, bar: 0.02, depth: 0.025, seed: 7, coarse: det < 0.9 });
   }
   // 花牙子：两端下垂的卷草透雕（轮廓 + 两个透孔）
   if (det > 0.3 && o.lod !== 'far') {
@@ -346,6 +347,55 @@ export function guaLuo(kit, xa, xb, yTop, z, o = {}) {
 }
 
 /**
+ * 第 8 轮近景精模：倒挂楣子棂格。原版是按格子交替的短棂（近看是一排粗笨的台阶块）。精模改为：
+ *   仔边：棂格外圈一道细框（面宽 1.8 cm，比棂条略厚）；
+ *   步步锦：每个单元一圈"套方"，四根棂条各向一侧伸出、搭到相邻单元或仔边上（风车式连续不断头），
+ *     棂条面宽 1.3 cm、进深 2.6 cm，比原来细一半；
+ *   卡子：套方内再套一圈小方，四边中点各一根短棂连到外圈。
+ * 其他图案按原 latticeSegments 生成，只把格眼与棂条收细。局部：x ∈ [0,W]，y ∈ [0,H]，z 居中。
+ */
+function guaLuoLatticeClose(kit, key, M, W, H, pattern) {
+  const mb = kit.mb(key);
+  at(mb, M, (mb) => {
+    const e = 0.018, bw = 0.013, d = 0.026, ae = [0.2, 0.55, 0, 0];
+    // 仔边
+    bar2(mb, 0, e / 2, W, e / 2, e, d + 0.006, ae, true);
+    bar2(mb, 0, H - e / 2, W, H - e / 2, e, d + 0.006, ae, true);
+    bar2(mb, e / 2, e, e / 2, H - e, e, d + 0.006, ae, true);
+    bar2(mb, W - e / 2, e, W - e / 2, H - e, e, d + 0.006, ae, true);
+    const x0 = e, x1 = W - e, y0 = e, y1 = H - e, Hin = y1 - y0;
+    if (pattern !== 'bujin') {
+      for (const sg of latticeSegments(pattern, x1 - x0, Hin, 0.085, 7)) {
+        const c = clipSeg(sg, 0, 0, x1 - x0, Hin);
+        if (c) bar2(mb, c[0] + x0, c[1] + y0, c[2] + x0, c[3] + y0, bw, d, ae);
+      }
+      return;
+    }
+    const n = Math.max(1, Math.round((x1 - x0) / (Hin * 0.85)));
+    const U = (x1 - x0) / n;
+    const ya = y0 + Hin * 0.3, yb = y0 + Hin * 0.7;
+    for (let k = 0; k < n; k++) {
+      const u0 = x0 + k * U, xa = u0 + U * 0.24, xb = u0 + U * 0.76;
+      // 套方四边，各向一侧伸出（风车式）：下边向左搭到上一单元右立棂，上边向右搭到下一单元左立棂
+      bar2(mb, k === 0 ? x0 : u0 - U * 0.24, ya, xb + bw / 2, ya, bw, d, ae);
+      bar2(mb, xa - bw / 2, yb, k === n - 1 ? x1 : u0 + U * 1.24, yb, bw, d, ae);
+      bar2(mb, xa, ya - bw / 2, xa, y1, bw, d, ae);
+      bar2(mb, xb, y0, xb, yb + bw / 2, bw, d, ae);
+      // 套方内再套一圈小方，四边中点各一根短棂（卡子）连到外圈
+      const cx = (xa + xb) / 2, cy = (ya + yb) / 2, ix = (xb - xa) * 0.22, iy = (yb - ya) * 0.24;
+      bar2(mb, cx - ix - bw / 2, cy - iy, cx + ix + bw / 2, cy - iy, bw, d, ae);
+      bar2(mb, cx - ix - bw / 2, cy + iy, cx + ix + bw / 2, cy + iy, bw, d, ae);
+      bar2(mb, cx - ix, cy - iy, cx - ix, cy + iy, bw, d, ae);
+      bar2(mb, cx + ix, cy - iy, cx + ix, cy + iy, bw, d, ae);
+      bar2(mb, xa, cy, cx - ix, cy, bw * 0.9, d * 0.85, ae);
+      bar2(mb, cx + ix, cy, xb, cy, bw * 0.9, d * 0.85, ae);
+      bar2(mb, cx, ya, cx, cy - iy, bw * 0.9, d * 0.85, ae);
+      bar2(mb, cx, cy + iy, cx, yb, bw * 0.9, d * 0.85, ae);
+    }
+  });
+}
+
+/**
  * 坐凳楣子：两柱之间的坐凳（凳面 + 下部棂格 + 腿）。局部：沿 x 从 xa 到 xb，地面 y0，在 z 平面；
  * 凳面向 inward（+1 = +z 一侧，-1 = -z 一侧）伸出。o: { h: 0.48, pattern: 'deng', color: 'green', top: 'red'|漆色, inward, back: 美人靠, matrix, detail, lod }
  */
@@ -355,7 +405,8 @@ export function zuoDeng(kit, xa, xb, y0, z, o = {}) {
   const W = xb - xa; if (W < 0.4) return;
   const inw = o.inward ?? 1;
   const M = (o.matrix ? o.matrix.clone() : new THREE.Matrix4()).multiply(new THREE.Matrix4().makeTranslation(0, y0, z));
-  const fr = kit.mb(lk), top = kit.mb(tk);
+  // 第 8 轮：精模的凳面用 'seat:<漆色>'（木纹 + 坐磨露木，lacquer.js SEAT_COLOR）
+  const fr = kit.mb(lk), top = kit.mb(kit.close ? 'seat:' + tk : tk);
   fr.push(); fr.m.copy(M); fr._upd(); top.push(); top.m.copy(M); top._upd();
   const zi = inw > 0 ? [-0.06, 0.32] : [-0.32, 0.06];
   box(top, [xa, h - 0.06, zi[0]], [xb, h, zi[1]], { aux: [0.05, 0.8, 0, 0] });         // 凳面

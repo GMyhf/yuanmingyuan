@@ -15,6 +15,7 @@ import { dirFromAzEl, SUN as SUN_DEFAULT } from '../world/layout.js';
 import { LOOKS } from '../world/looks.js';
 import { installShadowCull, updateShadowView, SHADOW_CULL, fitCascades, noteDefaultCascades, CASCADE_FIT } from './shadowcull.js';
 import { InstanceCuller } from './instcull.js';
+import { installOcclusion, OCC } from './occlusion.js';
 
 const LIT = (m) => m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial;
 
@@ -75,6 +76,8 @@ export class Engine {
     const d = dirFromAzEl(SUN_DEFAULT.azimuth, SUN_DEFAULT.elevation);
     this.lighting.setSun(new THREE.Vector3(...d));
     this.pipeline = new Pipeline(renderer, width, height, quality);
+    // perf r8：主通道样本间遮挡跳过（core/occlusion.js；须在 installShadowCull 之前装）；?occ=0 关闭
+    installOcclusion(this);
     // perf r3：阴影投射者剔除（影子落不进画面的、小于一个纹素的网格不进阴影通道）；?shadowCull=0 关闭以作对比
     installShadowCull(renderer, this.lighting, quality);
     SHADOW_CULL.enabled = params?.get?.('shadowCull') !== '0';
@@ -313,6 +316,7 @@ export class Engine {
 
   async renderStill(spp = this.quality.spp) {
     const t0 = performance.now();
+    OCC.epoch++; // perf r8：遮挡结果只在本张静帧的样本之间沿用
     this.ensurePatched();
     this.pipeline.begin();
     const gl = this.renderer.getContext();

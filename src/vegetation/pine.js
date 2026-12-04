@@ -6,13 +6,24 @@
 //
 // 结构：主干折线 → 每层 1~3 根主枝（中段微垂、梢头上翘）→ 侧枝 → 每个枝梢一片“云片”
 // （扁的穹顶形区域，里面布满针叶簇）。各级 LOD 共用同一骨架：
-//   LOD0：全部枝条为管 + 每个针叶簇 3 张向上张开的针叶卡 + 每片云片一个暗色扁叶团（遮住穿透）
-//   LOD1：主干与主枝 + 每个针叶簇一个扁叶团 + 少量针叶卡        LOD2：主干 + 每片云片一个凹凸扁叶团 + 少量大卡
+//   LOD0：全部枝条为管 + 每个针叶簇约 6 张平面针叶卡（平展卡 + 外缘立卡），不要叶团（r8）
+//   LOD1：主干与主枝 + 每片云片一个压低的扁底盘 + 每簇约 3 张针叶卡（r8）   LOD2：主干 + 凹凸扁叶团 + 少量大立卡
 //   LOD3：主干 + 每片云片一个低面数叶团（更远由 library 换成 billboard）
 import { GeoBuilder, v3, perp, rotAxis, clamp, lerp, smoothstep, cellRect, addBlob, addCard, addTube } from './util.js';
 import { CON, GRID } from './atlas.js';
 import { Simplex } from '../core/noise.js';
 import { RNG, hashString } from '../core/rng.js';
+
+// r8：油松树皮尺度。树皮着色器（materials/foliage.js BARK.pine，scale [5.0, 2.6] /m）按 aAux（米）出块，
+// 一块约 20 × 38 cm，人眼高度近看像龟背 / 泥裂。油松老干的鳞状块片实际约 6–12 cm 宽、10–20 cm 高：
+// 只在油松的树皮几何上把 aAux 放大（环向 ×2.4、纵向 ×1.5 → 块片约 8 × 25 cm，纵向拉长、沿纵裂排列），
+// 着色器与其它树种不动。
+const BARK_UV = [2.4, 1.5];
+function barkScale(g) {
+  const a = g.getAttribute('aAux');
+  for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * BARK_UV[0], a.getY(i) * BARK_UV[1]);
+  return g;
+}
 
 export const PINE_STYLES = ['old', 'tiered', 'leaning', 'old', 'tiered', 'old'];
 
@@ -172,23 +183,48 @@ export function buildPine(seed, style = 'old') {
       });
     }
   }
-  function emitCards(gb, rC, per, sizeK, keep) {
+  // r8：针叶卡重做。r7 的卡片全部竖立、上段弯折，卡底埋在簇心、上半截伸出云片顶面，人眼高度以天空为背景时
+  // 只剩一个个孤立的针簇剪影；"黑色碎三角"的根因是卡片 uv 越界采到邻格（见下方 rect 的注释），另外弯折卡上下两段
+  // 面法线不同，掠射淡出（foliage.js uCardFade 按逐三角形面法线）只溶掉其中一段。现在：
+  //   ① 全部平面卡（bend = 0），整张卡一起淡入淡出；
+  //   ② 两类卡：“平展卡”沿云片径向向外平伸、略上翘（卡面朝上——鸟瞰与平视都读成层片状的针叶面），
+  //      “立卡”只在云片外缘、向外上方斜出（平视时云片边缘是一圈参差的针尖，而不是光滑的叶团轮廓）；
+  //   ③ 卡片收在云片包络里：立卡最多高出簇心 0.34 卡高，平展卡伸出云片边缘约半张卡。
+  const _Y = [0, 1, 0];
+  // upK：立卡比例的下限（LOD2 全用立卡：鸟瞰 / 中远景时竖着的针叶簇撑起云片的体量与参差轮廓）
+  function emitCards(gb, rC, per, sizeK, keep, upK = 0) {
     for (const c of clusters) {
       if (keep < 1 && !rC.chance(keep)) continue;
+      const pd = c.pad;
       const n = per + (rC.chance(0.35) ? 1 : 0);
-      const bn = bentAt(c.p, c.pad);
+      let rad = [c.p[0] - pd.c[0], 0, c.p[2] - pd.c[2]];
+      const rl = Math.hypot(rad[0], rad[2]);
+      rad = rl > 0.05 * pd.r ? [rad[0] / rl, 0, rad[2] / rl] : v3.norm([pd.out[0] + 1e-3, 0, pd.out[1]]);
+      const rim = smoothstep(0.4, 0.9, c.q);
+      const ao0 = padAO(pd, c.p);
       for (let i = 0; i < n; i++) {
-        // 针叶簇向上 + 向外张开（油松枝梢的针叶指向天空）
-        const up = v3.norm([bn[0] * 0.9 + rC.range(-0.6, 0.6), 0.65 + rC.range(0, 0.4), bn[2] * 0.9 + rC.range(-0.6, 0.6)]);
-        const side = rotAxis(perp(up), up, rC.random() * Math.PI * 2);
-        const sz = c.r * rC.range(1.25, 1.7) * sizeK;
-        const o = v3.mad(v3.mad(c.p, up, -sz * 0.75), [rC.range(-1, 1), 0, rC.range(-1, 1)], c.r * 0.35);
-        const rect = cellRect(CON.pine[Math.floor(rC.random() * CON.pine.length)], GRID, 0.0);
-        const ao0 = padAO(c.pad, c.p);
-        addCard(gb, o, up, side, sz * 0.95, sz, rect,
-          (p) => v3.norm(v3.add(v3.mul(bentAt(p, c.pad), 0.8), v3.mul(up, 0.25))),
-          (p, t) => [clamp(ao0 * (0.55 + 0.45 * t), 0.06, 1), t * smoothstep(0.35, 0.9, ao0), c.rnd, sway(p)],
-          rC.range(0.0, 0.15), rC.chance(0.5));
+        const upright = upK >= 1 || (i % 2 === 1 && rC.chance(0.35 + 0.6 * rim));
+        let g, side;
+        if (!upright) {
+          // 平展卡：径向偏转 ±50°，上翘 20–45°；卡面绕生长方向小幅滚转
+          const h = rotAxis(rad, _Y, rC.range(-0.9, 0.9));
+          g = v3.norm(v3.mad(h, _Y, Math.tan(rC.range(0.35, 0.8))));
+          side = rotAxis(v3.norm(v3.cross(_Y, g)), g, rC.range(-0.6, 0.6));
+        } else {
+          // 立卡：向外上方斜出，卡面大致朝外
+          g = v3.norm(v3.add(v3.mul(rad, rC.range(0.45, 0.9)), [rC.range(-0.25, 0.25), 1, rC.range(-0.25, 0.25)]));
+          side = rotAxis(v3.norm(v3.cross(g, rad)), g, rC.range(-0.5, 0.5));
+        }
+        const sz = c.r * rC.range(1.3, 1.7) * sizeK * (upright ? 0.85 : 1);
+        const o = v3.mad(v3.mad(c.p, g, -sz * (upright ? 0.66 : 0.4)), [rC.range(-1, 1), rC.range(-0.5, 0.2), rC.range(-1, 1)], c.r * 0.3);
+        // r8：uv 内缩 5%（约 26 px），卡片边缘落在图集格的透明留边里。原来 uv 正好到格界：卡片边缘像素（MSAA 下着色点在
+        // 三角形外、uv 外推）与掠射时的各向异性 / mip 采样都会越界采到邻格（上方的柏叶格、深色密实面），
+        // 于是卡片边缘出现一条条直边的深色碎片——r7"松树周围飘着黑色碎三角"的根因（与卡片朝向、法线、阴影无关，已逐项排除）
+        const rect = cellRect(CON.pine[Math.floor(rC.random() * CON.pine.length)], GRID, 0.05);
+        addCard(gb, o, g, side, sz * 0.95, sz, rect,
+          (p) => v3.norm(v3.add(v3.mul(bentAt(p, pd), 0.8), v3.mul(upright ? rad : _Y, 0.3))),
+          (p, t) => [clamp(ao0 * (0.62 + 0.38 * t), 0.08, 1), t * smoothstep(0.35, 0.9, ao0), c.rnd, sway(p)],
+          0, rC.chance(0.5));
       }
     }
   }
@@ -217,21 +253,22 @@ export function buildPine(seed, style = 'old') {
   { // LOD0
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 2, [12, 7, 5], 0.01);
-    for (const pd of pads) emitPadBlob(blob, pd, [9, 5], 0.68, 0.2, 0.25, pd.rnd, -0.12);
-    emitCards(card, new RNG('pc0' + seed + style), 4, 1.1, 1);
-    lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
+    // r8：LOD0 不再要云片底盘——平视 / 仰视时它是一只只光滑的深色“碟子”。云片全由针叶卡组成（卡底朝下的一面
+    // 就是云片底面），云片间透出天空是油松本来的样子
+    emitCards(card, new RNG('pc0' + seed + style), 6, 1.1, 1);
+    lods.push({ bark: barkScale(bark.build()), blob: blob.count ? blob.build() : null, card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD1
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, 1, [7, 4], 0.04);
     const rC = new RNG('pc1' + seed + style);
-    // r2：云片不再是一张光滑扁盘——收小的暗色底盘 + 大部分针叶簇各自鼓起的小团，边缘起伏成"云头"
-    for (const pd of pads) emitPadBlob(blob, pd, [8, 4], 0.74, 0.34, 0.45, pd.rnd, -0.1);
-    // r6（perf 请求 + 4K 质感）：L1 原来 80% 针叶簇各鼓一个 [5,3] 小团，三角形比 L0 还多，且 4K 中景读成光滑"菜花"。
-    // 改为少量 [4,3] 小团撑起云头 + 每簇约 2 张针叶卡（2 三角形/张）给出针叶质感，总量约降 1/3
-    emitClusterBlobs(blob, [4, 3], 1.0, 0.35, rC);
-    emitCards(card, rC, 2, 1.15, 0.8);
-    lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
+    // r8：L1（4K 下约 140–350 px 高）原来是大底盘 + 簇团 + 少量卡，人眼高度以天空为背景读成一朵朵光滑的"西兰花"。
+    // 改为与 L0 同构：底盘收小、压低（远一些时针叶卡在 mip 里变稀，底盘保住云片的体量——鸟瞰镜头 1、2 的山林不变薄），
+    // 云片外缘与顶面由每簇约 3 张平面针叶卡组成。
+    // 三角形比 r7 的 L1 少（不再有 [4,3] 簇团与弯折卡）
+    for (const pd of pads) emitPadBlob(blob, pd, [8, 4], 0.72, 0.26, 0.5, pd.rnd, -0.12);
+    emitCards(card, rC, 3, 1.2, 0.9);
+    lods.push({ bark: barkScale(bark.build()), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD2
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
@@ -239,14 +276,14 @@ export function buildPine(seed, style = 'old') {
     const rC2 = new RNG('pc2' + seed + style);
     for (const pd of pads) emitPadBlob(blob, pd, [7, 4], 0.88, 0.38, 0.55, pd.rnd, -0.04);
     emitClusterBlobs(blob, [4, 3], 1.3, 0.38, rC2);
-    emitCards(card, rC2, 1, 1.7, 0.3);
-    lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
+    emitCards(card, rC2, 1, 1.7, 0.4, 1);
+    lods.push({ bark: barkScale(bark.build()), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   { // LOD3
     const bark = new GeoBuilder(), blob = new GeoBuilder();
     emitWood(bark, 0, [4], 0.1);
     for (const pd of pads) if (pd.r > 1.0 || pd.top) emitPadBlob(blob, pd, [5, 3], 1.1, 0.34, 0.3, pd.rnd);
-    lods.push({ bark: bark.build(), blob: blob.build(), tris: bark.triangles + blob.triangles });
+    lods.push({ bark: barkScale(bark.build()), blob: blob.build(), tris: bark.triangles + blob.triangles });
   }
   return { H, R, lods, pads: pads.length, clusters: clusters.length };
 }

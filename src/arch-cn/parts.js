@@ -267,7 +267,17 @@ export function balustrade(kit, pts, o = {}) {
       const L = zb - za;
       const yP = H * 0.5, yR = H * 0.84;
       // 华板
-      box(st, [-0.06, 0, za], [0.06, yP, zb], { aux: [0.15, 0.5, 0.3, 0], faces: { front: false, back: false, bottom: false } });
+      const relief = kit.close && L > 0.5;
+      box(st, [-0.06, 0, za], [0.06, yP, zb], { aux: [0.15, 0.5, 0.3, 0], faces: { front: false, back: false, bottom: false, ...(relief ? { left: false, right: false } : {}) } });
+      if (relief) {
+        // 第 8 轮近景精模：华板两面单独出面，aux = (积尘, u, v, 7.4)，marble.js 着色器画浮雕（宝瓶、卷云、岔角云）
+        for (const sx of [1, -1]) {
+          const xf = sx * 0.06, b0 = st.count;
+          const P4 = sx > 0 ? [[xf, 0, zb], [xf, 0, za], [xf, yP, za], [xf, yP, zb]] : [[xf, 0, za], [xf, 0, zb], [xf, yP, zb], [xf, yP, za]];
+          st.quad(...P4, [[0, 0], [1, 0], [1, 1], [0, 1]], [0.12, 0, 0, 7.4]);
+          for (let q = 0; q < 4; q++) st.A.a.set([0.12, (P4[q][2] - za) / L, P4[q][1] / yP, 7.4], (b0 + q) * 4);
+        }
+      }
       if (det > 0.45) {
         for (const sx of [-1, 1]) {
           // 起边框（凸起一圈）+ 内二道线
@@ -279,7 +289,7 @@ export function balustrade(kit, pts, o = {}) {
             box(st, [xa, inset + wdt, zb - inset - wdt], [xb, yP - inset - wdt, zb - inset], { aux: [0.2, 0.6, 0.3, 0] });
           };
           fr(0.06, 0.075, 0.05, 0.035);
-          if (det > 0.85 && L > 0.5) fr(0.06, 0.068, 0.12, 0.016);
+          if (det > 0.85 && L > 0.5 && !relief) fr(0.06, 0.068, 0.12, 0.016);
         }
       }
       // 盆唇
@@ -292,7 +302,14 @@ export function balustrade(kit, pts, o = {}) {
         const place = (zc, half) => {
           st.push(); st.translate(0, yP + 0.055, zc); st.rotateY(-PI / 2);
           const P = half ? prof.filter(([u]) => (half > 0 ? u >= -1e-6 : u <= 1e-6)).concat(half > 0 ? [[0, hv], [0, 0]] : [[0, 0], [0, hv]]) : prof;
-          extrudeXY(st, P.map(([u, v]) => [u * vw * 2.2, v]), [], -0.05, 0.05, { aux: [0.2, 0.6, 0.3, 0] });
+          if (kit.close) {
+            // 第 8 轮近景精模：净瓶两面写 aux = (积尘, u, v, 7.5)，着色器画颈箍、瓶腹云线、荷叶叶脉（侧壁不变）
+            const tmp = new MeshBuilder();
+            extrudeXY(tmp, P.map(([u, v]) => [u * vw * 2.2, v]), [], -0.05, 0.05, { aux: [0.2, 0.6, 0.3, 0] });
+            const Pa = tmp.P.a, Na = tmp.N.a;
+            for (let q = 0; q < tmp.count; q++) if (Math.abs(Na[q * 3 + 2]) > 0.9) tmp.A.a.set([0.15, Pa[q * 3] / (vw * 2.2), Pa[q * 3 + 1] / hv, 7.5], q * 4);
+            st.merge(tmp);
+          } else extrudeXY(st, P.map(([u, v]) => [u * vw * 2.2, v]), [], -0.05, 0.05, { aux: [0.2, 0.6, 0.3, 0] });
           st.pop();
         };
         place((za + zb) / 2, 0);

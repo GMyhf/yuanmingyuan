@@ -5,6 +5,8 @@
 //   LOD0 近景：每根枝条都是管（树皮材质）+ 每个叶簇周围若干 alpha 叶片卡（+ 暗色内部叶团）
 //   LOD1 中景：主干 + 主枝，叶冠为 20~40 个凹凸叶团 + 少量大叶片卡
 //   LOD2 远景：主干，8~15 个叶团        LOD3：4~7 个叶团（LOD4 由 library 换成 billboard）
+// r8（阔叶）：叶簇按主枝归成叶团、团间透空、按叶团打光，各级 LOD 共用同一组叶团与透空；
+//   LOD1 改为每簇 2~3 张平卡 + 封顶的小暗块。H / R 与第 7 轮逐位相同；白皮松、灌木几何不变。
 //
 //   buildTree(species, seed) → { H, R, lods: [{bark, blob, card}, ...] }
 import { GeoBuilder, v3, perp, rotAxis, clamp, lerp, smoothstep, cellRect, addBlob, addCard, addTube } from './util.js';
@@ -90,7 +92,8 @@ export function buildTree(species, seed, opts = {}) {
 
   // ------------------------------------------------------------------ skeleton
   const branches = [];
-  const clusters = []; // {p, r, rnd}
+  const clusters = []; // {p, r, rnd, limb}
+  let curLimb = -1;    // r8：当前正在生长的主枝序号（叶簇、枝条按主枝归组成叶团；不消耗随机数）
   const grow = (start, dir, len, r0, depth, parentTaper = 0.55) => {
     const n = clamp(Math.round(len / 0.22), 3, 14);
     const pts = [start], rad = [r0];
@@ -106,14 +109,14 @@ export function buildTree(species, seed, opts = {}) {
       rad.push(r0 * (1 - (1 - parentTaper) * t));
       if (depth > 0 && !insideEnv(p, 1.08) && i > 1) break;
     }
-    const b = { pts, rad, depth };
+    const b = { pts, rad, depth, limb: curLimb };
     branches.push(b);
     const isLast = depth >= S.depth;
     if (isLast || rad[rad.length - 1] < 0.012) {
       const e = pts[pts.length - 1];
-      clusters.push({ p: e, r: rng.range(...S.clusterR) * Math.sqrt(scale), rnd: rng.random() });
+      clusters.push({ p: e, r: rng.range(...S.clusterR) * Math.sqrt(scale), rnd: rng.random(), limb: curLimb });
       // a second cluster along the twig
-      if (pts.length > 3) clusters.push({ p: pts[Math.floor(pts.length * 0.55)], r: rng.range(...S.clusterR) * 0.8 * Math.sqrt(scale), rnd: rng.random() });
+      if (pts.length > 3) clusters.push({ p: pts[Math.floor(pts.length * 0.55)], r: rng.range(...S.clusterR) * 0.8 * Math.sqrt(scale), rnd: rng.random(), limb: curLimb });
       return;
     }
     const nk = rng.int(...S.kids);
@@ -173,11 +176,14 @@ export function buildTree(species, seed, opts = {}) {
       const ang = rng.range(...S.limbAng);
       const dir = v3.norm([Math.cos(around) * Math.sin(ang), Math.cos(ang), Math.sin(around) * Math.sin(ang)]);
       const d = v3.norm(v3.add(dir, v3.mul(tt.d, 0.3)));
+      curLimb = l;
       grow(tt.p, d, rng.range(...S.limbLen) * scale, tt.r * rng.range(0.6, 0.78), 1);
     }
+    curLimb = nl;
     // the leader continues for broadleaf
     if (S.leader) grow(trunkTops[0].p, v3.norm([lean[0], 1, lean[1]]), crownH * 0.7, trunkTops[0].r * 0.75, 1);
     else if (species === 'huai' || species === 'elm') grow(trunkTops[0].p, v3.norm([lean[0], 1, lean[1]]), crownH * 0.45, trunkTops[0].r * 0.65, 1);
+    curLimb = -1;
   }
   // fill the envelope: extra clusters on the outer shell so the crown reads as a full, lumpy mass
   const extra = Math.round((species === 'shrub' ? 10 : species === 'thicket' ? 44 : species === 'peach' ? 40 : 64) * (S.inner + 0.3));
@@ -205,10 +211,89 @@ export function buildTree(species, seed, opts = {}) {
   const sway = (p) => clamp(Math.hypot(p[0], p[2]) / (crownW * 0.5) * 0.6 + p[1] / H * 0.5, 0, 1);
   const patch = cellRect(S.patch, GRID, 0.08);
 
+  // ------------------------------------------------------------------ r8：阔叶树冠重组为"主枝托起的叶团"
+  // 问题（第 7 轮 4K 人眼高度镜头 12、14）：叶簇均匀铺满椭球壳面（约 2/3 是不挂在枝上的"填充簇"），
+  // 每簇按 1 m 小球打光 → 树冠是一团团重复的圆疙瘩（"生菜"），以天空为背景时轮廓是光滑圆弧，冠底一片死黑。
+  // 做法（只用独立的随机序列 tree2:*，H / R 与原来逐位相同，散布不受影响）：
+  //  1. 叶簇按所属主枝归成 4~8 个叶团（mass）；填充簇就近挂到最近的枝上（LOD0 补一根细枝把它连上）；
+  //  2. 叶团各自朝团心横向收拢（不改径向轮廓），团与团之间让出透空；再按方向噪声挖去部分叶簇
+  //     （冠顶少挖、侧面和下部多挖），从下往上、从侧面都能透过冠隙看到天空和枝干；
+  //  3. 明暗按叶团（3~6 m）而非单簇（1 m）计算：团顶受光、团底与冠内背光——读成层层叠叠的叶团，
+  //     不再是一颗颗同样的小绿球；冠底留出枝杈。
+  //  各级 LOD 共用同一组叶团与透空（LOD1~3 的叶团块按叶团分配），远近轮廓一致。
+  const broad = !shrubby && !S.needles;
+  const masses = []; // {c, r, n, lo}
+  let cl = clusters;
+  if (broad) {
+    const r2 = new RNG(`tree2:${species}:${seed}`);
+    const ng = new Simplex(hashString(`treeG:${species}:${seed}`));
+    // 1. 归组：带主枝标签的直接用；填充簇（limb 未定）挂到最近的枝点（depth ≥ 1）
+    const bpts = [];
+    for (const b of branches) if (b.depth >= 1 && b.limb >= 0) for (let i = 1; i < b.pts.length; i++) bpts.push({ p: b.pts[i], r: b.rad[i], limb: b.limb });
+    for (const c of clusters) {
+      if (c.limb >= 0 || !bpts.length) continue;
+      let best = 1e9, bi = 0;
+      for (let i = 0; i < bpts.length; i++) {
+        const q = bpts[i].p, d = (q[0] - c.p[0]) ** 2 + (q[1] - c.p[1]) ** 2 + (q[2] - c.p[2]) ** 2;
+        if (d < best) { best = d; bi = i; }
+      }
+      c.limb = bpts[bi].limb; c.att = bpts[bi]; c.attD = Math.sqrt(best);
+    }
+    const nM = clusters.reduce((m, c) => Math.max(m, c.limb + 1), 0);
+    for (let m = 0; m < nM; m++) masses.push({ c: [0, 0, 0], r: 0, n: 0 });
+    for (const c of clusters) if (c.limb >= 0) { const M = masses[c.limb]; M.c = v3.add(M.c, c.p); M.n++; }
+    for (const M of masses) if (M.n) M.c = v3.mul(M.c, 1 / M.n);
+    // 2. 横向收拢：去掉相对冠心的径向分量，只沿切向拉向团心（轮廓半径不变，团间让出缝）
+    const pull = 0.3;
+    for (const c of clusters) {
+      if (c.limb < 0 || !masses[c.limb].n) continue;
+      const M = masses[c.limb];
+      const rd = v3.norm(v3.sub(c.p, cc));
+      let t = v3.sub(M.c, c.p);
+      t = v3.sub(t, v3.mul(rd, v3.dot(t, rd)));
+      c.p = v3.mad(c.p, t, pull * r2.range(0.6, 1.1));
+    }
+    // 3. 挖透空：方向噪声（低频 = 大缺口，高频 = 碎隙）；冠顶少挖，侧下多挖；叶团边缘（离团心远）更易挖掉
+    for (const M of masses) M.r = 0;
+    for (const c of clusters) if (c.limb >= 0) { const M = masses[c.limb]; M.r = Math.max(M.r, v3.len(v3.sub(c.p, M.c))); }
+    cl = clusters.filter((c) => {
+      const d = v3.norm([(c.p[0] - cc[0]) / (crownW * 0.5), (c.p[1] - cc[1]) / (crownH * 0.5), (c.p[2] - cc[2]) / (crownW * 0.5)]);
+      const g = ng.noise3(d[0] * 1.6 + 3, d[1] * 1.6, d[2] * 1.6) * 0.65 + ng.noise3(d[0] * 4.2, d[1] * 4.2 + 7, d[2] * 4.2) * 0.35;
+      const M = c.limb >= 0 ? masses[c.limb] : null;
+      const edge = M && M.r > 0 ? v3.len(v3.sub(c.p, M.c)) / M.r : 0.5;
+      // g 约在 ±1、标准差 ~0.35：侧面约挖 1/4，冠顶约 1/10
+      const q = -0.22 - 0.22 * smoothstep(0.2, 0.9, d[1]) + 0.1 * smoothstep(0.55, 1.0, edge);
+      const keep = r2.random();
+      return !(g < q && keep < 0.9);
+    });
+    // 团心、团半径、团底高度（按留下的叶簇重算）
+    for (const M of masses) { M.c = [0, 0, 0]; M.n = 0; M.r = 0; M.lo = 1e9; }
+    for (const c of cl) if (c.limb >= 0) { const M = masses[c.limb]; M.c = v3.add(M.c, c.p); M.n++; }
+    for (const M of masses) if (M.n) M.c = v3.mul(M.c, 1 / M.n);
+    for (const c of cl) if (c.limb >= 0) { const M = masses[c.limb]; const d = v3.len(v3.sub(c.p, M.c)); M.r += d * d; M.lo = Math.min(M.lo, c.p[1]); }
+    for (const M of masses) M.r = M.n ? Math.max(0.8, Math.sqrt(M.r / M.n) * 1.25) : 1;
+    // 4. 填充簇补一根细枝连到最近的枝点（只进 LOD0 树皮），叶团不再悬空
+    for (const c of cl) {
+      if (!c.att || c.attD < 0.35) continue;
+      const a = c.att.p, e = v3.lerp(a, c.p, 0.82);
+      const mid = v3.add(v3.lerp(a, e, 0.5), [0, -0.12 * c.attD, 0]);
+      const r0 = clamp(c.att.r * 0.6, 0.012, 0.035);
+      branches.push({ pts: [a, mid, e], rad: [r0, r0 * 0.75, r0 * 0.45], depth: 3, limb: c.limb, twig: true });
+    }
+  }
+  // 叶团级法线与明暗（阔叶）；其他树种退回单簇小球打光
+  const massOf = (c) => (broad && c.limb >= 0 && masses[c.limb] && masses[c.limb].n ? masses[c.limb] : null);
+  const massN = (p, M) => v3.norm(v3.add(v3.mul(v3.sub(p, M.c), 1 / M.r), [0, 0.45, 0]));
+  // 团内明暗：团顶 1、团底 ~0.35；冠底的团更暗（仰视时冠底是阴影里的枝杈）
+  const massLit = (p, M) => {
+    const q = v3.mul(v3.sub(p, M.c), 1 / M.r);
+    return clamp(0.32 + 0.68 * smoothstep(-0.9, 0.7, q[1] * 0.85 + v3.dot(v3.norm(q), bentAt(p)) * 0.35), 0.25, 1);
+  };
+
   // ------------------------------------------------------------------ geometry
-  function emitWood(gb, maxDepth, radials, minR) {
+  function emitWood(gb, maxDepth, radials, minR, minDepth = 0) {
     for (const b of branches) {
-      if (b.depth > maxDepth) continue;
+      if (b.depth > maxDepth || b.depth < minDepth) continue;
       if (b.rad[0] < minR) continue;
       const radial = radials[Math.min(radials.length - 1, b.depth)];
       // decimate points for lower LODs
@@ -218,26 +303,49 @@ export function buildTree(species, seed, opts = {}) {
       for (let i = 0; i < b.pts.length; i += step) { pts.push(b.pts[i]); rad.push(b.rad[i]); }
       if (pts[pts.length - 1] !== b.pts[b.pts.length - 1]) { pts.push(b.pts[b.pts.length - 1]); rad.push(b.rad[b.rad.length - 1]); }
       addTube(gb, pts, rad, {
-        radial, rect: patch, noise: nz, gnarl: b.depth === 0 ? S.gnarl * 0.45 : S.gnarl * 0.15, twist: S.twist, seed: b.pts.length,
+        radial: b.twig ? 3 : radial, rect: patch, noise: nz, gnarl: b.depth === 0 ? S.gnarl * 0.45 : S.gnarl * 0.15, twist: S.twist, seed: b.pts.length,
         cap: b.depth > 0,
         fol: (t, p) => [clamp(0.45 + 0.55 * (b.depth === 0 ? 1 - smoothstep(trunkH * 0.7, trunkH + 1, p[1]) * 0.4 : depthAO(p)), 0.2, 1), 0, 0.5, sway(p)],
       });
     }
   }
-  function emitCards(gb, rngC, perCluster, sizeK = 1, keep = 1) {
-    for (const c of clusters) {
+  // bendMax：叶卡上半折弯量上限（0 = 平卡，2 三角形/张；> 0 时 4 三角形/张）
+  function emitCards(gb, rngC, perCluster, sizeK = 1, keep = 1, bendMax = 0.22) {
+    for (const c of cl) {
       if (keep < 1 && !rngC.chance(keep)) continue;
       const n = perCluster + (rngC.chance(0.4) ? 1 : 0);
       const bn = bentAt(c.p);
+      const M = massOf(c);
       for (let i = 0; i < n; i++) {
-        // cards point outward-up from the cluster centre, random roll
-        let up = v3.norm(v3.add(v3.mul(bn, 0.7), [rngC.range(-0.6, 0.6), rngC.range(0.2, 0.9), rngC.range(-0.6, 0.6)]));
-        if (S.needles) up = v3.norm([up[0], Math.abs(up[1]) + 0.4, up[2]]);
-        const side = rotAxis(perp(up), up, rngC.random() * Math.PI * 2);
-        const sz = c.r * rngC.range(1.35, 1.85) * sizeK * (S.needles ? 0.8 : 1);
-        const o = v3.mad(v3.mad(c.p, up, -sz * (S.needles ? 0.6 : 0.45)), [rngC.range(-1, 1), rngC.range(-0.5, 0.5), rngC.range(-1, 1)], c.r * 0.25);
+        let up, side, sz, o;
+        if (M) {
+          // r8：叶卡从叶团向外、向侧伸出（团底的可下垂），轮廓由一枝枝叶片组成而不是光滑弧面
+          const mn = massN(c.p, M);
+          up = v3.norm(v3.add(v3.add(v3.mul(bn, 0.45), v3.mul(mn, 0.45)), [rngC.range(-0.7, 0.7), rngC.range(-0.3, 0.75), rngC.range(-0.7, 0.7)]));
+          side = rotAxis(perp(up), up, rngC.random() * Math.PI * 2);
+          sz = c.r * rngC.range(1.25, 1.8) * sizeK;
+          o = v3.mad(v3.mad(c.p, up, -sz * 0.4), [rngC.range(-1, 1), rngC.range(-0.5, 0.5), rngC.range(-1, 1)], c.r * 0.3);
+        } else {
+          // cards point outward-up from the cluster centre, random roll
+          up = v3.norm(v3.add(v3.mul(bn, 0.7), [rngC.range(-0.6, 0.6), rngC.range(0.2, 0.9), rngC.range(-0.6, 0.6)]));
+          if (S.needles) up = v3.norm([up[0], Math.abs(up[1]) + 0.4, up[2]]);
+          side = rotAxis(perp(up), up, rngC.random() * Math.PI * 2);
+          sz = c.r * rngC.range(1.35, 1.85) * sizeK * (S.needles ? 0.8 : 1);
+          o = v3.mad(v3.mad(c.p, up, -sz * (S.needles ? 0.6 : 0.45)), [rngC.range(-1, 1), rngC.range(-0.5, 0.5), rngC.range(-1, 1)], c.r * 0.25);
+        }
         const rect = cellRect(S.leafCells[Math.floor(rngC.random() * S.leafCells.length)], GRID, 0.0);
         const ao0 = depthAO(c.p);
+        if (M) {
+          const upW = v3.mul(up, 0.1);
+          addCard(gb, o, up, side, sz * 0.92, sz, rect,
+            (p) => v3.norm(v3.add(v3.add(v3.mul(bentAt(p), 0.5), v3.mul(massN(p, M), 0.6)), upW)),
+            (p, t) => {
+              const lit = massLit(p, M);
+              return [clamp(ao0 * (0.3 + 0.75 * lit) * (0.82 + 0.22 * t), 0.06, 1), t * smoothstep(0.3, 0.9, ao0) * smoothstep(0.55, 1, lit), c.rnd, sway(p)];
+            },
+            bendMax > 0 ? rngC.range(0.0, bendMax) : 0, rngC.chance(0.5));
+          continue;
+        }
         // lumpy lighting: each foliage cluster shades like a small sphere (lit top, dark underside)
         const lumpN = (p) => v3.norm(v3.add(v3.sub(p, c.p), v3.mul(bn, c.r * 0.35)));
         addCard(gb, o, up, side, sz * 0.92, sz, rect,
@@ -247,14 +355,11 @@ export function buildTree(species, seed, opts = {}) {
       }
     }
   }
-  function clusterBlobs(count) {
-    // greedy merge of clusters into `count` blobs (k-means, few iterations)
-    const pts = clusters.map((c) => c.p);
-    if (pts.length <= count) return clusters.map((c) => ({ p: c.p, r: c.r * 1.25, rnd: c.rnd }));
-    const r2 = new RNG('km' + seed + species + count);
+  // k-means（固定 6 次迭代）：pts → count 个中心与归属
+  function kmeans(pts, count, r2) {
     let cent = [];
     for (let i = 0; i < count; i++) cent.push(pts[Math.floor(r2.random() * pts.length)].slice());
-    let assign = new Int32Array(pts.length);
+    const assign = new Int32Array(pts.length);
     for (let it = 0; it < 6; it++) {
       for (let i = 0; i < pts.length; i++) {
         let best = 1e9, bi = 0;
@@ -265,14 +370,59 @@ export function buildTree(species, seed, opts = {}) {
       for (let i = 0; i < pts.length; i++) { const a = acc[assign[i]]; a[0] += pts[i][0]; a[1] += pts[i][1]; a[2] += pts[i][2]; a[3]++; }
       cent = acc.map((a, k) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : cent[k]));
     }
+    return { cent, assign };
+  }
+  function clusterBlobs(count, list = clusters) {
+    // greedy merge of clusters into `count` blobs (k-means, few iterations)
+    const pts = list.map((c) => c.p);
+    if (pts.length <= count) return list.map((c) => ({ p: c.p, r: c.r * 1.25, rnd: c.rnd }));
+    const r2 = new RNG('km' + seed + species + count);
+    const { cent, assign } = kmeans(pts, count, r2);
     const out = [];
     for (let k = 0; k < count; k++) {
       let rmax = 0, n = 0;
-      for (let i = 0; i < pts.length; i++) if (assign[i] === k) { rmax = Math.max(rmax, v3.len(v3.sub(pts[i], cent[k])) + clusters[i].r * 0.8); n++; }
+      for (let i = 0; i < pts.length; i++) if (assign[i] === k) { rmax = Math.max(rmax, v3.len(v3.sub(pts[i], cent[k])) + list[i].r * 0.8); n++; }
       if (!n) continue;
       out.push({ p: cent[k], r: Math.max(rmax * 0.85, S.clusterR[1] * scale), rnd: r2.random() });
     }
     return out;
+  }
+  // r8：按叶团分配的叶团块（阔叶各级 LOD 共用）：每个叶团按叶簇数分到若干块，块只在本团内聚类，
+  // 远近各级的轮廓都是同一组叶团、同样的透空
+  function massBlobs(total) {
+    const N = cl.length, out = [];
+    const r2 = new RNG('kmM' + seed + species + total);
+    for (let m = 0; m < masses.length; m++) {
+      const mem = cl.filter((c) => c.limb === m);
+      if (!mem.length) continue;
+      const k = clamp(Math.round((total * mem.length) / N), 1, mem.length);
+      const pts = mem.map((c) => c.p);
+      const { cent, assign } = kmeans(pts, k, r2);
+      for (let j = 0; j < k; j++) {
+        let rmax = 0, n = 0;
+        for (let i = 0; i < pts.length; i++) if (assign[i] === j) { rmax = Math.max(rmax, v3.len(v3.sub(pts[i], cent[j])) + mem[i].r * 0.8); n++; }
+        if (!n) continue;
+        out.push({ p: cent[j], r: Math.max(rmax * 0.85, S.clusterR[1] * scale), rnd: r2.random(), M: masses[m], n });
+      }
+    }
+    return out;
+  }
+  // 块数不足叶团数 2 倍时（LOD2、LOD3）整冠聚类（块数不超），每块就近挂到一个叶团上打光
+  const blobsOf = (count) => {
+    if (!broad) return clusterBlobs(count);
+    if (count >= 2 * masses.filter((M) => M.n).length) return massBlobs(count);
+    return clusterBlobs(count, cl).map((b) => {
+      let best = 1e9, bm = null;
+      for (const M of masses) if (M.n) { const d = v3.len(v3.sub(b.p, M.c)); if (d < best) { best = d; bm = M; } }
+      return { ...b, M: bm };
+    });
+  };
+  // r8：暗叶团块只留在叶卡盖得住的地方——半径封顶（kR × 叶簇半径上限），块内 ≥ 5 簇、块心近旁 ≥ 5 个叶簇，
+  // 并下沉 sink × 半径；稀疏的叶团（冠顶、透空边）里不再露出一颗颗多面体暗球
+  function coveredBlobs(blobs, inflate, kR, sink) {
+    const rMax = (S.clusterR[1] * Math.sqrt(scale) * kR) / inflate;
+    return blobs.map((b) => ({ ...b, r: Math.min(b.r, rMax), p: v3.add(b.p, [0, -sink * Math.min(b.r, rMax), 0]) }))
+      .filter((b) => !(b.n < 5) && cl.reduce((k, c) => k + (v3.len(v3.sub(c.p, b.p)) < c.r + b.r * inflate * 0.7 ? 1 : 0), 0) >= 5);
   }
   // dark < 1：只作冠内暗部的叶团（LOD0）——压暗、去掉受光梢，叶卡之间的空隙里不再露出一个个亮绿"苔球"
   function emitBlobs(gb, blobs, seg, inflate, rectSel, dark = 1) {
@@ -282,14 +432,20 @@ export function buildTree(species, seed, opts = {}) {
       const b1 = perp(ax), b2 = v3.cross(ax, b1);
       const flat = S.flat;
       const ao0 = depthAO(b.p);
+      const M = b.M;
       addBlob(gb, b.p, ax, b1, b2, b.r * inflate * flat, b.r * inflate, b.r * inflate * 0.95, {
-        lon: seg[0], lat: seg[1], rect: rectSel, pointy: 0, lump: 0.34, noise: nz, seed: b.rnd * 7,
+        lon: seg[0], lat: seg[1], rect: rectSel, pointy: 0, lump: M ? 0.42 : 0.34, noise: nz, seed: b.rnd * 7,
         // (r5) clump normal weighted up: every clump keeps its own sunlit cap and shaded underside, so a
         // crown reads as a mosaic of lit pads at a distance instead of one smooth ball
-        normalFn: (p, nl) => v3.norm(v3.add(v3.mul(nl, 0.68), v3.mul(bentAt(p), 0.55))),
+        // r8：阔叶按叶团打光（团顶亮、团底暗），块与块之间不再各自一颗小球
+        normalFn: M
+          ? (p, nl) => v3.norm(v3.add(v3.add(v3.mul(nl, 0.4), v3.mul(bentAt(p), 0.4)), v3.mul(massN(p, M), 0.55)))
+          : (p, nl) => v3.norm(v3.add(v3.mul(nl, 0.68), v3.mul(bentAt(p), 0.55))),
         fol: (p, nl, ph) => {
           const out = v3.dot(nl, bentAt(p));
-          return [clamp(ao0 * (0.45 + 0.55 * smoothstep(-0.6, 0.8, out)) * (0.7 + 0.3 * ph) * dark, 0.06, 1), smoothstep(0.5, 1, ph) * smoothstep(0, 0.9, out) * ao0 * (dark < 1 ? 0 : 1), b.rnd, sway(p)];
+          const lit = M ? massLit(p, M) : 1;
+          const shade = M ? (0.3 + 0.75 * lit) * (0.8 + 0.2 * smoothstep(-0.6, 0.8, out)) : (0.45 + 0.55 * smoothstep(-0.6, 0.8, out)) * (0.7 + 0.3 * ph);
+          return [clamp(ao0 * shade * dark, 0.06, 1), smoothstep(0.5, 1, ph) * smoothstep(0, 0.9, out) * ao0 * (dark < 1 ? 0 : 1) * (M ? smoothstep(0.5, 1, lit) : 1), b.rnd, sway(p)];
         },
       });
     }
@@ -304,8 +460,11 @@ export function buildTree(species, seed, opts = {}) {
     const rC = new RNG('cards' + seed + species);
     emitCards(card, rC, S.cards + 1, 1.12);
     if (S.inner > 0) {
-      const inner = clusterBlobs(Math.max(4, Math.round(clusters.length * 0.18)));
-      emitBlobs(blob, inner, [6, 4], (0.42 * S.inner + 0.12) * 0.68, patch, 0.55);
+      // r8：阔叶的冠内暗团按叶团收在团心偏下（缩小、多分段），透空处不再露出多面体的暗团
+      // 只给叶簇够多（≥ 4）的块，并沉到块心偏下：稀疏处冠隙里不再露出暗团
+      let inner = blobsOf(Math.max(4, Math.round(cl.length * 0.18)));
+      if (broad) inner = coveredBlobs(inner, (0.42 * S.inner + 0.12) * 0.68 * 0.8, 1.1, 0.25);
+      emitBlobs(blob, inner, broad ? [7, 5] : [6, 4], (0.42 * S.inner + 0.12) * 0.68 * (broad ? 0.8 : 1), patch, 0.55);
     }
     lods.push({ bark: bark.build(), blob: blob.count ? blob.build() : null, card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
@@ -313,13 +472,20 @@ export function buildTree(species, seed, opts = {}) {
   {
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     emitWood(bark, shrubby ? 0 : 1, [6, 4], 0.04);
+    // r8：阔叶多出一级粗些的二级枝（3 边、隔点取样、≥ 10 cm），仰视时冠底与冠隙里能看到枝杈
+    if (broad) emitWood(bark, 2, [3, 3, 3], 0.1, 2);
     // r6：叶卡缩小叶片 + 掠射淡出后，中景叶团从叶卡间露出成一个个光滑的"苔球"（4K 镜头 6、2）：
     // 叶团略缩、压暗成冠内阴影，叶卡放大一档盖住轮廓（叶卡 2 三角形/张，总量不变）
-    emitBlobs(blob, clusterBlobs(species === 'shrub' ? 7 : species === 'thicket' ? 22 : 30), [6, 4], 0.58, patch, 0.62);
+    // r8：阔叶中景以叶卡为主（每簇 2~3 张平卡，与 LOD0 同样的叶团朝向与明暗），暗叶团块缩小、封顶，
+    // 只作冠内阴影——4K 下 110~280 px 高的树不再露出多面体叶团（与 LOD0 轮廓一致）
+    // 桃杏冠小而疏，暗块露出来就是一颗颗"橄榄"：不要暗块，多一张叶卡
+    if (broad && species !== 'peach') emitBlobs(blob, coveredBlobs(blobsOf(20), 0.44, 1.1, 0.2), [6, 4], 0.44, patch, 0.72);
+    else emitBlobs(blob, blobsOf(species === 'shrub' ? 7 : species === 'thicket' ? 22 : 30), [6, 4], 0.58, patch, 0.62);
     // fewer, larger leaf cards keep a leafy, broken silhouette at mid range (the blobs are only the dark body)
     const rC = new RNG('cards1' + seed + species);
-    emitCards(card, rC, 1, 1.62, S.needles ? 0.8 : 1.0);
-    lods.push({ bark: bark.count ? bark.build() : null, blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
+    if (broad) emitCards(card, rC, species === 'peach' ? 3 : 2, 1.3, 1.0, 0);
+    else emitCards(card, rC, 1, 1.62, S.needles ? 0.8 : 1.0);
+    lods.push({ bark: bark.count ? bark.build() : null, blob: blob.count ? blob.build() : null, card: card.build(), tris: bark.triangles + blob.triangles + card.triangles });
   }
   // LOD2 (≈ 10-40 px): a smaller dark core + big leaf cards on part of the clusters, so mid-range crowns
   // keep a broken, tufted silhouette with sunlit pads and dark gaps (not a smooth "cauliflower")
@@ -328,7 +494,7 @@ export function buildTree(species, seed, opts = {}) {
     if (!shrubby) emitWood(bark, S.stems[1] > 1 ? 1 : 0, [5, 3], 0.06);
     // (r5) more, smaller clumps: every clump shades like a small sphere (sunlit cap, dark underside), so the
     // crown reads as a mosaic of lit pads and dark holes at 10-40 px instead of a few smooth lobes
-    emitBlobs(blob, clusterBlobs(species === 'shrub' ? 5 : species === 'peach' ? 9 : species === 'thicket' ? 12 : 15), [5, 3], species === 'shrub' ? 0.95 : 0.7, patch);
+    emitBlobs(blob, blobsOf(species === 'shrub' ? 5 : species === 'peach' ? 9 : species === 'thicket' ? 12 : 15), [5, 3], species === 'shrub' ? 0.95 : 0.7, patch);
     if (species !== 'shrub') emitCards(card, new RNG('cards2' + seed + species), 1, 1.75, species === 'thicket' ? 0.4 : species === 'peach' ? 0.55 : 0.5);
     lods.push({ bark: bark.count ? bark.build() : null, blob: blob.build(), card: card.count ? card.build() : null, tris: bark.triangles + blob.triangles + card.triangles });
   }
@@ -336,8 +502,8 @@ export function buildTree(species, seed, opts = {}) {
   {
     const bark = new GeoBuilder(), blob = new GeoBuilder();
     if (S.stems[1] > 1 && !shrubby) emitWood(bark, 0, [4], 0.1);
-    emitBlobs(blob, clusterBlobs(species === 'shrub' ? 2 : species === 'thicket' ? 6 : 5), [4, 3], 1.25, patch);
+    emitBlobs(blob, blobsOf(species === 'shrub' ? 2 : species === 'thicket' ? 6 : 5), [4, 3], 1.25, patch);
     lods.push({ bark: bark.count ? bark.build() : null, blob: blob.build(), tris: bark.triangles + blob.triangles });
   }
-  return { H, R, lods, clusters: clusters.length, branches: branches.length };
+  return { H, R, lods, clusters: cl.length, branches: branches.length };
 }

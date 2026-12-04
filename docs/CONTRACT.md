@@ -12,6 +12,7 @@ ANGLE Metal）上执行：它会先把代码 rsync 过去，跑完把结果的 *
 - 整个世界：`tools/remote.sh node tools/render.mjs --shot 3 --quality preview --out out/<你>/shot3.png`
   → 本地看 `out/jpg/<你>/shot3.jpg` 和 `out/jpg/<你>/shot3_cmp.jpg`（左参考 | 右渲染）。
   多个镜头：`--shot 1,2,3 --out out/<你>`（--out 是目录 → out/<你>/shotN.png）；`--shot all` 含全部 11 个镜头。
+  （perf r8）`--shot close` = 近景 12–19，`--shot every` = 1–19。`--profile light` 分开报主通道 / 阴影 / 反射 pass 与遮挡跳过（见 docs/rounds/perf-r8.md）。
   `--quality high --spp 8` 用于最终核对。
 - 单个模块：`tools/remote.sh node tools/render.mjs --test <module> --view <n> --out out/<你>/test_v<n>.png`
   模块的 `test(engine)` 搭好内容并返回视角。

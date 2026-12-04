@@ -79,11 +79,19 @@ const cloudsAt = (x, z, extra = {}) => ({ ...XY_SKY, uCloudOffset: [x, z], ...ex
 
 // lookdev r7：近景镜头的共同设置（阴影级联、景深、空气透视、天空）。look 里显式给出的键优先。
 const CLOSE_SHADOW = { splits: [8, 35, 150], maxFar: 1200, margin: 300, bias: [0.03, 0.06, 0.2], normalBias: [0.02, 0.035, 0.06] };
-const CLOSE_ATMO = { uHazeLow: [0.00005, 300], uMistFar: [0.0008, 150, 250, 80], uMistColor: [0.92, 0.96, 1.02] };
+// r8：低层霾 0.00005 → 0.00022（150–400 m 的林带以天空为背景时退后一层、略带灰蓝，70 m 内的主树几乎不变：
+//     光学厚度 70 m 处 0.015、300 m 处 0.066）；远景树冠补偿从 60 m 起（人眼高度下中景树冠的冠内 AO 与背光面
+//     叠在一起读成黑团，按距离把反照率提 ≤ 20%、冠内 AO 放松 40%）。扫描：out/jpg/lookdev/r8c（12：黑像素 14% → 2%）
+const CLOSE_ATMO = { uHazeLow: [0.00022, 300], uMistFar: [0.0008, 150, 250, 80], uMistColor: [0.92, 0.96, 1.02], uFolFar: [0.2, 60, 250, 0.4] };
 // 朝北平视（背向太阳）的天空：蓝色相带提饱和、略提亮
 const BLUE_SKY = (G) => ({ uHueSat: G.uHueSat.map((v, i) => (i === 6 ? v * 1.2 : v)), uHueLum: (G.uHueLum).map((v, i) => (i === 6 ? v + 0.03 : v)) });
+// r8：四十景图近景（12–16）的叶色——黄绿 / 绿色相带只压 0.01（CN_GRADE 是 0.035 / 0.04，那是给鸟瞰的整片树海用的；
+// 人眼高度下以天空为背景的树冠再压就发黑），初夏嫩绿
+const CN_CLOSE = { ...CN_GRADE, uHueLum: CN_GRADE.uHueLum.map((v, i) => (i === 3 || i === 4 ? -0.01 : v)) };
 // 前景是修剪树（黄杨、侧柏）的画面：黄绿 / 绿色相带不再压暗（四十景图和西洋楼的远景林带才需要压）
-const GREEN_FG = (G) => ({ uHueLum: (G.uHueLum).map((v, i) => (i === 6 ? v + 0.03 : i === 3 || i === 4 ? 0 : v)) });
+// r8：镜头 18、19 的修剪树占画面更多（19 机位压低后右侧一株占 1/4），受光档几乎没有（OkL > 0.5 的叶像素 1%），读成墨团：
+//     0 → +0.025（暗档叶像素 56% → 48%，无削顶）。扫描：out/jpg/lookdev/r8g → r8h
+const GREEN_FG = (G) => ({ uHueLum: (G.uHueLum).map((v, i) => (i === 6 ? v + 0.03 : i === 3 || i === 4 ? 0.025 : v)) });
 function CLOSE(look, focus, aperture) {
   return {
     ...look,
@@ -174,20 +182,27 @@ export const LOOKS = {
   // 太阳方位都在北京 5 月下旬的物理范围（约 64°–296°）内；镜头 14 原来的 56° 超出，已改。
   // 12 荷塘：上午光从右后方（方位 85°、高度 32°），荷叶正面受光、叶脉与叶缘起伏有明暗；殿宇南立面受光。
   //    试过下午逆光（255°/40°）：荷叶背光发暗（叶片没有透光），驳岸与殿宇变平，不用。扫描：out/jpg/lookdev/r7a、r7b
-  12: CLOSE({ sun: { azimuth: 85, elevation: 32, color: SUN_WARM }, sky: { uCloudOffset: [5, -2] }, grade: { ...CN_GRADE } }, 60, 0.006),
+  12: CLOSE({ sun: { azimuth: 85, elevation: 32, color: SUN_WARM }, sky: { uCloudOffset: [5, -2] }, grade: { ...CN_CLOSE } }, 60, 0.006),
   // 13 游廊（朝西）：光从左后方（方位 150°、高度 40°），廊外的柱影与坐凳影斜铺在廊内地面，梁枋南侧受光。
   //    正午高光（141°/62°）时廊内整片落在屋面阴影里，不用
   //    廊内大片屋面阴影，原曲线（斜率上限 2.8）只到 p50 84：上限放到 4.0（同镜头 3 的做法）
-  13: CLOSE({ sun: sunRel(13, -120, 40, { color: SUN_WARM }), grade: { ...CN_GRADE, uLevelSlope: 4.0 } }, 14, 0.003),
+  13: CLOSE({ sun: sunRel(13, -120, 40, { color: SUN_WARM }), grade: { ...CN_CLOSE, uLevelSlope: 4.0 } }, 14, 0.003),
   // 14 叠石拱桥（朝西北）：director 原定方位 56° 超出 5 月日出方位（约 64°），改为午后 1 点的左侧掠射光（205°/50°）：
   //    桥的东南立面（法线约 115°）被侧光扫过，券石、栏板浮雕有明暗；垂柳透光。逆光（250°/35°）时桥身全在背光面，不用
-  14: CLOSE({ sun: { azimuth: 205, elevation: 50, color: SUN_WARM }, grade: { ...CN_GRADE } }, 26, 0.006),
+  //    r8：rockery 在左前景换上太湖石精模后，205°/50° 下石头落在柳冠影里、读成一团黑；桥身也只有天光。改为上午 8 点 50 分
+  //    （100°/45°，北京 5 月下旬真实成对的方位与高度），光从右后方来：太湖石的孔洞、皱褶受光、洞里有影，桥的东南立面与倒影亮，
+  //    左侧驳岸落下柳枝的碎影。试过 140°/40°（石头也亮，但这个方位的真实高度约 65°）、146°/62°（石头又进柳影）。扫描：out/jpg/lookdev/r8t*
+  14: CLOSE({ sun: { azimuth: 100, elevation: 45, color: SUN_WARM }, grade: { ...CN_CLOSE } }, 26, 0.006),
   // 15 正大光明（朝东北看南立面）：光从右前方（140°/38°），与立面法线成 40°：斗拱、额枋彩画受光且有侧向阴影，
   //    柱子在槅扇上投斜影。高日（117°/50°）时前檐斗拱全落进檐影，不用
-  15: CLOSE({ sun: { azimuth: 140, elevation: 38, color: SUN_WARM }, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } }, 18, 0.006),
+  15: CLOSE({ sun: { azimuth: 140, elevation: 38, color: SUN_WARM }, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_CLOSE } }, 18, 0.006),
   // 16 画舫（朝北）：光从右后方，踏跺的踏面亮、踢面暗，栏杆影斜落在台阶上。朝北平视时天空背向太阳、偏灰（石板色）：
   //    天顶过渡放缓、蓝色相带提饱和与明度
-  16: CLOSE({ sun: sunRel(16, 115, 36, { color: SUN_WARM }), sky: { uSkyFalloff: 2.6 }, grade: { ...CN_GRADE, ...BLUE_SKY(CN_GRADE) } }, 40, 0.008),
+  //    r8（水面倒影偏褐发浑）：倒影本身没有偏色（waterDebug=1 的倒影色与码头石色相同），褐色来自暖阳 × 暖白平衡 × 象牙高光
+  //    把码头石染成棕褐（OkLCh h≈80、C 0.035），倒影是它压暗 40% 的样子，就读成泥水。改为近中性的阳光、略冷的白平衡，
+  //    橙 / 黄色相带收饱和：石面回到青白石的灰白，倒影成灰绿（倒影 C 0.028 → 0.017），金顶与朱红不受影响。扫描：out/jpg/lookdev/r8w*
+  16: CLOSE({ sun: sunRel(16, 115, 36, { color: [1.0, 0.96, 0.9] }), sky: { uSkyFalloff: 2.6 },
+    grade: { ...CN_CLOSE, ...BLUE_SKY(CN_CLOSE), uWhiteBalance: [0.99, 1.0, 1.02], uHueSat: CN_CLOSE.uHueSat.map((v, i) => (i === 1 ? 0.8 : i === 2 ? 0.9 : i === 6 ? v * 1.2 : v)) } }, 40, 0.008),
   // 17 兽首（朝东北看西立面）：午后 2 点半（215°/45°），光与立面法线成 55°：壁柱、窗楣、贝壳饰有侧影；兽首受光面朝镜头
   //    背向太阳仰看，左上角天空压成深藏青：天顶过渡放缓、蓝色相带提亮（同 16）
   17: CLOSE({ sky: cloudsAt(6, -3, { uSkyFalloff: 2.6 }), envIntensity: 1.3, sun: { azimuth: 215, elevation: 45, color: SUN_PM }, grade: { ...XY_GRADE, ...BLUE_SKY(XY_GRADE) } }, 14, 0.004),

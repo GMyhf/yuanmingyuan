@@ -116,7 +116,7 @@ export function variantHi(name, tier, i) {
   if (name === 'taihuPeak') g = buildTaihu(seed, { kind: i % 4 === 3 ? 'slab' : 'peak', height: 3.2, res: 56 });
   else if (name.startsWith('taihuLump')) g = buildTaihu(seed + 300, { kind: i % 5 === 4 ? 'slab' : 'lump', height: i % 5 === 4 ? 1.3 : 0.9, res: 40 });
   else if (name.startsWith('huang')) g = buildBlock(seed, { type: 'huang', size, res: 30 });
-  else g = buildBlock(seed, { type: 'qing', size, res: 22, round: 0.4 });
+  else g = buildBlock(seed, { type: 'qing', size, res: 22, round: 0.2, rough: 1.7 });   // 第 8 轮：棱更利、面更不平（0.4 / 1 时近看仍像枕头）
   _hi.set(key, g);
   return g;
 }

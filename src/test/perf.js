@@ -4,6 +4,8 @@
 //   → 页面里调用 window.__perf(id)，结果打印并写到 out/perf/perfN.json
 import * as THREE from 'three';
 import { SHADOW_CULL } from '../core/shadowcull.js';
+import { REFLECTIONS, REFL_STATS } from '../water/reflection.js';
+import { OCC } from '../core/occlusion.js';
 
 /** 统计一个对象（含实例数）在视锥内的三角形；返回 [{key, tris, calls}] */
 function frustumTris(roots, camera) {
@@ -50,6 +52,22 @@ export const AB_TOGGLES = {
   far: (on) => { SHADOW_CULL.farProxy = on; },
   slice: (on) => { SHADOW_CULL.sliceCull = on; },
   slicepad: (on) => { SHADOW_CULL.slicePadMode = on ? 'exact' : 'fixed'; }, // perf r5：精确切片余量 / 旧的固定余量
+  reflrect: (on) => { for (const rf of REFLECTIONS) { rf.cullRect = on; rf.invalidate(); } }, // perf r8：反射只画水面矩形 / 整幅
+  // perf r8：关 = 反射图清成品红并停更（检验水面是否真被挡住：A 图与正常图相同即反射不可见）
+  reflmagenta: (on) => {
+    for (const rf of REFLECTIONS) {
+      rf.enabled = on; rf.invalidate();
+      if (!on) {
+        const r = rf.engine.renderer, prev = r.getRenderTarget(), c = new THREE.Color(), a = r.getClearAlpha();
+        r.getClearColor(c); r.setRenderTarget(rf.rt); r.setClearColor(0xff00ff, 1); r.clear(true, false, false);
+        r.setClearColor(c, a); r.setRenderTarget(prev);
+      }
+    }
+  },
+  reflocc: (on) => { for (const rf of REFLECTIONS) { rf.occlusion = on; rf._vis = null; rf.invalidate(); } }, // perf r8：遮挡查询跳过反射
+  reflkey: (on) => { for (const rf of REFLECTIONS) { rf.legacyKey = !on; rf.invalidate(); } }, // perf r8：反射缓存 1 cm 容差 / 旧键
+  occ: (on) => { OCC.enabled = on; }, // perf r8：主通道样本间遮挡跳过
+  noop: () => {}, // perf r8：空开关（测同一页面两次渲染之间的本底差异）
   veglod: (on) => { if (on) SHADOW_CULL.lodResolver = SHADOW_CULL.__lodResolver ?? SHADOW_CULL.lodResolver; else { SHADOW_CULL.__lodResolver = SHADOW_CULL.lodResolver; SHADOW_CULL.lodResolver = null; } },
 };
 
@@ -62,13 +80,28 @@ export function installPerf(engine, shotById) {
   };
   window.__abSet = (names, on) => { for (const n of String(names).split(',')) { if (!AB_TOGGLES[n]) throw new Error('unknown A/B toggle ' + n); AB_TOGGLES[n](on); } };
   const r = engine.renderer;
-  const one = async () => {
-    await engine.renderStill(1);
-    return { calls: engine.stats.calls, tris: engine.stats.triangles, ms: engine.stats.renderMs };
+  // perf r8：反射 pass 按相机位姿缓存；景深抖动会移动相机，所以计时那次（spp 4）之后第一次 one() 会重渲反射、
+  // 之后几次走缓存——旧版把这部分误记进了"阴影"（镜头 16 的 29 M）。现在每次测量前作废缓存，反射单独计数。
+  // perf r8：主通道遮挡跳过（core/occlusion.js）只在同一张静帧的样本之间生效，所以测量用 spp 2、只计最后一个样本
+  // （稳态：静帧 / 视频每帧的第 2 个样本起都是这个数）；first = 第 1 个样本（全量提交，含反射 pass）。
+  // 报告里 main = 主通道（不含反射），shadow = 阴影，refl = 一次反射 pass（每张静帧只渲一次）。
+  const resetCounters = () => {
+    REFL_STATS.tris = 0; REFL_STATS.calls = 0; REFL_STATS.passes = 0; REFL_STATS.skipped = 0; REFL_STATS.occluded = 0; REFL_STATS.area = 0; REFL_STATS.objTris = new Map();
+    if (SHADOW_CULL.count) { SHADOW_CULL.cascadeTris = []; SHADOW_CULL.cascadeTrisAll = []; SHADOW_CULL.objTris = new Map(); }
+    OCC.stats = { queried: 0, skipped: 0, skippedTris: 0 };
+  };
+  const one = async (spp = OCC.enabled ? 2 : 1) => {
+    for (const rf of REFLECTIONS) rf.invalidate();
+    REFL_STATS.count = true; resetCounters();
+    const rs = engine.renderSample;
+    // 最后一个样本前再作废反射缓存：反射 pass 单独计一次（实际渲染里它每张静帧只在第一个样本渲一次，见 reflection.js）
+    engine.renderSample = function (i, o) { if (i === spp - 1 && i > 0) { resetCounters(); for (const rf of REFLECTIONS) rf.invalidate(); } return rs.call(this, i, o); };
+    try { await engine.renderStill(spp); } finally { REFL_STATS.count = false; engine.renderSample = rs; }
+    return { calls: engine.stats.calls, tris: engine.stats.triangles, ms: engine.stats.renderMs, rTris: REFL_STATS.tris, rCalls: REFL_STATS.calls, rPasses: REFL_STATS.passes, rSkipped: REFL_STATS.skipped + REFL_STATS.occluded, rOcc: REFL_STATS.occluded, rArea: REFL_STATS.area, occ: { ...OCC.stats } };
   };
   window.__perf = async (shotId, { top = 30, timeSpp = 4, perModule = true } = {}) => {
     engine.applyShot(shotById(shotId));
-    await one(); // 预热（延迟编译的着色器）
+    const first = await one(1); // 预热（延迟编译的着色器）；单样本 = 不做遮挡跳过的全量提交
     // 每样本耗时（含阴影与后期）
     await engine.renderStill(timeSpp);
     const msPerSample = +(engine.stats.renderMs / timeSpp).toFixed(1);
@@ -105,12 +138,25 @@ export function installPerf(engine, shotById) {
     const cascadeWidths = SHADOW_CULL.widths.map((w) => Math.round(w));
     r.shadowMap.autoUpdate = false;
     const main = await one();
+    // 反射 pass 里最重的对象（按模块归属）
+    const rfRows = new Map();
+    for (const [o, n] of REFL_STATS.objTris) {
+      const key = (owner.get(o) || '?') + '|' + (o.name || o.parent?.name || o.type).replace(/:p\d+$|#bin\d+(lo)?$/, '');
+      const e = rfRows.get(key) || { key, tris: 0, objs: 0 };
+      e.tris += n; e.objs++; rfRows.set(key, e);
+    }
+    const reflTop = [...rfRows.values()].sort((a, b) => b.tris - a.tris).slice(0, top).map((e) => ({ key: e.key, mTris: +(e.tris / 1e6).toFixed(3), objs: e.objs }));
+    const reflByModule = {};
+    for (const e of rfRows.values()) { const m = e.key.split('|')[0]; reflByModule[m] = +(((reflByModule[m] || 0) + e.tris / 1e6)).toFixed(3); }
     r.shadowMap.autoUpdate = true;
+    // 主通道 = 场景总提交 − 阴影 − 反射；"阴影" = 两次测量之差（两次都含同样的反射 pass）
     const res = {
       shot: shotId, quality: engine.quality.name, msPerSample,
       calls: all.calls, mTris: +(all.tris / 1e6).toFixed(2),
-      mainCalls: main.calls, mainMTris: +(main.tris / 1e6).toFixed(2),
+      mainCalls: main.calls - main.rCalls, mainMTris: +((main.tris - main.rTris) / 1e6).toFixed(2),
       shadowCalls: all.calls - main.calls, shadowMTris: +((all.tris - main.tris) / 1e6).toFixed(2),
+      firstMTris: +(first.tris / 1e6).toFixed(2), occ: all.occ, occSkippedMTris: +(all.occ.skippedTris / 1e6).toFixed(2),
+      reflCalls: main.rCalls, reflMTris: +(main.rTris / 1e6).toFixed(2), reflPasses: main.rPasses, reflSkipped: main.rSkipped, reflArea: +main.rArea.toFixed(3), reflByModule, reflTop,
       cascadeMTris, cascadeWidths, shadowByModule, shadowVegLod, shadowTop, modules: [], top: [],
     };
     const roots = engine.moduleRoots || {};
@@ -125,8 +171,9 @@ export function installPerf(engine, shotById) {
         objs.forEach((o, i) => (o.visible = vis[i]));
         res.modules.push({
           module: name,
-          calls: all.calls - a.calls, mTris: +((all.tris - a.tris) / 1e6).toFixed(2),
-          mainCalls: main.calls - b.calls, mainMTris: +((main.tris - b.tris) / 1e6).toFixed(2),
+          calls: all.calls - a.calls, mTris: +((all.tris - all.rTris - a.tris + a.rTris) / 1e6).toFixed(2),
+          mainCalls: main.calls - b.calls, mainMTris: +((main.tris - main.rTris - b.tris + b.rTris) / 1e6).toFixed(2),
+          reflMTris: +((main.rTris - b.rTris) / 1e6).toFixed(2),
         });
       }
       res.modules.sort((x, y) => y.mTris - x.mTris);

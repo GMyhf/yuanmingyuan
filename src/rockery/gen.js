@@ -50,7 +50,7 @@ export function worley3(x, y, z, s, out) {
 export function meshRock(sdf, o) {
   const geo = meshSDF(sdf, { min: o.min, max: o.max, cell: o.cell, smooth: o.smooth ?? 1, project: o.project ?? 1, bandScale: o.bandScale ?? 1.6 });
   const g = keepLargest(geo, o.keep ?? 0.04);
-  cavityAO(g, sdf, o.aoDist ?? o.cell * 6);
+  if (o.aoDist !== 0) cavityAO(g, sdf, o.aoDist ?? o.cell * 6);   // aoDist = 0：调用方自己算（第 8 轮 hero.js）
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
@@ -96,8 +96,8 @@ export function keepLargest(geo, keep = 0.04) {
   return out;
 }
 
-/** SDF 环境光遮蔽（沿法线 5 个采样，Quilez 法）→ aCavity 0..1（1 = 深孔洞） */
-export function cavityAO(geo, sdf, dist) {
+/** SDF 环境光遮蔽（沿法线 5 个采样，Quilez 法）→ aCavity 0..1（1 = 深孔洞）；gain 第 8 轮加（缺省 1.6 = 原行为） */
+export function cavityAO(geo, sdf, dist, gain = 1.6) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, n = P.length / 3;
   const cav = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -109,7 +109,7 @@ export function cavityAO(geo, sdf, dist) {
       occ += w * Math.max(0, h - d) / h;
       wsum += w; w *= 0.7;
     }
-    cav[i] = clamp((occ / wsum) * 1.6, 0, 1);
+    cav[i] = clamp((occ / wsum) * gain, 0, 1);
   }
   geo.setAttribute('aCavity', new THREE.BufferAttribute(cav, 1));
   return geo;

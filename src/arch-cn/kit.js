@@ -10,7 +10,7 @@ import { brickMaterial } from '../materials/brick.js';
 import { marbleMaterial } from '../materials/marble.js';
 import { goldMaterial, bronzeMaterial } from '../materials/metal.js';
 import { cached } from '../core/materials.js';
-import { needsClose, registerEntry, registerMesh, bindClose } from './close.js';
+import { needsClose, registerEntry, registerMesh, registerTileMesh, bindClose } from './close.js';
 
 /**
  * 不投影的材质键（第 4 轮，压阴影三角形）：彩画（梁枋、斗拱、槅扇、挂落——都在屋檐的阴影里）、天花暗面、地面铺装。
@@ -38,6 +38,9 @@ export function materialFor(key) {
     switch (k1) {
       case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': case 'yellow': return lacquerMaterial({ color: k1, close: true });
       case 'painted': return paintedMaterial({ close: true });
+      // 第 8 轮：屋面近景版（苔斑、雨痕、瓦垄积尘）；坐凳面（木纹 + 漆面磨损）；汉白玉同原材质（浮雕靠 aux.w 7.4/7.5）
+      case 'tile': { const [, a, b] = k0.split(':'); return tileMaterial({ field: a || 'grey', edge: b || a || 'grey', close: true }); }
+      case 'seat': { const [, a] = k0.split(':'); return lacquerMaterial({ color: a || 'red', close: true, seat: true }); }
       case 'gold': return cached('cn:gold7c', () => goldMaterial({ wear: 0.45, color: new THREE.Color(0.86, 0.5, 0.12), dark: new THREE.Color(0.2, 0.1, 0.03), roughness: 0.4 }));
       default: return materialFor(k0);
     }
@@ -47,6 +50,7 @@ export function materialFor(key) {
     case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': case 'yellow': return lacquerMaterial({ color: k });
     case 'painted': return paintedMaterial();
     case 'tile': return tileMaterial({ field: a || 'grey', edge: b || a || 'grey' });
+    case 'seat': return lacquerMaterial({ color: a || 'red' });   // 第 8 轮：坐凳面（只在精模里出现，远景同漆色）
     case 'marble': return cached('cn:marble', () => marbleMaterial({ variant: 'polished', tint: 0xf4f1ea, overrides: { weather: 0.35, lichen: 0.1, streaks: 0.45, rough: 0.5, polish: 0.35, veins: 0.45, chips: 0.05, warmth: 0.15 } }));
     case 'bluestone': return cached('cn:bluestone', () => marbleMaterial({ variant: 'weathered', tint: 0xa8b0b2, seed: 3, overrides: { weather: 0.6, lichen: 0.45, streaks: 0.6, rough: 0.7, polish: 0.05, veins: 0.15, chips: 0.5, warmth: 0.0 } }));
     case 'brick': return brickMaterial({ variant: 'grey' });
@@ -78,7 +82,7 @@ export class Kit {
   /** 取（或创建）某材质键的 MeshBuilder；'tile' 自动映射到本建筑的釉色键 */
   mb(key) {
     let k = key === 'tile' ? this.tileKey : key;
-    if (this.close && CLOSE_KEYS.test(k)) k += '~c';
+    if (this.close && (CLOSE_KEYS.test(k) || (/^(tile|seat):/.test(k) && !k.endsWith('~c')))) k += '~c';
     let b = this.builders.get(k);
     if (!b) { b = new MeshBuilder(); this.builders.set(k, b); }
     return b;
@@ -207,6 +211,7 @@ export function mergeByMaterial(objects, o = {}) {
     mesh.castShadow = true; mesh.receiveShadow = true;
     if (!o.castAll && NO_CAST.test(k)) { mesh.castShadow = false; mesh.userData.castShadow = false; }
     if (ranges.length) { mesh.userData.closeRanges = ranges; mesh.userData.baseIndex = geo.index; registerMesh(mesh); }
+    if (o.close !== false && k.startsWith('tile:')) registerTileMesh(mesh, materialFor(k + '~c'));   // 第 8 轮：近景镜头换屋面近景材质
     out.add(mesh);
     tris += ni / 3;
   }

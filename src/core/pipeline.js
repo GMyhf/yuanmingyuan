@@ -51,6 +51,10 @@ export const GRADE = {
   uToneMap: { value: 1 },        // 0 ACES fitted, 1 AgX (punchy), 2 Khronos neutral
   uAgxPunch: { value: 1.1 },      // AgX look saturation; r5: 1.05 → 1.1 (AgX bleaches warm mid-tone stone toward grey; refs' lit stone s 34-46 %)
   uSharpen: { value: 0.28 },     // r4: 0.18 → 0.28 (crisper mid-ground)
+  // lookdev r8：对比自适应锐化。中心与 4 邻域的对数亮度极差（档）在 x 以下全额锐化，到 y 档时不再锐化。
+  // 原来在线性 HDR 上做反锐化：细枝、叶卡以亮天空为背景时邻域均值被天空拉高，叶缘像素被压暗到 −50%（钳位下限），
+  // 4K 下树冠边缘一圈黑碎片（镜头 12 叶缘像素 Y<25 由 2.7% 升到 9.3%）；天空一侧同时出一圈亮边。纹理（< 0.7 档）照常锐化。
+  uSharpenEdge: { value: new THREE.Vector2(0.7, 1.8) },
   uChroma: { value: 0.0004 },     // lateral chromatic aberration at the edges (r4: 0.0012 fringed ridges / wall edges)
   uDither: { value: 1.0 },
   uClarity: { value: 0 },        // r5: unused (replaced by the uLtm* local tone mapping)
@@ -343,7 +347,7 @@ export class Pipeline {
         uniform float uHighlights;
         uniform float uExposure; uniform vec3 uWhiteBalance; uniform float uContrast; uniform float uSaturation; uniform float uVibrance;
         uniform vec3 uLift; uniform vec3 uGamma; uniform vec3 uGain; uniform vec2 uVignette; uniform vec2 uGradND; uniform float uGrain;
-        uniform float uBloom; uniform float uToneMap; uniform float uAgxPunch; uniform float uSharpen; uniform float uChroma; uniform float uDither;
+        uniform float uBloom; uniform float uToneMap; uniform float uAgxPunch; uniform float uSharpen; uniform vec2 uSharpenEdge; uniform float uChroma; uniform float uDither;
         uniform float uShadowSat; uniform float uToe; uniform float uPivot; uniform vec3 uShadowTint; uniform vec3 uHighTint; uniform float uBloomNorm; uniform float uClarity;
         uniform sampler2D tMeter; uniform float uMeterOn; uniform float uAutoExpo; uniform float uAutoKey;
         uniform sampler2D tL0; uniform sampler2D tL2; uniform sampler2D tL4; uniform float uLtmOn;
@@ -448,13 +452,20 @@ export class Pipeline {
           vec2 px = 1.0 / uRes;
           vec3 c = sampleHDR(vUv);
           // unsharp mask (restores crispness lost to supersampling)
-          vec3 blur = (texture2D(tHDR, vUv + vec2(px.x, 0.0)).rgb + texture2D(tHDR, vUv - vec2(px.x, 0.0)).rgb
-                     + texture2D(tHDR, vUv + vec2(0.0, px.y)).rgb + texture2D(tHDR, vUv - vec2(0.0, px.y)).rgb) * 0.25;
+          vec3 n1 = texture2D(tHDR, vUv + vec2(px.x, 0.0)).rgb, n2 = texture2D(tHDR, vUv - vec2(px.x, 0.0)).rgb;
+          vec3 n3 = texture2D(tHDR, vUv + vec2(0.0, px.y)).rgb, n4 = texture2D(tHDR, vUv - vec2(0.0, px.y)).rgb;
+          vec3 blur = (n1 + n2 + n3 + n4) * 0.25;
           // r6（lookdev）：只锐化亮度、保持色度，并限制过冲（±50% 亮度）。原来逐通道锐化再截到 0，
           // 亮背景上的孤立亚像素暗点会被压成 (0,0,0)，再经 lift/阴影染色读成藏青色光晕
           {
             float Yc = luma(c), Yb = luma(blur);
-            float dY = clamp((Yc - Yb) * uSharpen, -0.5 * Yc, 0.5 * Yc);
+            // r8：高反差轮廓（树冠 / 屋脊对天空）不锐化，避免叶缘黑边与天空亮边
+            float l0 = log2(max(Yc, 1e-6));
+            float y1 = log2(max(luma(n1), 1e-6)), y2 = log2(max(luma(n2), 1e-6));
+            float y3 = log2(max(luma(n3), 1e-6)), y4 = log2(max(luma(n4), 1e-6));
+            float rng = max(max(max(y1, y2), max(y3, y4)), l0) - min(min(min(y1, y2), min(y3, y4)), l0);
+            float kS = uSharpen * (1.0 - smoothstep(uSharpenEdge.x, uSharpenEdge.y, rng));
+            float dY = clamp((Yc - Yb) * kS, -0.5 * Yc, 0.5 * Yc);
             c *= (Yc + dY) / max(Yc, 1e-6);
           }
           // bloom: the mip chain sums ~7 octaves → normalise so uBloom is the veil fraction

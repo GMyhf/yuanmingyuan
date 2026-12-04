@@ -230,13 +230,13 @@ export function buildJuniper(seed, style = 'kuai', opts = {}) {
         const h = ch * rL.range(0.85, 1.15) * (uu > 0.9 ? 0.75 : 1);
         const w = h * rL.range(o.wk ? o.wk[0] : 0.55, o.wk ? o.wk[1] : 0.75);
         const org = v3.mad(p, up, -h * 0.42);
-        const rect = cellRect(CON.bai[Math.floor(rL.random() * CON.bai.length)], GRID, 0.0);
+        const rect = cellRect(CON.bai[Math.floor(rL.random() * CON.bai.length)], GRID, 0.03);
         const rnd = rL.random();
         const nfn = (q) => v3.norm(v3.add(bentAt(q), v3.mul(up, 0.35)));
         const ffn = (q, t) => [(o.ao0 + o.ao1 * t) * (0.75 + 0.25 * clamp((rj - 0.85) / 0.3, 0, 1)), o.tip * Math.pow(t, 1.3), rnd, clamp(q[1] / H, 0, 1)];
         addCard(cards, org, up, side, w, h, rect, nfn, ffn, o.bend ? rL.range(0.05, 0.16) : 0, rL.chance(0.5));
         // crossed second card: the tuft keeps its volume when seen edge-on at the silhouette
-        if (o.cross) addCard(cards, org, up, rotAxis(side, up, Math.PI / 2 + rL.range(-0.3, 0.3)), w * 0.85, h * 0.95, cellRect(CON.bai[Math.floor(rL.random() * CON.bai.length)], GRID, 0.0), nfn, ffn, 0, rL.chance(0.5));
+        if (o.cross) addCard(cards, org, up, rotAxis(side, up, Math.PI / 2 + rL.range(-0.3, 0.3)), w * 0.85, h * 0.95, cellRect(CON.bai[Math.floor(rL.random() * CON.bai.length)], GRID, 0.03), nfn, ffn, 0, rL.chance(0.5));
       }
       u += (ch * o.vstep) / Hf;
     }
@@ -245,7 +245,8 @@ export function buildJuniper(seed, style = 'kuai', opts = {}) {
   // ---- explicit tufts: the crown is a mosaic of upward-pointing sprays (≈0.35-0.7 m wide, 0.7-1.5 m
   // tall). Each tuft lights like a small ellipsoid (sunlit top/side, dark creases between tufts), which
   // is what gives a real cypress its scaly, flame-on-flame look.
-  const sprayRects = CON.bai.map((c) => cellRect(c, GRID, 0.0));
+  // r8：uv 内缩 3%（≈ 15 px，落在图集留边里）：卡边像素越界采样会采到邻格，成为飘在树冠外的直边深色碎片
+  const sprayRects = CON.bai.map((c) => cellRect(c, GRID, 0.03));
   function layoutTufts(rL, o) {
     const out = [];
     let u = o.u0 ?? 0.0;
@@ -305,7 +306,9 @@ export function buildJuniper(seed, style = 'kuai', opts = {}) {
         (q, s) => {
           const out = v3.dot(tuftN(t, q), t.radial);
           return [clamp(ao0 * (0.6 + 0.4 * smoothstep(-0.5, 0.8, out)) * (0.62 + 0.38 * s), 0.04, 1), o.tip * Math.pow(s, 1.4) * smoothstep(-0.2, 0.7, out) * t.depthK, t.rnd, clamp(q[1] / H, 0, 1)];
-        }, outward ? rL.range(0.04, 0.14) : 0, rL.chance(0.5));
+        // r8：平面卡（原外层卡上段弯折 0.04–0.14：两段面法线不同，掠射淡出只溶掉一段，树冠外飘着直边碎片）。
+        // 随机数照常取一次，保持各树形不变
+        }, outward ? (rL.range(0.04, 0.14), 0) : 0, rL.chance(0.5));
     }
   }
   /** opaque blob of one tuft (mid LOD) */

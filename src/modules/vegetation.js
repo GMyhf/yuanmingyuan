@@ -20,7 +20,8 @@ function hookSystem(engine, sys) {
     BARK_NEAR.value = shot && shot.close ? 1 : 0;   // 第 7 轮：近景镜头的树皮近看细节
     sys.resetHistory();
     const s = sys.update(engine.camera);
-    console.log(`[vegetation] shot LOD: drawn ${s.drawn}/${s.instances} instances, ~${(s.tris / 1e6).toFixed(2)} M tris (LOD scale ${s.lodScale}), ${s.updateMs} ms`);
+    console.log(`[vegetation] shot LOD: drawn ${s.drawn}/${s.instances} instances, ~${(s.tris / 1e6).toFixed(2)} M tris (LOD scale ${s.lodScale})${sys.reflMode === 1 ? `, 反射 ~${(s.reflTris / 1e6).toFixed(2)} M` : ''}, ${s.updateMs} ms`);
+    if (engine.params.get('vegHist')) console.log('[vegetation] LOD 分布（树种 距离段:各级实例数）\n' + sys.distHistogram(engine.camera));
   });
   engine.onUpdate((t) => { WIND.uWindTime.value = t; sys.maybeUpdate(engine.camera); });
   // 成片：整段运镜锁定一次（选档按最近机位，视锥取整段并集）
@@ -36,6 +37,9 @@ export async function build(engine) {
   const lib = buildLibrary(sys, engine);
   const { scatterWorld } = await import('../vegetation/scatter.js');
   const st = scatterWorld(engine, sys, lib);
+  // 第 8 轮：近景镜头 12、16 的压顶岸柳（scatter 之后追加，不进入散布随机序列；只在对应近景机位附近画）
+  const { addOverhangs } = await import('../vegetation/overhang.js');
+  st.overhang = addOverhangs(sys, engine, sys.speciesDefs.willow.materials, sys.speciesDefs.willow.px);
   sys.finalize();
   hookSystem(engine, sys);
   console.log(`[vegetation] built ${sys.stats.instances} instances (${Object.entries(st).map(([k, v]) => `${k} ${v}`).join(', ')}) in ${Math.round(performance.now() - t0)} ms`);

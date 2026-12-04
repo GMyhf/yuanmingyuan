@@ -92,6 +92,25 @@ export function registerEntry(box, node) {
 }
 export function registerMesh(mesh) { MESHES.add(mesh); }
 
+// 第 8 轮：屋面近景材质（glazed.js close：苔斑、雨痕、瓦垄积尘）。合并网格里的瓦面不必等建筑进精模档：
+// 近景镜头里，离机位 TILE_R 以内的瓦面合并网格整体换成近景材质（三角形不变；细节按像素足迹自行淡出），
+// 其他镜头（含 1–11）一律用原材质。
+const TILES = [];            // { mesh, orig, close }
+const TILE_R = 220;
+const _sph = new THREE.Sphere();
+export function registerTileMesh(mesh, closeMat) { TILES.push({ mesh, orig: mesh.material, close: closeMat }); }
+function setTiles(on, cam) {
+  for (const t of TILES) {
+    let use = false;
+    if (on && t.mesh.geometry.boundingSphere) {
+      _sph.copy(t.mesh.geometry.boundingSphere).applyMatrix4(t.mesh.matrixWorld);
+      use = _sph.center.distanceTo(cam) - _sph.radius < TILE_R;
+    }
+    if (use && !t.close.userData.__cgPatched) bound?.patchMaterial?.(t.close);
+    t.mesh.material = use ? t.close : t.orig;
+  }
+}
+
 /**
  * 未合并（直接 engine.add）的 arch-cn Group：需要精模时把精模挂成它的隐藏子节点，切换时隐藏原网格。
  * @returns {boolean} 是否生成了精模
@@ -150,6 +169,7 @@ export function bindClose(engine) {
     const cam = engine.camera.position;
     const on = !!shot?.close && !SKIP_SHOTS.has(shot.id);
     setActive((box) => on && box.distanceToPoint(cam) < CLOSE_SHOW_R);
+    setTiles(!!shot?.close, cam);
     if (on) {
       let n = 0, tris = 0;
       for (const e of [...ENTRIES, ...SINGLES]) if (e.node.visible) { n++; e.node.traverse((m) => { if (m.isMesh && m.geometry.index) tris += m.geometry.index.count / 3; }); }
@@ -160,6 +180,7 @@ export function bindClose(engine) {
     const close = !!engine.shot?.close;
     const R = close ? CLOSE_SHOW_R : CLOSE_FILM_R;
     setActive((box) => box.distanceToPoint(lc.position) < R);
+    setTiles(close, lc.position);
   });
 }
 

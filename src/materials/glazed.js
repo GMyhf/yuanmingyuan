@@ -40,6 +40,8 @@ uniform vec4 uTP;   // x 瓦长(m), y 场釉是否上釉, z 剪边是否上釉, 
 uniform vec2 uRough; // 场/边 基础粗糙度
 float cnTileGlazed;
 float cnTileRough;
+float cnCloseMoss = 0.0;  // 第 8 轮近景：苔藓覆盖
+float cnCloseDust = 0.0;
 // 余切标架：由屏幕导数求得 uv 在世界空间的切向
 void cnFrame(vec3 N, out vec3 T, out vec3 B){
   vec3 dp1 = dFdx(vCgWorldPos), dp2 = dFdy(vCgWorldPos);
@@ -205,6 +207,83 @@ const AO = /* glsl */ `
   }
 `;
 
+// ------------------------------------------------------------------ 第 8 轮：近景精模（close）
+// 人眼高度近景（镜头 12–15）里屋面离机位 5–50 m，原材质的釉色/布瓦是均匀的一片。近景版在原着色之上加：
+//   瓦垄积尘：板瓦沟两侧贴着筒瓦的夹角里积灰土（浅灰褐），沟心被雨水冲得较净；
+//   雨痕：沟心沿坡向的深色水渍长条（逐垄不同），筒瓦两侧的钙质白痕；
+//   苔斑：成片的深绿黑苔藓（偏向沟角、檐口一带、布瓦更多），筒瓦背上的灰绿/灰白地衣小圆斑；
+//   落叶碎屑：沟里零星的深褐小点。
+// 全部按像素足迹（每像素跨几道瓦垄）淡出，远处退回原材质的平均明暗，不闪。琉璃瓦只取一半强度（釉面不长苔）。
+const CLOSE_COLOR = /* glsl */ `
+  {
+    float pfN = fwidth(vCnUv.x);
+    float nearT = 1.0 - smoothstep(0.1, 0.35, pfN);
+    if (nearT > 0.0 && part < 2.5) {
+      float gw = cnTileGlazed > 0.5 ? 0.45 : 1.0;
+      float vy = vCnUv.y;
+      vec3 pw = cgP + uTP.w * 5.0;
+      vec4 n1 = cgN4(pw * 2.3), n2 = cgN4(cgR2 * pw * 7.0), n3 = cgN4(cgR1 * pw * 0.7 + 4.0);
+      float colH = cgHash12(vec2(col * 1.13, 7.7 + uTP.w));
+      // 旧布瓦整体更沉（风化、积尘后的青灰），按瓦片抖动
+      if (cnTileGlazed < 0.5) c *= mix(1.0, 0.8 + 0.12 * n2.y, nearT);
+      // 逐垄雨痕：沿坡向的长条（筒瓦和板瓦都有），起止随垄变化
+      float sk2 = cgN4(vec3(col * 2.37 + 0.5, vy * 0.18, 11.0 + uTP.w)).y;
+      float rain2 = smoothstep(0.52, 0.8, sk2) * (0.5 + 0.5 * colH);
+      c *= 1.0 - 0.38 * rain2 * nearT * (cnTileGlazed > 0.5 ? 0.5 : 1.0);
+      if (part < 0.5) {
+        float ch = abs(fu) * 2.0;                       // 0 沟心 → 1 贴筒瓦
+        // 瓦垄积尘：贴筒瓦的夹角
+        float corner = smoothstep(0.55, 0.92, ch);
+        float dustK = corner * (0.45 + 0.55 * smoothstep(0.3, 0.7, n1.x)) * (0.7 + 0.3 * n2.y);
+        c = mix(c, vec3(0.175, 0.16, 0.135) * (0.85 + 0.3 * n2.x), dustK * 0.55 * nearT);
+        // 雨痕：沟心沿坡向的深色水渍（逐垄起止不同）
+        float sk = cgN4(vec3(col * 3.71 + fu * 2.0, vy * 0.22, 3.0 + uTP.w)).x;
+        float rain = smoothstep(0.5, 0.78, sk) * (1.0 - smoothstep(0.25, 0.6, ch)) * (0.6 + 0.4 * colH);
+        c *= 1.0 - 0.32 * rain * nearT * (cnTileGlazed > 0.5 ? 0.6 : 1.0);
+        // 落叶 / 碎屑：沟里的深褐小点
+        vec2 cell = vec2(col * 3.0 + floor(fu * 3.0 + 1.5), floor(vy * 6.0));
+        float dh = cgHash12(cell + 3.3);
+        vec2 cf = vec2(fract(fu * 3.0 + 1.5), fract(vy * 6.0)) - 0.5;
+        float deb = step(0.93, dh) * smoothstep(0.32, 0.18, length(cf * vec2(1.0, 1.6))) * (1.0 - smoothstep(0.4, 0.8, ch));
+        c = mix(c, vec3(0.07, 0.045, 0.025), deb * 0.75 * nearT);
+        cnCloseMoss = corner * 0.6 + 0.25;
+        cnCloseDust = dustK;
+      } else {
+        // 筒瓦：背上的地衣小圆斑（灰白 / 灰绿），两侧的钙质白痕
+        vec3 vo = cgVoronoi2(vec2(cgP.x + cgP.z * 0.7, cgP.y * 1.3 + cgP.z) * 14.0 + uTP.w);
+        float spot = smoothstep(0.45, 0.2, vo.x) * step(0.72, vo.z);
+        vec3 lich = mix(vec3(0.24, 0.245, 0.215), vec3(0.11, 0.13, 0.08), step(0.5, n2.z));
+        c = mix(c, lich, spot * 0.8 * gw * nearT);
+        float side = 1.0 - smoothstep(0.2, 0.6, abs(dot(cgN, vec3(0.0, 1.0, 0.0))));
+        float lime = side * smoothstep(0.55, 0.8, cgN4(vec3(col * 5.1, vy * 0.6, 9.0)).y);
+        c = mix(c, vec3(0.2, 0.2, 0.19), lime * 0.35 * nearT * gw);
+        cnCloseMoss = 0.75;
+      }
+      // 苔斑：成片的深绿黑苔（檐口 3 m 内更多；布瓦为主）
+      float eave = 1.0 - smoothstep(0.5, 4.0, vy);
+      float mm = smoothstep(0.6, 0.78, n3.x * 0.7 + n1.y * 0.3 + 0.12 * eave) * cnCloseMoss;
+      mm *= smoothstep(0.25, 0.6, n2.w + 0.2);
+      // 顺垄成条：苔沿板瓦沟、筒瓦脚长成断续的长条
+      mm *= 0.45 + 0.55 * smoothstep(0.35, 0.7, cgN4(vec3(col * 4.3 + fu * 1.5, vy * 0.9, 17.0 + uTP.w)).z);
+      vec3 moss = mix(vec3(0.022, 0.034, 0.016), vec3(0.045, 0.06, 0.024), n2.x);
+      c = mix(c, moss, clamp(mm * 1.4, 0.0, 0.85) * gw * nearT);
+      cnCloseMoss = mm * gw * nearT;
+    } else cnCloseMoss = 0.0;
+  }
+`;
+
+const CLOSE_ROUGH = /* glsl */ `
+  if (cnTileGlazed < 0.5) roughnessFactor = max(roughnessFactor, 0.9);
+  roughnessFactor = mix(roughnessFactor, 0.95, clamp(cnCloseMoss * 1.5 + cnCloseDust * 0.5, 0.0, 1.0));
+`;
+// 苔藓垫子的细碎起伏（像素足迹淡出）
+const CLOSE_NORMAL = /* glsl */ `
+  if (cnCloseMoss > 0.01) {
+    vec4 mz = cgN4(cgP * 60.0), mz2 = cgN4(cgP * 60.0 + vec3(0.37, 0.11, 0.53));
+    vec3 nb = (vec3(mz.x, mz2.y, mz.z) - 0.5) * 0.5 * clamp(cnCloseMoss * 1.5, 0.0, 1.0) * (1.0 - smoothstep(0.004, 0.012, length(fwidth(cgP))));
+    cgBump += nb - cgN * dot(nb, cgN);
+  }
+`;
 function glaze(k) { return GLAZE[k] || GLAZE.grey; }
 
 /**
@@ -217,15 +296,18 @@ function glaze(k) { return GLAZE[k] || GLAZE.grey; }
 export function tileMaterial(o = {}) {
   const field = o.field || 'grey', edge = o.edge || field;
   const L = o.tileLen ?? 0.33;
-  const key = `tile:${field}:${edge}:${L}:${o.seed ?? 0}`;
+  const close = !!o.close;   // 第 8 轮：近景精模（苔斑、雨痕、瓦垄积尘）
+  const key = `tile:${field}:${edge}:${L}:${o.seed ?? 0}` + (close ? ':c' : '');
   return cached(key, () => {
     const F = glaze(field), E = glaze(edge);
     const anyGlazed = F.glazed || E.glazed;
     const m = proceduralMaterial({
-      name: `tile-${field}${edge !== field ? '-' + edge : ''}`,
-      type: anyGlazed ? 'physical' : 'standard',
+      name: `tile-${field}${edge !== field ? '-' + edge : ''}` + (close ? '-close' : ''),
+      type: anyGlazed || close ? 'physical' : 'standard',
       params: anyGlazed
         ? { color: 0xffffff, roughness: 0.25, metalness: 0, clearcoat: (F.glazed ? F : E).cc ?? 0.38, clearcoatRoughness: 0.24, specularIntensity: 0.75 }
+        // 第 8 轮近景布瓦：旧瓦面吸水、多孔，掠射角下不该泛出天光（人眼高度仰看屋面几乎都是掠射）
+        : close ? { color: 0xffffff, roughness: 0.92, metalness: 0, specularIntensity: 0.45 }
         : { color: 0xffffff, roughness: 0.82, metalness: 0 },
       uniforms: {
         uField: { value: new THREE.Vector3(...F.c) },
@@ -235,7 +317,9 @@ export function tileMaterial(o = {}) {
         uNoise3D: { value: noiseTexture() },
       },
       vertexHead: VHEAD, vertexPre: VPRE,
-      head: HEAD, color: COLOR, roughness: ROUGH, normal: NORMAL, ao: AO,
+      head: HEAD,
+      color: close ? COLOR.replace('diffuseColor.rgb *= c;', CLOSE_COLOR + '\n  diffuseColor.rgb *= c;') : COLOR,
+      roughness: close ? ROUGH + CLOSE_ROUGH : ROUGH, normal: close ? NORMAL + CLOSE_NORMAL : NORMAL, ao: AO,
     });
     return m;
   });

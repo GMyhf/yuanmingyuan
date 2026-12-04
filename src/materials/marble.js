@@ -278,10 +278,108 @@ float cgReliefH(vec2 q, float k, float aa){
   else d = cgRelVineD(q);
   return 1.0 - smoothstep(-aa, aa, d);
 }
+// ---- (arch r8) 汉白玉栏板近景浮雕：aux.w = 7.4 华板（中央宝瓶托如意、两侧卷云带、四角岔角云），
+//   7.5 荷叶净瓶（颈箍两道、瓶腹如意云线、荷叶放射叶脉与卷边）。只出现在 arch-cn 近景精模（kit.close）的几何上，
+//   镜头 1–11 没有这类顶点。aux.y / aux.z = 面内归一化坐标（华板 u,v ∈ 0..1；净瓶 u ∈ -0.5..0.5、v ∈ 0..1），
+//   面的物理尺寸与切向由屏幕导数反解（u、v 在平面上是位置的仿射函数，反解是精确的）。
+// 华板：p = 框内坐标（y 0..1 = 框内高，x 0..A）
+float cgHbD(vec2 p, float A){
+  float cx = A * 0.5;
+  vec2 q = vec2(abs(p.x - cx), p.y);
+  // 宝瓶：瓶足、瓶腹、细颈、口沿（占框内高约 85%）
+  float d = length((q - vec2(0.0, 0.42)) / vec2(0.2, 0.23)) * 0.2 - 0.2;
+  d = min(d, cgSdRect(q, vec2(-0.065, 0.6), vec2(0.065, 0.76)) - 0.01);
+  d = min(d, length((q - vec2(0.0, 0.79)) / vec2(0.13, 0.035)) * 0.035 - 0.035);
+  d = min(d, cgSdRect(q, vec2(-0.13, 0.07), vec2(0.13, 0.17)) - 0.015);
+  // 瓶口插三支如意云头
+  d = min(d, length(q - vec2(0.0, 0.9)) - 0.065);
+  d = min(d, length(q - vec2(0.1, 0.86)) - 0.05);
+  // 卷云：靠瓶一对大涡卷（向外翻）、外侧一对中涡卷（向内翻），之间一道波形云带
+  float x1 = 0.52, x2 = min(cx - 0.32, 1.15);
+  d = min(d, cgSpiralD(q - vec2(x1, 0.5), 0.03, 0.27, 1.5) - 0.045);
+  d = min(d, length(q - vec2(x1, 0.5)) - 0.07);
+  d = min(d, cgSpiralD((q - vec2(x2, 0.46)) * vec2(-1.0, 1.0), 0.03, 0.21, 1.35) - 0.04);
+  d = min(d, length(q - vec2(x2, 0.46)) - 0.055);
+  float yc = 0.5 - 0.2 * sin((q.x - x1) / max(x2 - x1, 0.1) * 3.1416);
+  float band = max(abs(q.y - yc) - 0.045, max(x1 + 0.15 - q.x, q.x - x2 + 0.08));
+  d = min(d, band);
+  // 云尾：外涡卷向框角甩出的尾巴（渐细）
+  float tt = clamp((q.x - x2) / max(cx - x2 - 0.1, 0.1), 0.0, 1.0);
+  float tl = max(abs(q.y - (0.28 - 0.18 * tt)) - mix(0.04, 0.012, tt), max(x2 + 0.05 - q.x, q.x - cx + 0.1));
+  d = min(d, tl);
+  // 岔角云：四角同心弧
+  vec2 cr = vec2(cx - q.x, min(q.y, 1.0 - q.y));
+  float rr = length(cr);
+  d = min(d, max(abs(rr - 0.22) - 0.035, -min(cr.x, cr.y)));
+  d = min(d, max(abs(rr - 0.09) - 0.03, -min(cr.x, cr.y)));
+  return d;
+}
+// 荷叶净瓶：p = (u × 宽/高, v)，单位 = 净瓶高
+float cgJpD(vec2 p){
+  float d = 1e3;
+  d = min(d, abs(p.y - 0.505) - 0.016);
+  d = min(d, abs(p.y - 0.585) - 0.013);
+  d = min(d, abs(p.y - (0.27 + 0.03 * cos(p.x * 40.0))) - 0.012);   // 瓶腹如意云线
+  d = min(d, abs(p.y - 0.11) - 0.012);
+  if (p.y > 0.64) {
+    vec2 c = p - vec2(0.0, 0.6);
+    float a = atan(c.x, c.y), r = length(c);
+    float vein = abs(fract(a / 0.3 + 0.5) - 0.5) * 0.3 * r - 0.007;
+    d = min(d, max(vein, 0.06 - r));
+    d = min(d, abs(p.y - 0.93) - 0.012);   // 荷叶卷边
+  }
+  return d;
+}
+void cgReliefArch(vec3 p, vec3 n, vec4 aux, float k){
+  // 由屏幕导数反解 u、v 方向的世界向量（每单位 u / v 的米数与方向）
+  vec3 dpx = dFdx(p), dpy = dFdy(p);
+  float ux = dFdx(aux.y), uy = dFdy(aux.y), vx = dFdx(aux.z), vy = dFdy(aux.z);
+  float det = ux * vy - vx * uy;
+  if (abs(det) < 1e-12) return;
+  vec3 Lt = (vy * dpx - vx * dpy) / det, Hb = (-uy * dpx + ux * dpy) / det;
+  float Lm = length(Lt), Hm = length(Hb);
+  if (Lm < 1e-4 || Hm < 1e-4) return;
+  vec3 T = Lt / Lm, B = Hb / Hm;
+  vec2 q; float unitM, A;
+  if (k < 4.5) {
+    // 华板：去掉起边框（内缩 0.095 m）后的框内
+    float fi = 0.095;
+    float Hin = max(Hm - 2.0 * fi, 0.05);
+    A = max(Lm - 2.0 * fi, 0.05) / Hin;
+    q = vec2((aux.y * Lm - fi) / Hin, (aux.z * Hm - fi) / Hin);
+    if (q.x < -0.02 || q.y < -0.02 || q.x > A + 0.02 || q.y > 1.02) return;
+    unitM = Hin;
+  } else {
+    q = vec2(aux.y * Lm / Hm, aux.z);
+    unitM = Hm; A = 1.0;
+  }
+  float px = max(fwidth(q.x), fwidth(q.y)) + 1e-5;
+  float fade = 1.0 - smoothstep(0.02, 0.05, px);   // 框内高 < ~25 px 时淡出
+  if (fade <= 0.0) return;   // 太远：按普通石面着色
+  float e = 0.006;
+  float d0 = k < 4.5 ? cgHbD(q, A) : cgJpD(q);
+  float du = (k < 4.5 ? cgHbD(q + vec2(e, 0.0), A) : cgJpD(q + vec2(e, 0.0))) - d0;
+  float dv = (k < 4.5 ? cgHbD(q + vec2(0.0, e), A) : cgJpD(q + vec2(0.0, e))) - d0;
+  // 浅浮雕：轮廓外 0、轮廓内 2 cm（框内高单位）的斜坡升到 1，再往里是平顶（铲地起突）
+  float bev = 0.03;
+  float h = clamp(-d0 / bev, 0.0, 1.0);
+  float onSlope = step(-bev, d0) * step(d0, 0.0);
+  float depth = 0.014;   // 1.4 cm
+  vec2 g = -vec2(du, dv) / e / bev * onSlope * depth / unitM;
+  g = clamp(g, -1.5, 1.5) * fade;
+  // 抗锯齿：斜坡比像素窄时按覆盖率收
+  g *= smoothstep(0.0, 1.0, bev / max(px, 1e-4) * 0.8);
+  cgRelBump = -(T * g.x + B * g.y);
+  float crev = smoothstep(0.05, 0.0, d0) * step(0.0, d0);   // 紧贴凸起外缘的积尘
+  // cgRelH 0.913 ≈ 底色不变（MARBLE_COLOR 按 mix(0.58, 1.04, cgRelH) 压暗）：铲地略暗、凸起略亮、凸起外缘积尘
+  cgRelH = mix(0.913, mix(0.78 - 0.5 * crev, 1.0, h), fade);
+  cgRelOn = 1.0;
+}
 void cgRelief(vec3 p, vec3 o, vec3 n, vec4 aux){
   cgRelOn = 0.0; cgRelH = 0.0; cgRelBump = vec3(0.0);
   if (aux.w < 7.0 || aux.w >= 8.0) return;
   float k = floor((aux.w - 7.0) * 10.0 + 0.5);
+  if (k > 3.5) { cgReliefArch(p, n, aux, k); return; }
   vec3 t; vec2 q; float scaleU, scaleV, depth;
   if (k < 2.5) {
     if (abs(n.y) > 0.6) return;
@@ -316,7 +414,7 @@ void cgRelief(vec3 p, vec3 o, vec3 n, vec4 aux){
 const MARBLE_COLOR = /* glsl */ `
   vec4 aux = vCgAux;
   cgRelief(cgP, cgO, cgN, aux);
-  if (cgRelOn > 0.5) { aux.y = 0.0; aux.z = 0.0; }
+  if (cgRelOn > 0.5 || (aux.w > 7.35 && aux.w < 7.55)) { aux.y = 0.0; aux.z = 0.0; }   // (arch r8) 7.4/7.5 的 y、z 是面内坐标
   float cav = clamp(aux.x, 0.0, 1.0), edge = clamp(aux.y, 0.0, 1.0), strk = clamp(aux.z, 0.0, 1.0);
   float weather = uMP.x, lichenAmt = uMP.y, mossAmt = uMP.z, streakAmt = uMP.w;
   vec3 n = cgN;
@@ -480,7 +578,7 @@ const MARBLE_COLOR = /* glsl */ `
 
 const MARBLE_ROUGH = /* glsl */ `
   {
-    float cav2 = clamp(vCgAux.x, 0.0, 1.0), edge2 = clamp(vCgAux.y, 0.0, 1.0);
+    float cav2 = clamp(vCgAux.x, 0.0, 1.0), edge2 = (vCgAux.w > 7.35 && vCgAux.w < 7.55) ? 0.0 : clamp(vCgAux.y, 0.0, 1.0);
     float rn = cgN4(cgP * 2.3).x;
     float r = uMQ.x + 0.14 * (rn - 0.5) + 0.18 * cav2 - 0.12 * uMQ.y * (1.0 - cav2) + 0.06 * edge2;
     r = mix(r, 0.35, uMR.z * 0.6);

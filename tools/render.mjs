@@ -7,7 +7,8 @@
 //   node tools/render.mjs --shot 5 --params "debug=normals&sunEl=25"
 //
 // Options:
-//   --shot <ids>      comma list of shot ids (see src/world/shots.js), or "all"
+//   --shot <ids>      comma list of shot ids (see src/world/shots.js), or "all"（鸟瞰 1–11）、
+//                     "close"（近景 12–19，CLOSE_SHOTS）、"every"（1–19，ALL_SHOTS）
 //   --test <module>   render a module in isolation (src/modules/<module>.js) inside the neutral test scene
 //   --view <n>        which test view (module's export testViews[n])
 //   --quality <q>     preview | high | ultra   (default: preview)
@@ -18,7 +19,7 @@
 //   --nocompare       skip writing the side-by-side comparison image
 //   --timeout <sec>   page timeout (default 900)
 //   --profile         每个镜头渲染后按模块剖析三角形 / draw call（主通道与阴影分开），写 perfN.json；
-//                     --profile light 只给总数和 CPU 估算的重网格，不逐模块隐藏重渲
+//                     --profile light 只给总数和 CPU 估算的重网格，不逐模块隐藏重渲；--time-spp <n> 计时用的样本数（默认 4）
 //   --cache-used [文件]  导出本页用到的烘焙名（generated/*.bin），默认 out/cache-used.json
 //   --ab <开关,...>   页内 A/B：正常出图后关掉这些开关（src/test/perf.js AB_TOGGLES）再出 shotN_A.png
 //
@@ -152,7 +153,9 @@ async function main() {
       jobs.push({ kind: 'test', out });
     } else {
       let ids = String(args.shot || '1');
-      if (ids === 'all') ids = (await import('../src/world/shots.js')).SHOTS.map((s) => s.id).join(',');
+      // perf r8：all = 鸟瞰 1–11（SHOTS），close = 近景 12–19（CLOSE_SHOTS），every = 1–19（ALL_SHOTS）
+      const SET = { all: 'SHOTS', close: 'CLOSE_SHOTS', every: 'ALL_SHOTS' }[ids];
+      if (SET) ids = (await import('../src/world/shots.js'))[SET].map((s) => s.id).join(',');
       // 多个镜头时 --out 视为目录（如 --out out/director → out/director/shot3.png），避免多个代理互相覆盖
       const multi = ids.includes(',') || (typeof args.out === 'string' && !/\.png$/i.test(args.out)); // --out 不以 .png 结尾也按目录
       const outDir = args.out && multi ? path.resolve(args.out.endsWith('.png') ? path.dirname(args.out) : args.out) : OUT;
@@ -193,15 +196,19 @@ async function main() {
       }
       if (job.kind === 'shot' && args.profile) {
         // 按模块剖析三角形 / draw call（src/test/perf.js），写 perfN.json 到输出目录
-        const prof = await page.evaluate(async (id, pm) => await window.__perf(id, { perModule: pm }), job.id, args.profile !== 'light');
+        const prof = await page.evaluate(async (id, pm, ts) => await window.__perf(id, { perModule: pm, timeSpp: ts }), job.id, args.profile !== 'light', Number(args['time-spp'] || 4));
         const pf = path.join(path.dirname(job.out), `perf${job.id}.json`);
         fs.writeFileSync(pf, JSON.stringify(prof, null, 1));
         console.log(`[perf] shot ${job.id} ${prof.quality}: ${prof.msPerSample} ms/sample, calls ${prof.calls} (main ${prof.mainCalls}), ` +
-          `${prof.mTris} M tris (main ${prof.mainMTris} M, shadow ${prof.shadowMTris} M = ${prof.cascadeMTris?.join(' + ')} by cascade, widths ${prof.cascadeWidths?.join('/')} m)`);
-        for (const m of prof.modules) console.log(`[perf]   ${m.module.padEnd(11)} ${String(m.mTris).padStart(7)} M (main ${String(m.mainMTris).padStart(6)} M)  calls ${m.calls} (main ${m.mainCalls})`);
+          `${prof.mTris} M tris (main ${prof.mainMTris} M, shadow ${prof.shadowMTris} M = ${prof.cascadeMTris?.join(' + ')} by cascade, widths ${prof.cascadeWidths?.join('/')} m` +
+          `; occlusion skipped ${prof.occSkippedMTris ?? 0} M in ${prof.occ?.skipped ?? 0} draws (first sample ${prof.firstMTris} M)` +
+          `, reflection ${prof.reflMTris} M ×${prof.reflPasses} pass (skipped ${prof.reflSkipped ?? 0}, area ${prof.reflArea ?? '?'}), ${prof.reflCalls} calls)`);
+        for (const m of prof.modules) console.log(`[perf]   ${m.module.padEnd(11)} ${String(m.mTris).padStart(7)} M (main ${String(m.mainMTris).padStart(6)} M, refl ${String(m.reflMTris ?? 0).padStart(6)} M)  calls ${m.calls} (main ${m.mainCalls})`);
         for (const t of prof.top.slice(0, 15)) console.log(`[perf]   top ${t.module.padEnd(11)} ${String(t.mTris).padStart(7)} M  ×${t.calls}  ${t.key}`);
         if (prof.shadowByModule) console.log('[perf]   shadow by module ' + Object.entries(prof.shadowByModule).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
         if (prof.shadowVegLod) console.log('[perf]   shadow veg by LOD×cascade ' + Object.entries(prof.shadowVegLod).sort().map(([k, v]) => `${k} [${v.join(' ')}]`).join(', '));
+        if (prof.reflByModule && prof.reflMTris > 0) console.log('[perf]   reflection by module ' + Object.entries(prof.reflByModule).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
+        for (const t of (prof.reflTop || []).slice(0, 10)) console.log(`[perf]   refl ${String(t.mTris).padStart(7)} M ×${t.objs}  ${t.key}`);
         for (const t of (prof.shadowTop || []).slice(0, 15)) console.log(`[perf]   shadow ${String(t.mTris).padStart(7)} M  [${t.byCascade.join(' ')}] ×${t.objs}  ${t.key}`);
       }
       if (job.kind === 'shot' && !args.nocompare) {

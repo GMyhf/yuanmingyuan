@@ -85,6 +85,65 @@ function potGeo(kind, lod = 0) {
   return { parts: P.build().map((p) => { p.geo.translate(0, 0.05, 0); return p; }), top: 0.47 };
 }
 
+/**
+ * 第 7 轮：西洋楼方木桶的近景精模（镜头 18 右侧约 10 m）。同尺寸：0.62 m 见方、顶面 0.61 m。
+ * 四角方柱倒棱、柱头车旋宝珠；每面框档（上下抹头、左右边梃凸起）+ 退进的心板；上下两道贴金箍带带铆钉；
+ * 顶沿线脚压口；四角矮足。朱漆按 props 彩绘材质（凹处积垢、凸棱磨亮）。
+ */
+function tubClose() {
+  const P = new Parts();
+  const B = P.get('paint');
+  const red = [0.3, 0.055, 0.032], gold = C.gold;
+  // 心板（退进）
+  B.set({ col: red.map((c) => c * 0.92), z: 0.5, w: 0, cav: 0.15, edge: 0, ao: 0.9 });
+  B.boxB(0.6, 0.5, 0.6, 0, 0.1);
+  // 框档：每面上下抹头、左右边梃
+  B.set({ col: red, z: 0.42, cav: 0, edge: 0.5, ao: 1 });
+  for (let f = 0; f < 4; f++) {
+    const ry = (f * Math.PI) / 2;
+    const fm = (x, y, z, w, h, d) => B.box(w, h, d, M(Math.sin(ry) * z + Math.cos(ry) * x, y, Math.cos(ry) * z - Math.sin(ry) * x, ry));
+    fm(0, 0.13, 0.305, 0.52, 0.06, 0.02);  // 下抹头
+    fm(0, 0.57, 0.305, 0.52, 0.06, 0.02);  // 上抹头
+    for (const sx of [-1, 1]) fm(sx * 0.225, 0.35, 0.305, 0.05, 0.4, 0.02); // 边梃
+    // 心板中的菱形贴金线
+    B.set({ col: gold, z: 0.35, w: 1, edge: 0.6 });
+    for (const [a, b] of [[[0, 0.48], [0.13, 0.35]], [[0.13, 0.35], [0, 0.22]], [[0, 0.22], [-0.13, 0.35]], [[-0.13, 0.35], [0, 0.48]]]) {
+      const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      B.box(len, 0.012, 0.006, M(Math.sin(ry) * 0.301 + Math.cos(ry) * cx, cy, Math.cos(ry) * 0.301 - Math.sin(ry) * cx, ry, 1, 0, ang));
+    }
+    B.set({ col: red, z: 0.42, w: 0, edge: 0.5 });
+  }
+  // 贴金箍带 + 铆钉
+  for (const y of [0.15, 0.55]) {
+    B.set({ col: gold, z: 0.35, w: 1, edge: 0.6, cav: 0.1 });
+    B.boxB(0.66, 0.03, 0.66, 0, y - 0.015);
+    for (let f = 0; f < 4; f++) for (const t of [-0.2, -0.07, 0.07, 0.2]) {
+      const ry = (f * Math.PI) / 2;
+      B.sphere(1, M(Math.sin(ry) * 0.331 + Math.cos(ry) * t, y, Math.cos(ry) * 0.331 - Math.sin(ry) * t, ry, [0.008, 0.008, 0.005]), { ws: 8, hs: 6 });
+    }
+  }
+  // 四角方柱（八棱倒角）+ 车旋宝珠柱头 + 矮足
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    B.set({ col: red, z: 0.4, w: 0, edge: 0.7, cav: 0 });
+    B.prism(8, 0.046, 0.046, 0.62, M(x * 0.31, 0.04, z * 0.31), { rot: Math.PI / 8 });
+    B.set({ col: gold, z: 0.32, w: 1, edge: 0.7 });
+    B.lathe([[0.001, 0.66], [0.04, 0.66], [0.042, 0.675], [0.03, 0.685], [0.026, 0.695], [0.045, 0.725], [0.047, 0.745], [0.038, 0.77], [0.018, 0.785], [0.012, 0.8], [0.001, 0.805]], 24, M(x * 0.31, 0, z * 0.31));
+    B.set({ col: red.map((c) => c * 0.7), z: 0.6, w: 0, edge: 0.3, cav: 0.2 });
+    B.prism(8, 0.03, 0.04, 0.04, M(x * 0.31, 0, z * 0.31), { rot: Math.PI / 8 });
+  }
+  // 顶沿压口线脚
+  B.set({ col: red, z: 0.4, w: 0, edge: 0.6, cav: 0 });
+  for (let f = 0; f < 4; f++) { const ry = (f * Math.PI) / 2; B.box(0.6, 0.025, 0.04, M(Math.sin(ry) * 0.3, 0.615, Math.cos(ry) * 0.3, ry)); }
+  // 盆土：深褐，带细碎起伏
+  B.set({ col: [0.05, 0.036, 0.024], z: 0.95, w: 0, ao: 0.55, edge: 0, cav: 0.3 });
+  B.boxB(0.56, 0.012, 0.56, 0, 0.595);
+  for (let i = 0; i < 18; i++) {
+    const a = i * 2.39996, r = 0.05 + 0.2 * Math.sqrt((i + 0.5) / 18);
+    B.sphere(1, M(Math.cos(a) * r, 0.607, Math.sin(a) * r, a, [0.025, 0.006, 0.018]), { ws: 6, hs: 4 });
+  }
+  return P.build();
+}
+
 // 地被物种（铺地缝草、墙根杂草、草地野花、落叶）：投影像素下限
 const GROUND_KINDS = new Set(['grass', 'foxtail', 'rosette', 'flower', 'moss', 'litter']);
 const GROUND_CULL_PX = 12; // 约 0.3 m 的草丛在 4K 下 120 m 外只剩几像素的暗点（俯视镜头 1–5 全部在此之外）
@@ -436,6 +495,8 @@ export async function build(engine) {
 
   // ------------------------------------------------------------------ 收尾
   for (const s of sets.sets.values()) s.attach(engine, root);
+  // 第 7 轮：近景机位附近的方木桶换精模（只在 CLOSE_SHOTS 机位附近出，不改摆放；见 props/lod.js）
+  if (potSets.tub && potSets.tub.nearCloseShot(40)) potSets.tub.setClose(tubClose(), { px: 0, R: 22 });
   for (const s of Object.values(potSets)) s.attach(engine, root);
   engine.add(root);
   let tris = 0, inst = 0;

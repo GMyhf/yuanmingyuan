@@ -10,6 +10,7 @@ import { loadLibrary } from '../rockery/library.js';
 import { RockBatch } from '../rockery/batch.js';
 import { revetment, taihuGroup, yellowBand, steps, shoreCluster, yellowPile } from '../rockery/compose.js';
 import { buildWorldRockery } from '../rockery/world.js';
+import { buildCloseHeroes } from '../rockery/close.js';
 import { proceduralMaterial } from '../core/materials.js';
 
 export async function build(engine) {
@@ -19,6 +20,7 @@ export async function build(engine) {
   const batch = new RockBatch(lib);
   const info = buildWorldRockery(engine, batch);
   batch.flush(engine, 'rockery');
+  buildCloseHeroes(engine);   // 第 7 轮：近景镜头的前景太湖石（只在该镜头下显示、首次进入时生成）
   const t2 = performance.now();
   engine.registry.rockery = { ...info, instances: batch.count, tris: batch.tris };
   console.log(`[rockery] library ${Math.round(t1 - t0)} ms, placement ${Math.round(t2 - t1)} ms; ${batch.count} stones, ${(batch.tris / 1e6).toFixed(2)} M tris; ` +

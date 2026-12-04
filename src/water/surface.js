@@ -77,6 +77,7 @@ uniform vec3 uSunIrrW;     // r6：太阳辐照（= SKY.uSunIrr）
 uniform float uBodyUnshadow; // r6：水体散射里不受投影遮挡的份额
 
 uniform sampler2D tLotus; uniform vec4 uLotusB;
+uniform float uNearW;      // 第 7 轮：近景镜头（12 起）= 1，打开近处细节（毛细波纹、浮萍）；镜头 1–11 = 0，画面不变
 
 vec3 wSkyT; vec3 wN; float wVar; vec3 wRefl; float wReflW; vec3 wTbed; float wRough;
 float wLeaf; vec3 wLeafCol; vec3 wLeafN;
@@ -193,6 +194,32 @@ const SURF_COLOR = /* glsl */`
   vec2 slope = (w0.xy * b0 + w1.xy * b1) * bn;
   wVar = (w0.z * b0 + w1.z * b1);
   wN = normalize(vec3(-slope.x, 1.0, -slope.y));
+  // ---- 第 7 轮近景：毛细波纹（3–8 cm，风斑里更多）与荷丛间的浮萍（只在近景镜头、像素足迹 < 1 cm 时）
+  float wDuck = 0.0;
+  if (uNearW > 0.5) {
+    float nearK = 1.0 - smoothstep(0.004, 0.03, pxw);
+    if (nearK > 0.0) {
+      vec2 q = (P.xz - uWind * uTime * 0.05) * 18.0;
+      float e = 0.35;
+      float n0 = cgVnoise2(q) + 0.5 * cgVnoise2(q * 2.3 + 7.1);
+      float nx = cgVnoise2(q + vec2(e, 0.0)) + 0.5 * cgVnoise2((q + vec2(e, 0.0)) * 2.3 + 7.1);
+      float nz = cgVnoise2(q + vec2(0.0, e)) + 0.5 * cgVnoise2((q + vec2(0.0, e)) * 2.3 + 7.1);
+      vec2 cg = vec2(nx - n0, nz - n0) / e * 18.0 * 0.0016 * (0.4 + 0.8 * gust) * (1.0 - 0.7 * smoothstep(0.1, 0.6, lotusCalm));
+      wN = normalize(wN + vec3(-cg.x, 0.0, -cg.y) * nearK);
+    }
+    // 浮萍：荷丛里与叶间成片漂浮的 3–5 mm 小圆叶，聚成 2–10 cm 的小团，再按 0.3–1.5 m 的斑块聚集；
+    // 像素足迹大于小团时改画平均覆盖率（远看是一层黄绿的薄膜斑）
+    float dist = length(P - cameraPosition);
+    float duckM = smoothstep(0.08, 0.45, lotusCalm) * smoothstep(0.42, 0.72, cgVnoise2(P.xz * 0.9 + 2.7) * 0.7 + cgVnoise2(P.xz * 3.1) * 0.3) * (1.0 - smoothstep(40.0, 80.0, dist));
+    if (duckM > 0.0) {
+      float clump = smoothstep(0.35, 0.65, cgVnoise2(P.xz * 22.0 + 4.0) + 0.4 * duckM - 0.2);
+      vec3 vo = cgVoronoi2(P.xz * 190.0);
+      float fr = (1.0 - smoothstep(0.30, 0.42, vo.x)) * step(0.15, vo.z);
+      float fine = fr * clump;
+      float avg = duckM * 0.75 * (0.55 + 0.45 * clump);
+      wDuck = mix(fine * step(0.0, duckM - 0.05), avg, smoothstep(0.0015, 0.005, pxw)) * min(1.0, duckM * 3.0);
+    }
+  }
   // ---- 水体：单次散射，随视线方向的光学深度饱和；深处墨绿，浑处偏青灰
   float cv = max(dot(wN, V), 0.02);
   float ls = max(uSunDir.y, 0.03);
@@ -262,6 +289,13 @@ const SURF_COLOR = /* glsl */`
   float a2 = pow(0.045, 4.0) + 1.0 * wVar;
   wRough = pow(a2, 0.25);
   // 浮叶：不透明、蜡质（粗糙度 0.45），挡住倒影与水体
+  if (wDuck > 0.0 && wLeaf < 0.99) {
+    // 浮萍并进浮叶层（叶片之上不画）：亮黄绿、哑光
+    float dk = wDuck * (1.0 - wLeaf);
+    wLeafCol = mix(wLeafCol, vec3(0.055, 0.10, 0.018) * (0.85 + 0.3 * cgHash12(floor(P.xz * 190.0))), dk / max(wLeaf + dk, 1e-4));
+    wLeaf = wLeaf + dk;
+    wLeafN = normalize(mix(wLeafN, vec3(0.0, 1.0, 0.0), dk));
+  }
   if (wLeaf > 0.0) {
     diffuseColor.rgb = mix(diffuseColor.rgb, wLeafCol, wLeaf);
     diffuseColor.a = mix(diffuseColor.a, 1.0, wLeaf);
@@ -380,6 +414,9 @@ export const WATER_LOOK = {
   skyRefl: [0.22, 0.27, 0.16],         // 倒影天空压暗偏青
 };
 
+/** 第 7 轮：近景细节开关（所有水面共用；water 模块按镜头设：近景镜头 1，其余 0） */
+export const NEAR_W = { value: 0 };
+
 function baseUniforms({ level, poolDepth = 0, maps = null, ocean, reflection = null, time, engine, lotus = null }) {
   const dummy = (() => { const t = new THREE.DataTexture(new Float32Array([-6]), 1, 1, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; return t; })();
   const common = {
@@ -413,6 +450,7 @@ function baseUniforms({ level, poolDepth = 0, maps = null, ocean, reflection = n
     uReflPix: { value: 0.001 },
     uScatter: { value: new THREE.Vector3(...WATER_LOOK.scatter) },
     uScatter2: { value: new THREE.Vector3(...WATER_LOOK.scatter2) },
+    uNearW: NEAR_W,
     tLotus: { value: lotus ? lotus.tex : dummy }, uLotusB: { value: new THREE.Vector4(...(lotus ? lotus.bounds : [1e6, 1e6, 1e6 + 1, 1e6 + 1])) },
   };
   return { common, uniforms };

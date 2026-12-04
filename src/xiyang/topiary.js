@@ -7,22 +7,47 @@ import { sg } from './ornament.js';
 
 const cache = new Map();
 
+// r7：近景精模开关（topiaryGeometry 的 close 参数在构建期间置位；只给近景机位附近的几株用）
+let CLOSE = false;
+/** 树干 lathe 的选项：近景精模把 aux.w 置 1（topiary 材质近景档画树皮色），远看档不变 */
+const trunk = () => (CLOSE ? { masonry: 1 } : {});
 /** 一个带噪声起伏的旋转体：prof(t) → 半径（t∈[0,1] 自下而上），高度 y0..y1 */
 function blob(mb, y0, y1, prof, d, seed, rough = 0.06) {
-  const nu = sg(d, 14, 30), nv = sg(d, 8, 22);
+  let nu = sg(d, 14, 30), nv = sg(d, 8, 22);
+  if (CLOSE) {
+    // 近景：按尺寸给足段数（归一单位 1 ≈ 2.5–3.2 m），表面做出 4–6 cm 的叶簇团块与不规则的剪口，轮廓毛糙
+    const rMax = Math.max(prof(0.25), prof(0.5), prof(0.75), 0.02);
+    nu = Math.max(40, Math.min(120, Math.round(rMax * 2 * Math.PI / 0.012)));
+    nv = Math.max(8, Math.min(44, Math.round((y1 - y0) * 1.6 / 0.014)));
+  }
   surface(mb, (u, v, out) => {
     const a = u * Math.PI * 2, y = lerp(y0, y1, v);
     let r = prof(v);
     const n = fbm3(Math.cos(a) * 2.2 + seed, y * 3.0, Math.sin(a) * 2.2 - seed, 3) - 0.5;
     r = Math.max(0.0005, r * (1 + rough * 2 * n));
-    out[0] = r * Math.sin(a); out[1] = y + (v > 0.98 ? 0 : n * rough * 0.2); out[2] = r * Math.cos(a);
+    let dy = 0;
+    if (CLOSE && r > 0.004) {
+      // 叶簇：两级噪声取"垫状"（1 − |2n − 1|），簇心鼓、簇间凹；冠顶尖与收口处减弱
+      const x = Math.sin(a) * r, z = Math.cos(a) * r;
+      const c1 = fbm3(x * 26 + seed * 3.1, y * 26, z * 26, 2);
+      const c2 = fbm3(x * 60 - seed, y * 60 + 7.7, z * 60, 1);
+      const cushion = 1 - Math.abs(2 * c1 - 1), fine = c2 - 0.5;
+      const k = Math.min(1, r / 0.03) * Math.sin(Math.PI * Math.min(1, Math.max(0, v * 1.02)));
+      r += (0.018 * (cushion - 0.55) + 0.008 * fine) * k;
+      dy = 0.004 * (cushion - 0.5) * k;
+    }
+    out[0] = r * Math.sin(a); out[1] = y + (v > 0.98 ? 0 : n * rough * 0.2) + dy; out[2] = r * Math.cos(a);
   }, nu, nv, { closedU: true, aux: (u, v) => [0, 0, 0, 0] });
 }
 
 /** 修剪树几何（高 1 m 归一）。kind: 'cone' | 'sphere' | 'tiered' | 'umbrella' | 'column' | 'ball2' */
-export function topiaryGeometry(kind, detail = 1, variant = 0) {
-  const key = `${kind}:${detail}:${variant}`;
+export function topiaryGeometry(kind, detail = 1, variant = 0, close = false) {
+  const key = `${kind}:${detail}:${variant}` + (close ? ':close' : '');
   if (cache.has(key)) return cache.get(key);
+  CLOSE = !!close;
+  try { return buildTopiaryGeometry(kind, detail, variant, key); } finally { CLOSE = false; }
+}
+function buildTopiaryGeometry(kind, detail, variant, key) {
   const mb = new MeshBuilder();
   const seed = variant * 3.7 + 1.3;
   const d = detail;
@@ -37,7 +62,7 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
       const tiers = [[0.08, 0.42, 0.3], [0.38, 0.7, 0.22], [0.66, 0.92, 0.14]];
       for (const [a, b, r] of tiers) blob(mb, a, b, (v) => r * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)) * (1 - 0.25 * v) + 0.004, d * 0.8, seed + a * 10, 0.06);
       blob(mb, 0.9, 1.0, (v) => 0.05 * (1 - v) + 0.002, d * 0.5, seed + 9, 0.05);
-      lathe(mb, [[0.025, 0, 0, 0], [0.02, 0.4, 0, 0]], 6, {});
+      lathe(mb, [[0.025, 0, 0, 0], [0.02, 0.4, 0, 0]], CLOSE ? 18 : 6, trunk());
       break;
     }
     case 'umbrella': { // 伞形分层（ref9 大水法前）：细高干，近地一只大半球冠，其上 8 层等距的小半球"伞盖"，顶上蛋形尖
@@ -52,7 +77,7 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
         dome(yc, r, r * 0.62, seed + i + 1);
       }
       blob(mb, 0.94, 1.0, (v) => 0.022 * Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.min(1, v * 0.85 + 0.15)))) + 0.002, d * 0.5, seed + 20, 0.03);
-      lathe(mb, [[0.011, 0, 0, 0], [0.008, 0.96, 0, 0]], 6, {});
+      lathe(mb, [[0.011, 0, 0, 0], [0.008, 0.96, 0, 0]], CLOSE ? 18 : 6, trunk());
       break;
     }
     case 'tcone': { // 多层圆锥（铜版画里楼前的塔形修剪树）：4–5 层逐层收小的圆锥裙，层间收腰，顶尖
@@ -67,18 +92,18 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
         y += hh * 0.82;
       }
       blob(mb, y - 0.02, Math.min(1.0, y + 0.12), (v) => 0.05 * (1 - v) + 0.002, d * 0.5, seed + 9, 0.04);
-      lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.14, 0, 0]], 6, {});
+      lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.14, 0, 0]], CLOSE ? 18 : 6, trunk());
       break;
     }
     case 'stdcone': { // 高干修剪树：裸干 + 上部长圆锥树冠（远瀛观台上两行、黄花阵墙头）
-      lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.36, 0, 0]], 7, {});
+      lathe(mb, [[0.03, 0, 0, 0], [0.022, 0.36, 0, 0]], CLOSE ? 18 : 7, trunk());
       blob(mb, 0.3, 1.0, (v) => 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.18 + v * 0.9)), 0.8) * (1 - 0.55 * v) + 0.004, d, seed, 0.07);
       break;
     }
     case 'stdball': { // (r3) 高干卵圆冠（ref10 远瀛观台上成行的小乔木）：直干 + 卵圆形松散树冠
       // (r4) 冠形不再是规整的旋转体：主冠略小、更毛糙，外加 4–5 个偏心的侧团（高低、大小、方位按 variant 变化），
       // 轮廓起伏像自然生长的小乔木
-      lathe(mb, [[0.028, 0, 0, 0], [0.02, 0.42, 0, 0]], 7, {});
+      lathe(mb, [[0.028, 0, 0, 0], [0.02, 0.42, 0, 0]], CLOSE ? 18 : 7, trunk());
       blob(mb, 0.36, 0.98, (v) => 0.19 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + v * 0.94)), 0.75) * (1 - 0.2 * v) + 0.004, d, seed, 0.16);
       const nl = 4 + (variant % 2);
       for (let i = 0; i < nl; i++) {
@@ -98,7 +123,7 @@ export function topiaryGeometry(kind, detail = 1, variant = 0) {
     case 'ball2': // 双球（球上叠小球）
       blob(mb, 0.05, 0.62, (v) => 0.3 * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)) + 0.004, d, seed, 0.05);
       blob(mb, 0.6, 1.0, (v) => 0.18 * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)) + 0.003, d * 0.7, seed + 4, 0.05);
-      lathe(mb, [[0.03, 0, 0, 0], [0.025, 0.1, 0, 0]], 6, {});
+      lathe(mb, [[0.03, 0, 0, 0], [0.025, 0.1, 0, 0]], CLOSE ? 18 : 6, trunk());
       break;
     default:
       blob(mb, 0, 1, (v) => 0.3 * (1 - v), d, seed);
@@ -134,13 +159,22 @@ export function hedgeGeometry(detail = 1) {
  */
 export function addTopiary(B, kind, pos, h, o = {}) {
   const v = o.variant ?? 0;
-  const g = topiaryGeometry(kind, o.detail ?? 1, v % 3);
+  // r7：o.close = 近景机位（局部 [x,z] 列表）与半径 { cams, R }：机位 R 内的几株换近景精模（另成一组实例）
+  const near = isNearClose(o.close, pos[0], pos[2]);
+  const g = topiaryGeometry(kind, o.detail ?? 1, v % 3, near);
   const s = h;
   const w = o.width ?? 1;
   const m = new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2])
     .multiply(new THREE.Matrix4().makeRotationY(o.rot ?? v * 2.1))
     .multiply(new THREE.Matrix4().makeScale(s * w, s, s * w));
-  B.addInstance(`top:${kind}:${v % 3}`, g, m, o.mat || (v % 2 ? 'topiary2' : 'topiary'));
+  B.addInstance(`top:${kind}:${v % 3}` + (near ? ':close' : ''), g, m, o.mat || (v % 2 ? 'topiary2' : 'topiary'));
+}
+
+/** r7：局部点 (x,z) 是否在某个近景机位 R 内（close = { cams: [[x,z],...], R }；B 的变换栈未计入，调用者给建筑局部坐标） */
+export function isNearClose(close, x, z, R) {
+  if (!close?.cams?.length) return false;
+  const r = R ?? close.R ?? 25;
+  return close.cams.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < r);
 }
 
 export { clamp };

@@ -10,7 +10,8 @@ import { polyVerts, eachFace } from './pavilion.js';
 import { hipRoof, pyramidRoof } from './roof.js';
 import { pavedSlab, flatPoly, wallAlong } from './site.js';
 import { finial, finialGeometry, rosette, shell, cScroll, sg } from './ornament.js';
-import { addTopiary, topiaryGeometry } from './topiary.js';
+import { addTopiary, topiaryGeometry, isNearClose } from './topiary.js';
+import { weedsAlong, leavesAlong } from './weeds.js';
 import { sweep } from './geom.js';
 
 /** 圆角矩形折线（中心 cx,cz，半宽 hx,hz，圆角 r），从 start 角度开始顺时针，返回点列 */
@@ -19,6 +20,60 @@ function roundRect(cx, cz, hx, hz, r, n = 6) {
   const corners = [[hx - r, -(hz - r), -Math.PI / 2], [hx - r, hz - r, 0], [-(hx - r), hz - r, Math.PI / 2], [-(hx - r), -(hz - r), Math.PI]];
   for (const [x, z, a0] of corners) for (let i = 0; i <= n; i++) { const a = a0 + (i / n) * (Math.PI / 2); pts.push([cx + x + Math.cos(a) * r, cz + z + Math.sin(a) * r]); }
   return pts;
+}
+
+/**
+ * r7 近景压顶（镜头 19 前景）：线脚压顶石——底下一道小平线（fillet）、外凸的混线（ovolo）、
+ * 立面檐口板、顶面两坡泄水（中脊略高）。按 1.1–1.6 m 一块分石，块间留 5 mm 灰缝（真实的缝，近看有阴影）。
+ * 局部：沿 +X 从 x0 到 x1，墙中线 z = 0，底面 y0；T = 墙厚。
+ */
+function closeCoping(mb, x0, x1, y0, T, seed) {
+  const h = T / 2;
+  const fil = 0.022, ov = 0.065, fas = 0.05, ridge = 0.022;
+  // 半剖面 [z, y, 尖角?]（z ≥ 0，自底向上）；混线段是圆滑的（顶点法线取相邻边平均），其余棱角分明
+  const half = [[h, y0, 1], [h + fil, y0, 1], [h + fil, y0 + 0.02, 1]];
+  for (let i = 1; i <= 8; i++) { const t = i / 8, a = t * Math.PI / 2; half.push([h + fil + ov * Math.sin(a), y0 + 0.02 + 0.06 * (1 - Math.cos(a)), i === 8 ? 1 : 0]); }
+  const zf = h + fil + ov;
+  const yTop = y0 + 0.08 + fas + 0.01;
+  half.push([zf, y0 + 0.08 + fas, 1], [zf - 0.012, yTop, 1]);
+  for (let i = 1; i <= 5; i++) { const t = i / 5; half.push([lerp(zf - 0.012, 0, t), yTop + ridge * Math.sin(t * Math.PI / 2), 0]); }
+  // 全剖面：左侧（z < 0）自底向上 → 中脊 → 右侧自顶向下（顺时针，外法线 = (−dy, dz)）
+  const P = [];
+  for (const [z, y, sh] of half) P.push([-z, y, sh]);
+  for (let i = half.length - 2; i >= 0; i--) P.push([half[i][0], half[i][1], half[i][2]]);
+  const n = P.length;
+  const eN = [];
+  for (let i = 0; i < n - 1; i++) { const dz = P[i + 1][0] - P[i][0], dy = P[i + 1][1] - P[i][1], l = Math.hypot(dz, dy) || 1; eN.push([-dy / l, dz / l]); } // [nz, ny]
+  const vN = (i, e) => {
+    if (P[i][2] || (i === 0 && e === 0) || (i === n - 1)) return eN[e];
+    const o = e === i ? eN[i - 1] : eN[i]; if (!o) return eN[e];
+    const z = eN[e][0] + o[0], y = eN[e][1] + o[1], l = Math.hypot(z, y) || 1; return [z / l, y / l];
+  };
+  const tris = THREE.ShapeUtils.triangulateShape(P.map(([z, y]) => new THREE.Vector2(z, y)), []);
+  let xs = x0, k = 0;
+  while (xs < x1 - 0.05) {
+    const len = 1.1 + 0.5 * (((seed * 7.13 + k * 0.618) % 1 + 1) % 1);
+    const xe = Math.min(x1, xs + len), xa = xs, xb = xe - (xe < x1 ? 0.005 : 0);
+    // 侧面（每条边单独一条带，法线按上面的平滑规则）
+    for (let i = 0; i < n - 1; i++) {
+      const A = [0.08, 0.45, 0.25, 0];
+      const na = vN(i, i), nb = vN(i + 1, i);
+      const v0 = mb.v(xa, P[i][1], P[i][0], 0, na[1], na[0], A), v1 = mb.v(xb, P[i][1], P[i][0], 0, na[1], na[0], A);
+      const v2 = mb.v(xb, P[i + 1][1], P[i + 1][0], 0, nb[1], nb[0], A), v3 = mb.v(xa, P[i + 1][1], P[i + 1][0], 0, nb[1], nb[0], A);
+      mb.t(v0, v3, v2); mb.t(v0, v2, v1);
+    }
+    // 端面：块间接缝处的端面压暗（灰缝），墙端的端面照常
+    for (const [x, sx, inner] of [[xa, -1, xa > x0 + 0.01], [xb, 1, xb < x1 - 0.01]]) {
+      const A = inner ? [0.85, 0.2, 0.2, 0] : [0.12, 0.5, 0.2, 0];
+      const base = mb.count;
+      for (const [z, y] of P) mb.v(x, y, z, sx, 0, 0, A);
+      for (const [a, b, c] of tris) {
+        const cr = (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]) - (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]);
+        if (cr * sx > 0) mb.t(base + a, base + b, base + c); else mb.t(base + a, base + c, base + b);
+      }
+    }
+    xs = xe; k++;
+  }
 }
 
 export function buildMaze(o = {}) {
@@ -107,13 +162,25 @@ export function buildMaze(o = {}) {
     box(mbW, [-0.05, -0.4, -wallT / 2], [L + 0.05, wallH, wallT / 2], 0, [0.1, 0.1, 0.3, 3.035]);
     // (r3) 雕花带：卷草/回纹交替的长方镶板，由 marble 着色器的浮雕纹样（aux.w = 7.0，带底/带高在 aux.z/aux.y）
     // 画出——ref7 墙身的花纹带；不再用几何卷草（省三角形，远处自动淡出）
-    const b0 = wallH * 0.2, b1 = wallH * 0.62;
+    // r7：近景机位 22 m 内的墙段（近景版）
+    const near = o.close?.cams?.some(([cx, cz]) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((cx - a[0]) * dx + (cz - a[1]) * dz) / (L * L)));
+      return Math.hypot(cx - (a[0] + dx * t), cz - (a[1] + dz * t)) < 22;
+    });
+    // 近景版把花带上移、加高（紧贴压顶下的 0.6 m），镜头 19 里紧贴压顶的墙身就是雕花带
+    const b0 = near ? wallH * 0.48 : wallH * 0.2, b1 = near ? wallH - 0.05 : wallH * 0.62;
     box(mbC, [-0.05, b0, -wallT / 2 - 0.015], [L + 0.05, b1, wallT / 2 + 0.015], 0, [0.12, b1 - b0, b0, 7.0]);
     // 花带上下的线脚
     box(mbC, [-0.05, b1, -wallT / 2 - 0.04], [L + 0.05, b1 + 0.05, wallT / 2 + 0.04], 0.01, [0.2, 0.4, 0.2, 0]);
     box(mbC, [-0.05, b0 - 0.05, -wallT / 2 - 0.04], [L + 0.05, b0, wallT / 2 + 0.04], 0.01, [0.2, 0.4, 0.2, 0]);
-    // 压顶
-    box(mbC, [-0.08, wallH, -wallT / 2 - 0.07], [L + 0.08, wallH + 0.12, wallT / 2 + 0.07], 0.03, [0.05, 0.5, 0.2, 0]);
+    // 压顶（r7：近景机位 22 m 内的墙段换成线脚压顶石）
+    if (near) {
+      closeCoping(mbC, -0.08, L + 0.08, wallH, wallT, a[0] * 0.37 + a[1] * 0.11);
+      // 压顶上零星的落叶（y = 压顶顶面），墙脚两侧的小草
+      leavesAlong(B, a, b, (off) => wallH + 0.14 + 0.022 * Math.sin(Math.max(0, 1 - Math.abs(off) / 0.285) * Math.PI / 2) - 0.001, { density: 1.2, hw: 0.2, seed: Math.round(a[0] * 3 + a[1] * 5), near: (x, z) => isNearClose(o.close, x, z, 18) });
+      for (const sd of [-1, 1]) weedsAlong(B, a, b, 0, { step: 0.4, keep: 0.4, jit: 0.03, h: 0.14, side: sd * (wallT / 2 + 0.05), seed: Math.round(a[0] * 7 + a[1] * 13) + sd, near: (x, z) => isNearClose(o.close, x, z, 22) });
+    }
+    else box(mbC, [-0.08, wallH, -wallT / 2 - 0.07], [L + 0.08, wallH + 0.12, wallT / 2 + 0.07], 0.03, [0.05, 0.5, 0.2, 0]);
     for (const mb of [mbW, mbC]) mb.pop();
     // 树
     const nt = Math.floor(L / 7.5);
@@ -123,7 +190,7 @@ export function buildMaze(o = {}) {
       const nx = Math.sin(ang + Math.PI / 2) * 0, side = (treeI % 2 ? 1 : -1) * 0.75;
       const px = x + Math.sin(-ang) * side * 0 + (-(b[1] - a[1]) / L) * side, pz = z + ((b[0] - a[0]) / L) * side;
       void nx;
-      addTopiary(B, treeI % 4 ? 'tiered' : 'ball2', [px, 0, pz], 2.6 + (treeI % 4) * 0.3, { variant: treeI, detail: d * 0.6 });
+      addTopiary(B, treeI % 4 ? 'tiered' : 'ball2', [px, 0, pz], 2.6 + (treeI % 4) * 0.3, { variant: treeI, detail: d * 0.6, close: o.close && { ...o.close, R: 13 } });
       treeI++;
     }
   }

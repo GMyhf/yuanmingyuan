@@ -17,6 +17,10 @@
 // 第 6 轮补做：爬山廊折点前后各一间拉平成同一地坪（arch-cn 跌落廊在此按角平分面搭交）；柳园缓丘、东小岛土墩（微地形网格，
 //   surfaceAt 与树石挂点随之抬高）；方壶各台改旧方砖（ground kind 6：降亮、积尘砖缝、雨渍斑）、前台加铜鹤与太平缸挂点；
 //   近水的 arch-cn 汉白玉 / 青白石合并网格换成带水线湿痕的副本（mats.waterlineVariant）。
+// 第 7 轮（近景镜头 16 画舫望蓬岛）：蓬岛南码头石作做距离 LOD（closeup.js）：相机离码头 < 100 m 时才生成近景精模并摘掉
+//   合并网格里的原版区间——条石拼缝、圆角磕缺、踏面磨低的踏跺，莲瓣望柱头、起框华板、车旋净瓶、卷涡抱鼓石；
+//   汉白玉近景材质 marbleNear（压掉麻点凹凸、棱角磕损、雨痕、加重的水线湿痕与苔线、踏面磨亮）。
+//   ctx.detailByDistance 接入 CLOSE_SHOTS（30 m 内满档）。镜头 1–11 逐像素、三角形不变。
 import * as THREE from 'three';
 import { Kit } from '../sites/fuhai/kit.js';
 import { hall, gallery } from '../sites/fuhai/hall.js';

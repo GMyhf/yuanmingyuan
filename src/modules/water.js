@@ -12,7 +12,7 @@ import { waterSDF } from '../world/heightfield.js';
 import { captureHeightMap } from '../water/heightmap.js';
 import { OceanTile } from '../water/ocean.js';
 import { PlanarReflection } from '../water/reflection.js';
-import { createWaterSurface, createPoolWater, POOL_SHARED } from '../water/surface.js';
+import { createWaterSurface, createPoolWater, POOL_SHARED, NEAR_W } from '../water/surface.js';
 import { scanWater, buildWaterGeometry, buildShoreWet, mergeWaterGeometry, WATER_BOUNDS } from '../water/shore.js';
 import { buildAquaticPlants, AQ_WIND } from '../water/plants.js';
 
@@ -84,6 +84,7 @@ export async function build(engine) {
       if (n) console.log(`[water] 按占地剔除水生植物 ${n} 株`);
     }
     const U = water.uniforms;
+    NEAR_W.value = shot.close ? 1 : 0;   // 第 7 轮：近景镜头打开近处水面细节（毛细波纹、浮萍）
     U.uDebug.value = shot.waterDebug ?? debug0;
     for (const [k, v] of Object.entries(shot.waterTune || {})) {
       if (!U[k]) continue;

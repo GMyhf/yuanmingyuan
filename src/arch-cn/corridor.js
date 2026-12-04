@@ -12,6 +12,7 @@ import { column, paintedBeam, PI } from './parts.js';
 import { box, hexa, clamp, lerp, clipBuilder, sweep } from './geom.js';
 import { asRng, tileKeyOf } from './hall.js';
 import { guaLuo, zuoDeng, wallWithWindows, SHIJIN_SHAPES } from './joinery.js';
+import { withClose } from './close.js';
 
 /**
  * @param {Array<[x,z]|[x,y,z]>} points 廊中线折线（坐标即返回 Group 的局部坐标；三元组的 y = 该点地坪高）
@@ -28,9 +29,14 @@ import { guaLuo, zuoDeng, wallWithWindows, SHIJIN_SHAPES } from './joinery.js';
  * @returns {THREE.Group} userData.footprint = { path, width }
  */
 export function buildCorridor(points, o = {}) {
+  // 第 7 轮：近景精模档（close.js）
+  return withClose((oo) => corridorBody(points, oo), o, asRng, 'corridor');
+}
+function corridorBody(points, o) {
+  const close = o.close === true;
   const rng = asRng(o.rng ?? o.seed, 'corridor');
   const det = o.detail ?? 1, lod = o.lod || 'near';
-  const kit = new Kit(o.name || 'corridor', { tileKey: tileKeyOf(o.tiles) });
+  const kit = new Kit(o.name || 'corridor', { tileKey: tileKeyOf(o.tiles), close });
   const hAt = o.heightAt;
   const P = points.map((p) => (p.length === 3 ? p : [p[0], hAt ? hAt(p[0], p[1]) : 0, p[1]]));
   const w = o.width ?? 2.4, H = o.height ?? 2.6;
@@ -111,7 +117,7 @@ export function buildCorridor(points, o = {}) {
     const U = units[u];
     const { A, L, n } = U;
     const slope = (U.B[1] - U.A[1]) / L;
-    const sub = new Kit('seg', { tileKey: kit.tileKey });
+    const sub = new Kit('seg', { tileKey: kit.tileKey, close });
     const isFirst = u === 0, isLast = u === nU - 1;
     // 每侧柱位：x_s(j) = lerp(x 始端, x 末端)，始末端在角平分线上
     const xS = (s) => s * (w / 2) * U.k0, xE = (s) => L + s * (w / 2) * U.k1;
@@ -186,7 +192,7 @@ export function buildCorridor(points, o = {}) {
     const bTop = Math.min(0.35, hz * 0.14);
     const prof = (d) => { const t = clamp(d / (hz - bTop), 0, 1.2); return d * (k0 + (k1 - k0) * Math.pow(t, p) / (p + 1)); };
     const yEave = yPur + T - prof(ovh);
-    const roofKit = new Kit('roof', { tileKey: kit.tileKey });
+    const roofKit = new Kit('roof', { tileKey: kit.tileKey, close });
     const endWall = (!U.join0 && isFirst) || (!U.join1 && isLast);
     const info = buildRoof(roofKit, { type: 'xuanshan', juanpeng: true, hx: hxx, hz, yEave, k0, k1, p, lift: 0, out: 0, tileSp: 0.2, tileR: 0.06, ridgeH: 0.3, beasts: 0, soffit: hz, thick: T, gableWall: endWall && o.ends !== false, yWallTop: yC, gableZ: w / 2, bargeOut: 0.5, detail: det * 0.8, lod, rng });
     const shiftM = new THREE.Matrix4().makeTranslation(shiftX, 0, 0);
@@ -218,7 +224,7 @@ export function buildCorridor(points, o = {}) {
     kit.absorb(sub, M);
     // 转角攒尖（转角亭式）
     if (U.turn1 && o.corner === 'cuanjian') {
-      const ck = new Kit('corner', { tileKey: kit.tileKey });
+      const ck = new Kit('corner', { tileKey: kit.tileKey, close });
       const A2 = hz + 0.15;
       buildRoof(ck, { type: 'cuanjian', sides: 4, apothem: A2, yEave: yEave - 0.04, k0: 0.5, k1: 1.25, p: 1.5, lift: 0.22, out: 0.18, tileSp: 0.2, tileR: 0.06, ridgeH: 0.28, beasts: 0, soffit: A2, thick: T, finial: 'tile', finialH: 0.6, detail: det * 0.8, lod, rng });
       const V = U.B;

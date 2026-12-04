@@ -1,6 +1,7 @@
 // 中式木构库：把生成的建筑放进世界的辅助函数（位置、朝向、占地登记、挂点发布）。
 import * as THREE from 'three';
 import { headingToRotY } from '../world/layout.js';
+import { bindClose } from './close.js';
 
 /**
  * 把建筑 Group 放到世界坐标：pos [x, y, z]（y = 台基底面所在地坪高），heading = 罗盘角（正立面朝向，180 = 朝南）。
@@ -8,6 +9,7 @@ import { headingToRotY } from '../world/layout.js';
  * @returns {THREE.Group} 同一个 group
  */
 export function placeOnSite(engine, group, pos, heading = 180, o = {}) {
+  bindClose(engine);
   group.position.set(pos[0], pos[1], pos[2]);
   group.rotation.y = headingToRotY(heading);
   group.updateMatrixWorld(true);
@@ -18,6 +20,7 @@ export function placeOnSite(engine, group, pos, heading = 180, o = {}) {
 
 /** 占地登记（矩形按朝向取外接矩形；路径型用 addPath） */
 export function footprintTo(engine, group) {
+  bindClose(engine);
   const f = group.userData.footprint;
   const F = engine.footprints;
   if (!f || !F) return;
@@ -36,6 +39,7 @@ export function footprintTo(engine, group) {
 
 /** 把 group.userData.slots（局部坐标）转换为世界坐标并 push 到 engine.slots */
 export function publishSlots(engine, group) {
+  bindClose(engine);
   const S = group.userData.slots;
   if (!S || !engine.slots) return;
   group.updateMatrixWorld(true);

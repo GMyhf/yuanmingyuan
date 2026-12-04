@@ -272,7 +272,7 @@ function landscape(P, x, y, w, h, rnd) {
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
   const grd = c.createLinearGradient(0, y, 0, y + h); grd.addColorStop(0, '#f4eedc'); grd.addColorStop(1, '#e6dcc0');
   c.fillStyle = grd; c.fillRect(x, y, w, h);
-  if (rnd() < 0.35) { flowerBird(c, x, y, w, h, rnd); c.restore(); return; }
+  if (rnd() < 0.35) { c.__r2 = P.close ? P.r2 : null; flowerBird(c, x, y, w, h, rnd); c.__r2 = null; c.restore(); return; }
   // 远山 → 中山
   const layers = [['#b7c6c4', '#dfe3d6', 0.42], ['#6f9a92', '#c9d5c2', 0.52], ['#3f7a6c', '#9bb59a', 0.6]];
   for (let L = 0; L < layers.length; L++) {
@@ -287,6 +287,21 @@ function landscape(P, x, y, w, h, rnd) {
       c.lineTo(x + w * t, yy); peaks.push([x + w * t, yy]);
     }
     c.lineTo(x + w, y + h); c.fill();
+    if (P.close) {
+      // 第 7 轮近景图集：山脊墨线勾勒（粗细起伏）+ 披麻皴短线 + 苔点（另用一个随机流，原图集不受影响）
+      const r2 = P.r2;
+      c.strokeStyle = L === 2 ? 'rgba(22,40,34,0.85)' : 'rgba(60,84,78,0.7)';
+      for (let i = 0; i < peaks.length - 1; i++) { c.lineWidth = Math.max(0.6, h * (0.004 + 0.006 * r2())); c.beginPath(); c.moveTo(peaks[i][0], peaks[i][1]); c.lineTo(peaks[i + 1][0], peaks[i + 1][1]); c.stroke(); }
+      c.lineWidth = Math.max(0.5, h * 0.0035);
+      for (let i = 0; i < 70; i++) {
+        const k = Math.floor(r2() * (peaks.length - 1)), [px, py] = peaks[k];
+        const d = h * (0.03 + r2() * 0.22), xx = px + (r2() - 0.5) * w * 0.03, yy = py + d;
+        c.strokeStyle = `rgba(${L === 2 ? '28,52,44' : '70,96,88'},${0.35 + 0.4 * r2()})`;
+        c.beginPath(); c.moveTo(xx, yy); c.quadraticCurveTo(xx + w * 0.006, yy + h * 0.03, xx - w * 0.004 + (r2() - 0.5) * w * 0.01, yy + h * (0.05 + 0.04 * r2())); c.stroke();
+      }
+      c.fillStyle = L === 2 ? 'rgba(20,48,36,0.8)' : 'rgba(48,80,64,0.6)';
+      for (let i = 0; i < 40; i++) { const k = Math.floor(r2() * (peaks.length - 1)), [px, py] = peaks[k]; c.beginPath(); c.arc(px + (r2() - 0.5) * w * 0.02, py + h * 0.006, Math.max(0.6, h * 0.006 * (0.5 + r2())), 0, Math.PI * 2); c.fill(); }
+    }
     // 皴线
     c.strokeStyle = L === 2 ? '#24483f' : '#5d7c74'; c.lineWidth = Math.max(1, h * 0.006);
     for (let i = 2; i < 38; i += 3) { const [px, py] = peaks[i]; c.beginPath(); c.moveTo(px, py + h * 0.01); c.quadraticCurveTo(px + w * 0.01, py + h * 0.05, px - w * 0.005, py + h * 0.09); c.stroke(); }
@@ -304,6 +319,27 @@ function landscape(P, x, y, w, h, rnd) {
   c.fillStyle = '#6e7a6a'; c.beginPath(); c.moveTo(sx, y + h * 0.86); c.quadraticCurveTo(sx + w * 0.05, y + h * 0.66, sx + w * 0.12, y + h * 0.7); c.quadraticCurveTo(sx + w * 0.2, y + h * 0.72, sx + w * 0.22, y + h * 0.86); c.closePath(); c.fill();
   pine(c, sx + w * 0.06, y + h * 0.72, h * 0.32, '#2e5a44');
   pine(c, sx + w * 0.15, y + h * 0.74, h * 0.24, '#3d6b50');
+  if (P.close) {
+    // 近景：石头墨线与皴、松针（放射短线）、水波纹、远帆、岸边点叶树
+    const r2 = P.r2;
+    c.strokeStyle = 'rgba(30,36,32,0.85)'; c.lineWidth = Math.max(0.7, h * 0.005);
+    c.beginPath(); c.moveTo(sx, y + h * 0.86); c.quadraticCurveTo(sx + w * 0.05, y + h * 0.66, sx + w * 0.12, y + h * 0.7); c.quadraticCurveTo(sx + w * 0.2, y + h * 0.72, sx + w * 0.22, y + h * 0.86); c.stroke();
+    for (let i = 0; i < 14; i++) { const xx = sx + w * (0.04 + 0.16 * r2()), yy = y + h * (0.74 + 0.1 * r2()); c.beginPath(); c.moveTo(xx, yy); c.lineTo(xx + w * 0.012 * (r2() - 0.3), yy + h * 0.035); c.stroke(); }
+    for (const [px, py, ss] of [[sx + w * 0.06, y + h * 0.72, h * 0.32], [sx + w * 0.15, y + h * 0.74, h * 0.24]]) {
+      for (const [dx, dy, ww] of [[-0.1, -1.0, 0.45], [0.18, -0.72, 0.38], [-0.22, -0.55, 0.3], [0.05, -0.38, 0.28]]) {
+        const cx = px + dx * ss, cy = py + dy * ss;
+        c.strokeStyle = 'rgba(16,40,28,0.9)'; c.lineWidth = Math.max(0.5, ss * 0.012);
+        for (let k = 0; k < 18; k++) { const a = Math.PI * (1.05 + 0.9 * k / 17); c.beginPath(); c.moveTo(cx, cy + ss * 0.02); c.lineTo(cx + Math.cos(a) * ww * ss * (0.75 + 0.3 * r2()), cy + Math.sin(a) * ww * ss * 0.3); c.stroke(); }
+      }
+    }
+    c.strokeStyle = 'rgba(120,138,130,0.7)'; c.lineWidth = Math.max(0.5, h * 0.003);
+    for (let i = 0; i < 36; i++) { const yy = y + h * (0.69 + r2() * 0.29), xx = x + w * r2(), ll = w * (0.02 + 0.05 * r2()); c.beginPath(); c.moveTo(xx, yy); c.quadraticCurveTo(xx + ll / 2, yy - h * 0.006, xx + ll, yy); c.stroke(); }
+    const fx = x + w * (0.55 + 0.3 * r2()), fy = y + h * 0.62;
+    c.fillStyle = 'rgba(70,64,56,0.8)'; c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx + w * 0.012, fy - h * 0.05); c.lineTo(fx + w * 0.014, fy); c.closePath(); c.fill();
+    const tx2 = sx < x + w * 0.5 ? x + w * 0.82 : x + w * 0.12, ty2 = y + h * 0.68;
+    c.strokeStyle = '#4a3a2c'; c.lineWidth = Math.max(0.6, h * 0.006); c.beginPath(); c.moveTo(tx2, ty2); c.lineTo(tx2 + w * 0.005, ty2 - h * 0.14); c.stroke();
+    for (let i = 0; i < 60; i++) { const a = r2() * Math.PI * 2, rr = h * 0.06 * Math.sqrt(r2()); c.fillStyle = i % 3 ? 'rgba(44,84,60,0.85)' : 'rgba(150,40,30,0.75)'; c.beginPath(); c.arc(tx2 + Math.cos(a) * rr * 1.3, ty2 - h * 0.16 + Math.sin(a) * rr, Math.max(0.6, h * 0.007), 0, Math.PI * 2); c.fill(); }
+  }
   const tx = sx + w * 0.11, ty = y + h * 0.69;
   c.fillStyle = '#7a2a1e'; c.fillRect(tx - w * 0.012, ty - h * 0.07, Math.max(1, w * 0.004), h * 0.07); c.fillRect(tx + w * 0.008, ty - h * 0.07, Math.max(1, w * 0.004), h * 0.07);
   c.fillStyle = '#3c4446'; c.beginPath(); c.moveTo(tx - w * 0.03, ty - h * 0.065); c.quadraticCurveTo(tx, ty - h * 0.1, tx, ty - h * 0.13); c.quadraticCurveTo(tx, ty - h * 0.1, tx + w * 0.03, ty - h * 0.065); c.closePath(); c.fill();
@@ -319,6 +355,18 @@ function flowerBird(c, x, y, w, h, rnd) {
   const br = [[bx, by, x + w * 0.45, y + h * 0.45, h * 0.035], [x + w * 0.45, y + h * 0.45, x + w * 0.85, y + h * 0.3, h * 0.022], [x + w * 0.3, y + h * 0.66, x + w * 0.35, y + h * 0.2, h * 0.018]];
   for (const [x0, y0, x1, y1, lw] of br) { c.lineWidth = lw; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + w * 0.05, (y0 + y1) / 2 + h * 0.08, x1, y1); c.stroke(); }
   const pink = rnd() < 0.5;
+  if (c.__r2) {
+    // 第 7 轮近景：枝上的叶片（双勾填色）
+    const r2 = c.__r2;
+    for (let i = 0; i < 12; i++) {
+      const b = br[Math.floor(r2() * 3)], t = r2();
+      const px = b[0] + (b[2] - b[0]) * t, py = b[1] + (b[3] - b[1]) * t, a = r2() * Math.PI * 2, L = h * (0.06 + 0.04 * r2());
+      c.save(); c.translate(px, py); c.rotate(a);
+      c.fillStyle = '#4f7a4a'; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(L * 0.5, -L * 0.28, L, 0); c.quadraticCurveTo(L * 0.5, L * 0.28, 0, 0); c.fill();
+      c.strokeStyle = '#243c22'; c.lineWidth = Math.max(0.5, h * 0.004); c.stroke(); c.beginPath(); c.moveTo(0, 0); c.lineTo(L * 0.9, 0); c.stroke();
+      c.restore();
+    }
+  }
   for (let i = 0; i < 16; i++) {
     const t = rnd(), b = br[Math.floor(rnd() * 3)];
     const px = b[0] + (b[2] - b[0]) * t + (rnd() - 0.5) * w * 0.03, py = b[1] + (b[3] - b[1]) * t + (rnd() - 0.5) * h * 0.06;
@@ -326,6 +374,7 @@ function flowerBird(c, x, y, w, h, rnd) {
     c.fillStyle = pink ? '#e9a6a6' : '#f5f2ea';
     for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; c.beginPath(); c.arc(px + Math.cos(a) * r * 0.6, py + Math.sin(a) * r * 0.6, r * 0.55, 0, Math.PI * 2); c.fill(); }
     c.fillStyle = '#d09030'; c.beginPath(); c.arc(px, py, r * 0.25, 0, Math.PI * 2); c.fill();
+    if (c.__r2) { c.strokeStyle = pink ? 'rgba(150,60,60,0.8)' : 'rgba(120,110,90,0.8)'; c.lineWidth = Math.max(0.5, r * 0.08); for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; c.beginPath(); c.arc(px + Math.cos(a) * r * 0.6, py + Math.sin(a) * r * 0.6, r * 0.55, 0, Math.PI * 2); c.stroke(); } }
   }
   // 小鸟
   const qx = x + w * 0.52, qy = y + h * 0.4;
@@ -645,9 +694,20 @@ function drawRailing(P, k, x, y, w, h) {
 }
 
 // ------------------------------------------------------------------ 构建
-let _tex = null;
-function atlasTextures() {
+let _tex = null, _texC = null;
+/** 第 7 轮：close = 近景精模图集（同布局；包袱心、聚锦加墨线勾勒、皴、松针、点叶、叶片等细节） */
+function atlasTextures(close = false) {
+  if (close) {
+    if (_texC) return _texC;
+    _texC = buildAtlas(true);
+    return _texC;
+  }
   if (_tex) return _tex;
+  _tex = buildAtlas(false);
+  return _tex;
+}
+function buildAtlas(close) {
+  let _tex = null;
   // 第 3 轮：画布按 SC 倍超采样（布局仍按 2048 逻辑像素，atlasRect 不变），4K 近景下彩画不糊
   const cv = makeCanvas(S * SC, S * SC), mv = makeCanvas(S * SC, S * SC);
   if (!cv) { // 非浏览器（node 测试）：返回占位纹理
@@ -661,6 +721,7 @@ function atlasTextures() {
   ctx.fillStyle = C.zhu; ctx.fillRect(0, 0, S, S);
   mctx.fillStyle = 'rgb(90,192,0)'; mctx.fillRect(0, 0, S, S);
   const P = new Painter(ctx, mctx);
+  P.close = close; P.r2 = mulberry32(77013);
   STYLES.forEach((s, i) => drawBand(P, s, 0, i * BAND_H, S, BAND_H, 1000 + i));
   SWATCHES.forEach((s, i) => drawSwatch(P, s, i * SW, SW_Y));
   drawGable(P, ...RECTS.gable);
@@ -710,15 +771,38 @@ const COLOR = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.17), clamp(cgN.y, 0.0, 1.0) * 0.25);
   }
 `;
-/** 共享彩画材质（图集 + 金/粗糙度掩码） */
+// 第 7 轮：近景精模（close）——人眼高度近景里梁枋、斗拱离机位 2–20 m：
+//   沥粉凸起的淡出距离 12–45 m → 30–90 m、凸起加强；颜料旧色（青绿褪浅、朱红发暗）、
+//   小片剥落露出浅灰地仗（成片区域内的胞元，避开贴金：掩码 B 通道），棱边与下皮积尘。
+const NORMAL_CLOSE = NORMAL.replace('smoothstep(12.0, 45.0,', 'smoothstep(30.0, 90.0,');
+const COLOR_CLOSE = COLOR + /* glsl */ `
+  {
+    float gold = texture2D(roughnessMap, vRoughnessMapUv).b;
+    float near = 1.0 - smoothstep(8.0, 40.0, length(cameraPosition - cgP));
+    vec2 vo = cgVoronoi3(cgP * 55.0);
+    float region = smoothstep(0.74, 0.9, cgN4(cgP * 2.3 + 11.0).x);
+    float cid = cgHash13(floor(cgP * 27.5) + 0.71);
+    float aa = fwidth(vo.y - vo.x) + 0.02;
+    float flake = region * step(0.72, cid) * smoothstep(aa * 0.5, aa * 1.5, vo.y - vo.x) * (1.0 - gold) * near;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.245, 0.215) * (0.85 + 0.3 * cgN4(cgP * 40.0).x), flake * 0.8);
+    // 细裂纹（颜料层龟裂，极淡）
+    float crk = (1.0 - smoothstep(0.0, aa + 0.02, vo.y - vo.x)) * smoothstep(0.5, 0.8, cgN4(cgP * 3.7).y) * (1.0 - gold) * near;
+    diffuseColor.rgb *= 1.0 - 0.18 * crk;
+    cgPaintFlake = flake;
+  }
+`;
+const HEAD_CLOSE = HEAD + `\nfloat cgPaintFlake = 0.0;\n`;
+/** 共享彩画材质（图集 + 金/粗糙度掩码）；o.close = 第 7 轮近景精模 */
 export function paintedMaterial(o = {}) {
-  return cached('painted:' + (o.side ?? 0), () => {
-    const { map, mask } = atlasTextures();
+  const close = !!o.close;
+  return cached('painted:' + (o.side ?? 0) + (close ? ':c' : ''), () => {
+    const { map, mask } = atlasTextures(close);
     const m = proceduralMaterial({
-      name: 'painted',
+      name: close ? 'painted-close' : 'painted',
       params: { color: 0xffffff, map, roughness: 1, metalness: 1, roughnessMap: mask, metalnessMap: mask, side: o.side ?? THREE.FrontSide },
-      uniforms: { uNoise3D: { value: noiseTexture() }, uBump: { value: 0.004 } },
-      head: HEAD, color: COLOR, normal: NORMAL,
+      uniforms: { uNoise3D: { value: noiseTexture() }, uBump: { value: close ? 0.006 : 0.004 } },
+      head: close ? HEAD_CLOSE : HEAD, color: close ? COLOR_CLOSE : COLOR, normal: close ? NORMAL_CLOSE : NORMAL,
+      ...(close ? { roughness: 'roughnessFactor = mix(roughnessFactor, 0.95, cgPaintFlake);' } : {}),
     });
     return m;
   });

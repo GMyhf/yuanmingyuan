@@ -3,6 +3,19 @@
 import * as THREE from 'three';
 import { taihuMaterial, huangshiMaterial, qingshiMaterial } from '../materials/stone.js';
 import { decimate } from '../core/decimate.js';
+import { nearClose } from '../terrain/closelod.js';
+import { variantHi, tierOf } from './library.js';
+
+// 第 7 轮：离近景机位（shots.js CLOSE_SHOTS）这么近的石块，在近景镜头下换成同形的高分辨率精模 + 近景材质
+const CLOSE_ROCK_R = 45;     // 候选（任一近景机位附近）
+const CLOSE_HI_R = 22;       // 当前近景镜头下真正换精模的半径（且在机位前方）
+const MATS_NEAR = new Map();
+function stoneMatNear(set) {
+  const kind = set.startsWith('taihu') ? 'taihu' : set.startsWith('huang') ? 'huang' : 'qing';
+  if (!MATS_NEAR.has(kind)) MATS_NEAR.set(kind, kind === 'taihu' ? taihuMaterial({ near: true }) : kind === 'huang' ? huangshiMaterial({ near: true }) : qingshiMaterial({ near: true }));
+  return MATS_NEAR.get(kind);
+}
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 const MATS = new Map();
 /** 材质按石种共享（太湖石 / 黄石 / 青石） */
@@ -21,6 +34,7 @@ export class RockBatch {
     this.items = new Map();   // "set|v" → [matrix…]
     this.count = 0;
     this.tris = 0;
+    this.close = new Map();   // 第 7 轮："set|v" → 近景机位附近的实例序号
   }
   /** 变体的规范包围盒（米） */
   box(set, v) { const n = this.lib[set].length; const g = this.lib[set][((v % n) + n) % n]; if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }
@@ -53,6 +67,7 @@ export class RockBatch {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt ? tilt[0] : 0, rotY, tilt ? tilt[1] : 0, 'YXZ'));
     m.compose(new THREE.Vector3(pos[0], pos[1], pos[2]), q, new THREE.Vector3(scale[0], scale[1], scale[2]));
     arr.push(m);
+    if (nearClose(pos[0], pos[2], CLOSE_ROCK_R)) { let c = this.close.get(key); if (!c) this.close.set(key, (c = [])); c.push(arr.length - 1); }
     this.count++;
     this.tris += this.lib[set][v].index.count / 3;
   }
@@ -67,7 +82,7 @@ export class RockBatch {
     const group = new THREE.Group();
     group.name = name;
     const lodOn = engine.params?.get?.('rockLod') !== '0';
-    const tiers = [];
+    const tiers = [], statics = [];
     for (const [key, mats] of this.items) {
       const [set, v] = key.split('|');
       const geo = this.lib[set][+v];
@@ -89,6 +104,7 @@ export class RockBatch {
         group.add(mesh);
         return mesh;
       });
+      if (meshes.length === 1 && this.close.has(key)) statics.push({ mesh: meshes[0], mats, key });
       if (meshes.length > 1) {
         // 每个实例的世界包围球（中心、半径）
         const sph = new Float32Array(mats.length * 4);
@@ -98,10 +114,11 @@ export class RockBatch {
           c.copy(geo.boundingSphere.center).applyMatrix4(m);
           sph.set([c.x, c.y, c.z, geo.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z)], i * 4);
         });
-        tiers.push({ mats, sph, meshes });
+        tiers.push({ mats, sph, meshes, key });
       }
     }
     engine.add(group, { castShadow: true, receiveShadow: true });
+    if (this.close.size) this._closeSetup(engine, group, statics, name);
     if (tiers.length) {
       const relod = () => this._relod(engine, tiers);
       engine.onShot(relod);
@@ -121,7 +138,11 @@ export class RockBatch {
     for (const T of tiers) {
       const cnt = [0, 0, 0];
       const { mats, sph, meshes } = T;
+      const sel = engine.shot && engine.shot.close && this._closeSel ? this._closeSel(engine.shot).get(T.key) : null;
+      const hideM = sel ? new Uint8Array(mats.length) : null;
+      if (sel) for (const i of sel) hideM[i] = 1;
       for (let i = 0; i < mats.length; i++) {
+        if (hideM && hideM[i]) continue;   // 第 7 轮：近景镜头下由精模代替
         const d = Math.max(1, Math.hypot(sph[i * 4] - cp.x, sph[i * 4 + 1] - cp.y, sph[i * 4 + 2] - cp.z));
         const px = (2 * sph[i * 4 + 3] * focal) / d;
         const l = px > PX_HI ? 0 : px > PX_MID ? 1 : 2;
@@ -135,5 +156,71 @@ export class RockBatch {
       });
     }
     console.log(`[rockery] shot LOD: hi ${n[0]} / mid ${n[1]} / lo ${n[2]} stones, ${(tris[0] / 1e6).toFixed(2)} + ${(tris[1] / 1e6).toFixed(2)} + ${(tris[2] / 1e6).toFixed(2)} M tris`);
+  }
+
+  /**
+   * 第 7 轮：近景机位附近的石块在近景镜头下换精模。只换当前近景机位 CLOSE_HI_R 米内、机位前方的石块；
+   * 原网格里的这些实例在该镜头下隐藏（分档网格在 _relod 里跳过，不分档的网格把矩阵置零）。
+   * 精模在第一次进入该近景镜头时才生成（variantHi，同步），镜头 1–11 不受影响。
+   */
+  _closeSetup(engine, group, statics, name) {
+    const sels = new Map(), groups = new Map();
+    // 当前近景镜头要换的实例：key → [序号]
+    this._closeSel = (shot) => {
+      if (sels.has(shot.id)) return sels.get(shot.id);
+      const m = new Map();
+      const fx = shot.target[0] - shot.pos[0], fz = shot.target[2] - shot.pos[2], fl = Math.hypot(fx, fz) || 1;
+      for (const [key, idx] of this.close) {
+        const mats = this.items.get(key);
+        const out = idx.filter((i) => {
+          const e = mats[i].elements, dx = e[12] - shot.pos[0], dz = e[14] - shot.pos[2];
+          return Math.hypot(dx, dz) < CLOSE_HI_R && (dx * fx + dz * fz) / fl > -3;
+        });
+        if (out.length) m.set(key, out);
+      }
+      sels.set(shot.id, m);
+      return m;
+    };
+    const build = (shot) => {
+      const t0 = performance.now();
+      const g = new THREE.Group();
+      g.name = name + '-close-' + shot.id;
+      const tier = tierOf(engine.quality.name);
+      let n = 0, tris = 0;
+      for (const [key, idx] of this._closeSel(shot)) {
+        const [set, v] = key.split('|');
+        const mats = this.items.get(key);
+        const geo = variantHi(set, tier, +v);
+        const mesh = new THREE.InstancedMesh(geo, stoneMatNear(set), idx.length);
+        mesh.name = `${name}-${set}-${v}:close${shot.id}`;
+        idx.forEach((i, k) => mesh.setMatrixAt(k, mats[i]));
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+        mesh.userData.instCull = false;
+        g.add(mesh);
+        n += idx.length; tris += idx.length * geo.index.count / 3;
+      }
+      engine.add(g, { castShadow: true, receiveShadow: true });
+      group.add(g);
+      engine.ensurePatched?.();
+      console.log(`[rockery] 镜头 ${shot.id} 近景精模：${n} 块，${(tris / 1e6).toFixed(2)} M 三角形，${Math.round(performance.now() - t0)} ms`);
+      return g;
+    };
+    engine.onShot((shot) => {
+      const on = !!(shot && shot.close);
+      if (on && !groups.has(shot.id)) groups.set(shot.id, build(shot));
+      for (const [id, g] of groups) g.visible = on && id === shot.id;
+      const sel = on ? this._closeSel(shot) : null;
+      for (const S of statics) {
+        const hide = sel ? sel.get(S.key) : null;
+        const tag = hide ? shot.id : null;
+        if ((S.tag ?? null) === tag) continue;
+        // 先全部恢复，再把当前镜头要换的置零
+        if (S.hidden) for (const i of S.hidden) S.mesh.setMatrixAt(i, S.mats[i]);
+        if (hide) for (const i of hide) S.mesh.setMatrixAt(i, ZERO);
+        S.hidden = hide; S.tag = tag;
+        S.mesh.instanceMatrix.needsUpdate = true;
+      }
+    });
   }
 }

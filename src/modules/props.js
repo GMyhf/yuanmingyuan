@@ -9,14 +9,16 @@
 // 全部实例化（InstSet），每次 applyShot 按投影像素选 LOD；写入 engine.registry.props。
 import * as THREE from 'three';
 import { M } from '../props/geo.js';
-import { InstSet } from '../props/lod.js';
+import { InstSet, setForceClose, nearClose, closeShotDist } from '../props/lod.js';
 import { stoneLantern, palaceLantern } from '../props/lantern.js';
 import { tripod, censer, crane, vat, sundial, jialiang, deer } from '../props/bronze.js';
 import { lionGeometry } from '../props/lion.js';
 import { xumizuo } from '../props/parts.js';
 import { Parts } from '../props/geo.js';
-import { buildPlaques } from '../props/plaque.js';
+import { buildPlaques, buildPlaqueRelief } from '../props/plaque.js';
 import { BOATS } from '../props/boat.js';
+import { craneClose, tripodClose, skiffClose } from '../props/close.js';
+import { CLOSE_SHOTS } from '../world/shots.js';
 import * as L from '../world/layout.js';
 import { headingToRotY } from '../world/layout.js';
 import { heightAt, waterSDF } from '../world/heightfield.js';
@@ -331,9 +333,55 @@ export async function build(engine) {
     boatSets[kind].add(m, L * 0.3);
   }
 
+  // ------------------------------------------------------------------ 第 7 轮：近景精模级（只在 CLOSE_SHOTS 机位附近出，见 props/lod.js）
+  // 摆放、占地、随机序列都不动；精模几何只在确有实例落在近景机位附近时才生成。
+  // R = 实例离相机的最大距离：镜头 15 左下铜鹤约 6 m、中间铜鼎约 10 m，镜头 16 左下小舟约 5 m。
+  const NOCLOSE = !!engine.params?.get?.('propsNoClose'); // 对照用：关掉全部近景精模（验证镜头 1–11 不变）
+  if (!NOCLOSE) {
+    const CLOSE = { crane: [craneClose, 12], tripod: [tripodClose, 14], 'boat-skiff': [skiffClose, 15] };
+    // 镜头 16：离机位最近的那条小舟改成船头斜伸入画（只在近景级生效，镜头 4 鸟瞰里仍是原摆放）
+    const s16 = CLOSE_SHOTS.find((c) => c.id === 16);
+    const sk = sets['boat-skiff'];
+    if (s16 && sk) {
+      const pv = engine.params?.get?.('skiffPose');
+      const [px, pz, pf] = pv ? pv.split(',').map(Number) : [803.4, -5.6, 32];
+      for (const it of sk.items) {
+        if (Math.hypot(it.x - s16.pos[0], it.z - s16.pos[2]) > 10) continue;
+        const L = Math.cbrt(Math.abs(it.m.determinant()));
+        it.mc = M(px, 0, pz, headingToRotY(pf), L); // 只换近景级的摆放；it.x/z 不动，其他级选档不变
+      }
+    }
+    for (const [name, [gen, R]] of Object.entries(CLOSE)) {
+      const set = sets[name];
+      if (!set || !set.nearCloseShot(R + 25)) continue;
+      const tc = performance.now();
+      set.setClose(gen(), { px: 0, R });
+      stats['close-' + name] = Math.round(performance.now() - tc) + 'ms';
+    }
+  }
+
   // ------------------------------------------------------------------ 匾额
   const plaques = buildPlaques(S.plaque || []);
   root.add(plaques.group);
+  // 第 7 轮：近景机位 32 m 内的匾（镜头 15 正大光明）边板换成真浮雕；按最近的近景镜头分组，
+  // 只在相机位于该镜头机位附近时显示（不投影：6 mm 起伏的影子由平边板代投）
+  const reliefs = [];
+  for (const cs of NOCLOSE ? [] : TEST ? [null] : CLOSE_SHOTS) {
+    const mine = (b) => TEST ? !!engine.params?.get?.('close') : Math.hypot(b.pos[0] - cs.pos[0], b.pos[2] - cs.pos[2]) < 32 && closeShotDist(b.pos[0], b.pos[2]) >= Math.hypot(b.pos[0] - cs.pos[0], b.pos[2] - cs.pos[2]) - 1e-6;
+    const mesh = buildPlaqueRelief(plaques, mine);
+    if (!mesh) continue;
+    mesh.castShadow = false;
+    mesh.userData.closeShot = cs;
+    root.add(mesh);
+    reliefs.push(mesh);
+  }
+  if (reliefs.length) {
+    const upd = (cam) => { const cs = nearClose(cam.position); for (const m of reliefs) m.visible = !!cs && (TEST || m.userData.closeShot === cs); };
+    engine.onShot(() => upd(engine.camera));
+    engine.onLodLock?.((lc) => upd(lc));
+    upd(engine.camera);
+    stats.plaqueRelief = reliefs.map((m) => m.userData.tris);
+  }
 
   for (const set of Object.values(sets)) set.attach(engine, root);
   engine.add(root);
@@ -341,7 +389,7 @@ export async function build(engine) {
   stats.plaque = plaques.count;
   const ms = Math.round(performance.now() - t0);
   engine.registry.props = { stats, sets, plaques: plaques.texts, buildMs: ms };
-  let tris = plaques.tris;
+  let tris = plaques.tris + reliefs.reduce((a, m) => a + (m.visible ? m.userData.tris : 0), 0);
   for (const set of Object.values(sets)) tris += set.tris();
   console.log(`[props] built in ${ms} ms (${q.name}); ${JSON.stringify(stats)}; shot tris ${(tris / 1e3).toFixed(0)}k`);
 }
@@ -393,6 +441,7 @@ export async function test(engine) {
   const P = engine.params;
   if (P.get('world')) return worldTest(engine);
   const set = P.get('set') || 'all';
+  setForceClose(!!P.get('close'));
   const slots = engine.slots;
   const add = (k, s) => (slots[k] ||= []).push(s);
   // 一排陈设：x 方向排开，面朝 +Z（罗盘 180）

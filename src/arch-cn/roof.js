@@ -352,7 +352,7 @@ export function buildRoof(kit, R) {
             if (dd < dLimEnd && S.lim(dd) - Math.abs(uu) > 0.15) break;
             dIn *= 0.85;
           }
-          const rafter = (dA, dB, w, h, below, uvr) => {
+          const rafter = (dA, dB, w, h, below, uvr, round = false) => {
             const A = frame(S, u, dE + dirIn * dA), B = frame(S, uIn + (u - uIn) * (1 - dB / dIn), dE + dirIn * dB);
             const pa = sub(A.p, mul(A.n, T + below + h / 2)), pb = sub(B.p, mul(B.n, T + below + h / 2));
             const ax = norm(sub(pb, pa));
@@ -363,11 +363,44 @@ export function buildRoof(kit, R) {
             const uvF = [[uvr[0], uvr[1]], [uvr[2], uvr[1]], [uvr[2], uvr[3]], [uvr[0], uvr[3]]];
             const body = atlasRect('swatch', w > 0.1 ? 'green' : 'blue', 4);
             const uvB = [[body[0], body[1]], [body[2], body[1]], [body[2], body[3]], [body[0], body[3]]];
+            if (round) {
+              // 第 7 轮近景精模：圆檐椽（12 段圆柱，端头圆盘贴龙眼椽头），略带收分
+              const n = 12, rA = w / 2, rB = w * 0.46;
+              const b0 = painted.count;
+              for (let q = 0; q <= n; q++) {
+                const a = (q / n) * PI * 2, cs = Math.cos(a), sn = Math.sin(a);
+                const nn = add(mul(side, cs), mul(up, sn));
+                const u = lerp(body[0], body[2], q / n);
+                painted.v(...add(pa, mul(nn, rA)), ...nn, u, body[1]);
+                painted.v(...add(pb, mul(nn, rB)), ...nn, u, body[3]);
+              }
+              for (let q = 0; q < n; q++) { const a = b0 + q * 2; painted.q(a, a + 1, a + 3, a + 2); }
+              const nE = mul(ax, -1), cE = painted.v(...pa, ...nE, (uvr[0] + uvr[2]) / 2, (uvr[1] + uvr[3]) / 2);
+              for (let q = 0; q <= n; q++) {
+                const a = (q / n) * PI * 2, cs = Math.cos(a), sn = Math.sin(a);
+                painted.v(...add(pa, add(mul(side, cs * rA), mul(up, sn * rA))), ...nE, lerp(uvr[0], uvr[2], 0.5 + 0.5 * cs), lerp(uvr[1], uvr[3], 0.5 + 0.5 * sn));
+              }
+              for (let q = 0; q < n; q++) painted.t(cE, cE + 1 + q, cE + 2 + q);
+              return;
+            }
             // 端头（朝外）+ 底面与两侧（顶面贴望板，省略）
             hexa(painted, ca, cb, (fi) => (fi === 0 ? uvF : uvB), undefined, false);
           };
           rafter(0.04, dIn * 0.45, sp * 0.4, sp * 0.4, 0, fei);
-          rafter(0.3, dIn, sp * 0.45, sp * 0.45, sp * 0.4, yan);
+          rafter(0.3, dIn, sp * 0.45, sp * 0.45, sp * 0.4, yan, !!kit.close);
+          // 第 7 轮近景精模：卷棚顶的罗锅椽——两坡檐椽之间跨过脊部的弯椽（原来脊下露一条望板）
+          if (kit.close && S.jp && dE === 0 && g === 0 && 2 * S.eave - 2 * dIn > 0.05) {
+            const path = [], ups = [], nP = 10;
+            for (let k = 0; k <= nP; k++) {
+              const d = lerp(dIn - 0.06, 2 * S.eave - dIn + 0.06, k / nP), F = frame(S, u, d);
+              path.push(sub(F.p, mul(F.n, T + sp * 0.4 + sp * 0.225))); ups.push(F.n);
+            }
+            const prof = []; for (let k = 0; k < 10; k++) { const a = (k / 10) * PI * 2; prof.push([Math.cos(a) * sp * 0.215, Math.sin(a) * sp * 0.215]); }
+            const b0 = painted.count;
+            sweep(painted, path, prof, { up: (i) => ups[i], caps: false });
+            const body = atlasRect('swatch', 'blue', 4), cu = (body[0] + body[2]) / 2, cv = (body[1] + body[3]) / 2;
+            for (let i = b0; i < painted.count; i++) { painted.U.a[i * 2] = cu; painted.U.a[i * 2 + 1] = cv; }
+          }
         }
       }
     }

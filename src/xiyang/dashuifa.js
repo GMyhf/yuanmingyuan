@@ -10,10 +10,35 @@ import { facade, entablatureProfile, corniceProfile, bandProfile, plinthProfile,
 import { hipRoof, pyramidRoof } from './roof.js';
 import { pavedSlab, poolBasin, flatPoly, offsetPoly, orient, chrysanthemumOutline, haitangOutline, skirt } from './site.js';
 import { finial, finialGeometry, shell, cScroll, cartouche, rosette, garland, raisedPanel, sg, crCurve } from './ornament.js';
-import { addTopiary, hedgeGeometry } from './topiary.js';
+import { addTopiary, hedgeGeometry, isNearClose } from './topiary.js';
+import { rectPath } from './geom.js';
+import { weedsAlong } from './weeds.js';
 import { rock } from './haiyantang.js';
 
 const M4 = () => new THREE.Matrix4();
+
+/**
+ * r7 近景花台（镜头 18 前景）：1.4 m 见方的西式石花台——勒脚线脚的下枋、四面凸框镶板里挂浮雕花环与团花的
+ * 束腰、檐口线脚的上枋和盆沿。外形尺寸与原来两只素箱相同（顶面 0.9 m，盆沿 1.6 m），造型树照旧落在 0.85 m。
+ */
+function closePlanter(B, px, pz, d) {
+  const mb = B.marble, cv = B.carved;
+  B.push(); B.translate(px, 0, pz);
+  const path = rectPath(1.4, 1.4);
+  sweep(mb, plinthProfile(0.17, 0.06), path, 0, { closed: true, streak: 0.2 });
+  box(mb, [-0.7, 0.17, -0.7], [0.7, 0.66, 0.7], 0.008, [0.15, 0.2, 0.35, 0]);
+  for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    B.push(); B.rotateY(r); B.translate(0, 0, 0.7);
+    raisedPanel(cv, -0.6, 0.22, 0.6, 0.61, { fp: 0.022, fw: 0.035 });
+    garland(cv, [-0.44, 0.53], [0.44, 0.53], 0.15, 0.032, { drop: 0.15, n: 22, bumps: 13 });
+    cv.push(); cv.translate(0, 0.54, 0.004); rosette(cv, 0.045, { petals: 8, detail: d }); cv.pop();
+    for (const sx of [-1, 1]) { cv.push(); cv.translate(sx * 0.44, 0.56, 0.006); rosette(cv, 0.03, { petals: 6, detail: d * 0.7 }); cv.pop(); }
+    B.pop();
+  }
+  sweep(mb, corniceProfile(0.16, 0.1), path, 0.66, { closed: true, streak: 0.3 });
+  box(mb, [-0.8, 0.82, -0.8], [0.8, 0.9, 0.8], 0.012, [0.1, 0.5, 0.25, 0]);
+  B.pop();
+}
 
 /** 折线 → 等宽带状多边形 */
 function bandPoly(pts, w) {
@@ -197,9 +222,19 @@ export function buildDashuifa(o = {}) {
     const spots = [[17.6, 9.5], [16.6, 14.0], [15.6, 18.5], [11.8, 23.0], [14.6, 24.0], [17.4, 23.2]];
     spots.forEach(([x, pz], i) => {
       const px = s * x;
-      box(mb, [px - 0.7, 0, pz - 0.7], [px + 0.7, 0.75, pz + 0.7], 0.03, [0.2, 0.4, 0.3, 0]);
-      box(mb, [px - 0.8, 0.75, pz - 0.8], [px + 0.8, 0.9, pz + 0.8], 0.03, [0.1, 0.5, 0.3, 0]);
-      addTopiary(B, i % 3 === 1 ? 'tcone' : 'tiered', [px, 0.85, pz], 2.5 + (i % 2) * 0.5 + (i >= 3 ? 0.3 : 0), { variant: v++, detail: d });
+      // r7：近景机位（镜头 18）附近的花台换成带线脚与浮雕花环的近景精模，其余照旧
+      if (isNearClose(o.close, px, pz)) {
+        closePlanter(B, px, pz, d);
+        // 花台脚下与铺地缝的小草
+        const e = 0.8;
+        [[[-e, -e], [e, -e]], [[e, -e], [e, e]], [[e, e], [-e, e]], [[-e, e], [-e, -e]]].forEach(([a, b], k) =>
+          weedsAlong(B, [px + a[0], pz + a[1]], [px + b[0], pz + b[1]], 0, { step: 0.35, keep: 0.4, jit: 0.03, h: 0.11, seed: 180 + v * 4 + k, side: -0.02 }));
+      }
+      else {
+        box(mb, [px - 0.7, 0, pz - 0.7], [px + 0.7, 0.75, pz + 0.7], 0.03, [0.2, 0.4, 0.3, 0]);
+        box(mb, [px - 0.8, 0.75, pz - 0.8], [px + 0.8, 0.9, pz + 0.8], 0.03, [0.1, 0.5, 0.3, 0]);
+      }
+      addTopiary(B, i % 3 === 1 ? 'tcone' : 'tiered', [px, 0.85, pz], 2.5 + (i % 2) * 0.5 + (i >= 3 ? 0.3 : 0), { variant: v++, detail: d, close: o.close });
     });
   }
   // ------------------------------------------------------------------ 两侧十三层方塔喷泉

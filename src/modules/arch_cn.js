@@ -25,7 +25,7 @@ export async function test(engine) {
   if (tv) {
     const v = tv.split(',').map(Number);
     const set = engine.params.get('set');
-    const r = await (set === '2' ? testSet2 : set === '3' ? testSet3 : set === '4' ? testSet4 : set === '5' ? testSet5 : set === '6' ? testSet6 : async () => null)(engine, put, groups, det, t0);
+    const r = await (set === '8' ? testSet8 : set === '2' ? testSet2 : set === '3' ? testSet3 : set === '4' ? testSet4 : set === '5' ? testSet5 : set === '6' ? testSet6 : async () => null)(engine, put, groups, det, t0);
     if (r) { r.views.push({ pos: v.slice(0, 3), target: v.slice(3, 6), fov: v[6] || 40 }); return r; }
   }
   if (engine.params.get('set') === '2') return testSet2(engine, put, groups, det, t0);
@@ -34,6 +34,7 @@ export async function test(engine) {
   if (engine.params.get('set') === '5') return testSet5(engine, put, groups, det, t0);
   if (engine.params.get('set') === '6') return testSet6(engine, put, groups, det, t0);
   if (engine.params.get('set') === '7') return testSet7(engine, put, groups, det, t0);
+  if (engine.params.get('set') === '8') return testSet8(engine, put, groups, det, t0);
   // 七开间歇山大殿（黄琉璃剪边绿心、五踩斗拱、和玺彩画、汉白玉台基栏杆）
   put(ARCH.buildHall({ bays: [5.2, 4.6, 4.2, 3.6], depth: 15, roof: 'xieshan', tiles: 'yellow_green_edge', dougong: 'wucai', painting: 'hexi', platform: { height: 1.4, material: 'marble', balustrade: true, steps: 'front' }, rng: engine.rng('hall7'), detail: det }), 0, 0, 0);
   // 卷棚歇山殿（灰瓦、苏式彩画、无斗拱、前廊）
@@ -277,6 +278,33 @@ async function testSet7(engine, put, groups, det, t0) {
       { pos: [-30, 9, -30], target: [-22, 3, 0], fov: 50 },   // 2 自北看 v1 殿背面（柱、檐下）
     ],
   };
+}
+
+// 第八组（第 7 轮）：近景精模对照。东侧（x>0）为 close: true 精模，西侧为原模型（同种子）。
+// 正大光明式七开间和玺殿（五踩、灰瓦）、苏式游廊、单孔石拱桥。视角对应镜头 15 / 13 / 14 的取景距离。
+// ?near=0 只建精模（省时）。
+function testSet8(engine, put, groups, det, t0) {
+  const both = engine.params.get('near') !== '0';
+  const hallO = { bays: [5.4, 5.0, 4.7, 4.4], depth: 15, columnHeight: 5.3, porch: 2.4, roof: 'xieshan', tiles: 'grey', dougong: 'wucai', painting: 'hexi', platform: { height: 1.6, material: 'marble', balustrade: true, steps: 'front' }, beasts: 5, rng: 'zdgm', detail: det, plaque: false };
+  const corO = (close) => ({ width: 2.4, height: 2.7, columnColor: 'green', seats: 'both', rng: 'cor8', detail: det, close });
+  const brO = { type: 'arch1', span: 14, width: 4.5, rng: 'br8', detail: det };
+  const sets = both ? [[false, -60], [true, 0]] : [[true, 0]];
+  for (const [close, ox] of sets) {
+    put(ARCH.buildHall({ ...hallO, close }), ox, 0, 0);
+    put(ARCH.buildCorridor([[ox - 20, 40], [ox + 20, 40]], corO(close)), 0, 0, 0);
+    put(ARCH.buildBridge({ ...brO, close }), ox, 1.2, 80);
+  }
+  const merged = ARCH.mergeByMaterial(groups, { name: 'arch_cn_set8' });
+  engine.add(merged);
+  console.log(`[arch_cn] set8 built in ${Math.round(performance.now() - t0)} ms, ${(merged.userData.triangles / 1e6).toFixed(2)} M tris`);
+  const V = (ox) => [
+    { pos: [ox - 14, 3.0, 26], target: [ox - 2, 8.6, 13], fov: 45 },     // 0 镜头 15 式：月台上望前檐斗拱
+    { pos: [ox + 19, 1.6 + 0.3, 40], target: [ox - 20, 1.5, 40], fov: 50 }, // 1 镜头 13 式：廊内一点透视
+    { pos: [ox - 6, 5.6, 14.5], target: [ox - 3, 7.9, 7.6], fov: 45 },    // 2 斗拱、椽头特写
+    { pos: [ox + 9, 0.0, 96], target: [ox, 1.2, 80], fov: 45 },          // 3 镜头 14 式：贴水看拱桥
+    { pos: [ox + 16.5, 1.9, 40.4], target: [ox + 12.5, 2.4, 38.9], fov: 50 }, // 4 廊柱、雀替、坐凳特写
+  ];
+  return { views: [...V(0), ...(both ? V(-60) : [])] };
 }
 
 // 三角形分项（开发用，?tris=1）：七开间和玺殿、三层楼阁在 detail 1 / 0.5 / far 下按材质键的三角形数

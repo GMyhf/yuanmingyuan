@@ -278,3 +278,42 @@ red = 宫墙红墙黄瓦（下碱青砖），grey = 青砖墙，white = 粉墙�
 - **测试**：`?module=arch_cn&set=7`：四座同形绿琉璃小殿 + 宫墙的颜色对照（v0 = 当前正式值；`cmp=1` 时 v1–v3 换候选色），视角 0 俯视、1 平视、2 自北。
 - **远景地标**：万寿山、玉泉山的低模剪影由 landscape 在 `src/terrain/landmarks.js` 做了（`registry.terrain.landmarks`，约 2.5k 三角形），
   arch 这边不重复建，避免同一处出现两座佛香阁。
+
+## v7 近景精模档（第 7 轮，全部向后兼容；镜头 1–11 几何与材质不变）
+
+近景镜头（`src/world/shots.js` 的 `CLOSE_SHOTS`，12 起）的人眼高度精模。机制在 `close.js`：
+
+- **生成**：`buildHall / buildTower / buildCorridor / buildPavilion` 入口经 `withClose(body, o, asRng, label)` 包装：
+  原模型照常生成（随机数经 `recordRng` 录下，取值与原来完全一样），`group.userData.closeRebuild()` 用 `replayRng` 重放同一序列，
+  以 `close: true, lod: 'near', detail ≥ 0.95` 再造一份——柱高、举架、门扇与原模型一致。
+  调用方显式传 `close: true / false` 或 `kit` 时不包装（`close: true` 直接得精模，`false` 只出原模型）。
+  `buildBridge` **不自动**挂 closeRebuild（九州拱桥由 jiuzhou/closeup.js 另做券石与贴皮，且调用方会改 aux 做旧），需要时显式传 `close: true`。
+- **合并**：`mergeByMaterial(groups, { engine?, close? })` 对每座带 closeRebuild 的建筑算世界包围盒，`needsClose(box)` 为真
+  （离某个近景机位 < `CLOSE_BUILD_R` = 50 m 且在其加宽视锥内，或贴近机位 < 8 m）才造精模，作为隐藏子节点挂在合并结果里，
+  并记下原模型在各合并网格里的索引区间（`mesh.userData.closeRanges / baseIndex`）。`close: false` 关掉整套逻辑。
+- **切换**：`bindClose(engine)`（幂等；placeOnSite / footprintTo / publishSlots / mergeByMaterial 传 engine 时自动调用）挂
+  `engine.onShot` 与 `engine.onLodLock`：当前镜头 `shot.close` 为真且机位离建筑包围盒 < `CLOSE_SHOW_R` = 55 m 时显示精模，
+  并给合并网格换一份剔掉原模型区间的索引缓冲（三角形不重复）；否则复原。成片锁档（非 close 段）按 `CLOSE_FILM_R` = 35 m。
+  镜头 16 不参与（fuhai/closeup.js 自己按索引区间换码头精模，避免两套机制改同一网格的索引）。
+- **未合并的建筑**：`closeLod(engine, group)`——需要时把精模挂成 group 的隐藏子节点，切换时隐藏原网格。
+- **统计**：`closeStats()` → `{ entries, tris }`；每次进近景镜头 console 打一行 `[arch-cn] 镜头 N 近景精模：n/total 座建筑，x M 三角形`。
+- **新导出**（index.js）：`closeLod, needsClose, bindClose, closeStats, CLOSE_BUILD_R, CLOSE_SHOW_R`；parts.js 新增 `carvedBoard(kit, outline, rim, spirals, stems, t, o)`
+  （雕花板：挤出板 + 金色扫掠边框 + 两面凸起金色卷草带）。
+- **Kit({ close: true })**：`red|green|dark|black|wood|blue|white|yellow|painted|painted:cast|gold` 自动换成带 `~c` 后缀的近景材质键
+  （`materialFor('red~c')` 等），与原材质分开缓存；`kit.close` 供各部件分支判断。
+
+精模内容（各生成器的 `kit.close` 分支）：
+
+- **斗拱**：`dougongGeometry(..., hq = 'close')`（缓存键 `c`）：瓜拱 4 瓣、万拱 3 瓣、厢拱 5 瓣卷杀；斗欹 4 段内凹；翘头 4 折卷杀、昂嘴上翘、
+  最上一层蚂蚱头（`armZ` 新参数 `top`）。垫栱板（攒档红板）加贴金三焰火焰（沥粉凸起 8 mm、空心勾边 + 小火苗）与板上下沿金线。
+- **檐椽 / 飞椽**：檐椽改 12 段圆椽 + 椽头圆盘（`rafter(..., round)`）；卷棚游廊顶在脊部加通长罗锅椽。
+- **雀替**：`queti` 精模走 `quetiClose`——卷云轮廓、金边、三个金色卷草与梗；游廊花牙子（joinery.js `guaLuo`）改 `carvedBoard`。
+- **柱子**：32 段两截（柱根 0.5 m 单独一截），aux.w = 10 + 离柱根高度，供 lacquer 精模做柱根泥污与磨损。
+- **汉白玉望柱头**（`balustrade` 在 kit.close 时）：28 段车旋、16 瓣双层仰莲（瓣中起脊）、连珠一圈、火焰宝珠六道螺旋火焰棱。
+- **石拱桥**（`close: true`）：撞券错缝条石缝、券脸放射缝、拱腹纵横缝、拱顶吸水兽（`taoshouMesh`）。
+- **材质**：`lacquerMaterial({ close: true })`（键后缀 `:c`）——蛇腹 / 龟背断纹（cgVoronoi3）、斑驳起翘掉皮露地仗、柱根泥污磨损、顶面积尘，
+  法线按断纹高度求导；去掉原版等值线龟裂。`paintedMaterial({ close: true })`——另一张近景图集（同布局，额外用独立随机序列画包袱
+  山水的皴擦、苔点、松针、水纹，花鸟的叶脉花瓣勾线；原图集不变），沥粉凸起加强，旧色剥落与细裂，法线淡出放到 30–90 m。
+- **测试**：`?module=arch_cn&set=8`（`near=0` 只出精模）：正大光明式殿、游廊、单孔拱桥，x = 0 精模、x = −60 原模型；
+  视角 0 檐下、1 廊内、2 斗拱特写、3 拱桥、4 廊柱特写。
+- **三角形**：镜头 13 约 +0.8 M（5 座）、15 约 +0.75 M（3 座）、14 约 +0.05 M；镜头 1–11 不变（arch 各合并网格三角形与 r7base 逐键一致）。

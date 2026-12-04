@@ -6,6 +6,7 @@
 // 平坐层高 ≈ 0.45 m（腰檐围脊到楼面）；栏杆高 ≈ 0.95 m。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
+import { withClose } from './close.js';
 import { buildRoof } from './roof.js';
 import { platform, column, paintedBeam, queti, balustrade, dougongGeometry, PI } from './parts.js';
 import { box, clamp, lerp, extrudeXY } from './geom.js';
@@ -100,10 +101,15 @@ function bayRuns(xs, zF, zB) {
  * @returns {THREE.Group} 原点 = 台基中心地面，正面 +Z。userData: footprint, height, eaveY, ridgeY, floors:[楼面高], slots, triangles
  */
 export function buildTower(o = {}) {
+  // 第 7 轮：近景精模档（close.js）
+  return withClose(towerBody, o, asRng, o.plan === 'hex' || o.plan === 'oct' ? 'ptower' : 'tower');
+}
+function towerBody(o) {
   if (o.plan === 'hex' || o.plan === 'oct') return buildPolyTower(o);
+  const close = o.close === true;
   const rng = asRng(o.rng ?? o.seed, 'tower');
   const det = o.detail ?? 1, lod = o.lod || 'near';
-  const kit = new Kit(o.name || 'tower', { tileKey: tileKeyOf(o.tiles) });
+  const kit = new Kit(o.name || 'tower', { tileKey: tileKeyOf(o.tiles), close });
   const N = Math.round(clamp(o.storeys ?? 2, 1, 3));
   const roof = parseRoof(o.roof || 'xieshan');
   // ---------------- 柱网
@@ -373,7 +379,7 @@ export function buildTower(o = {}) {
 function buildPolyTower(o) {
   const rng = asRng(o.rng ?? o.seed, 'ptower');
   const det = o.detail ?? 1, lod = o.lod || 'near', far = lod === 'far';
-  const kit = new Kit(o.name || 'ptower', { tileKey: tileKeyOf(o.tiles) });
+  const kit = new Kit(o.name || 'ptower', { tileKey: tileKeyOf(o.tiles), close: o.close === true });
   const N = o.plan === 'oct' ? 8 : 6;
   const NS = Math.round(clamp(o.storeys ?? 2, 1, 3));
   const R0 = (o.size ?? 9) / 2;
@@ -485,7 +491,7 @@ function buildPolyTower(o) {
     const t = r * 1.5;
     let yPur, proj = 0, beamStack;
     let gInfo = null;
-    if (big) gInfo = dougongGeometry(dgk, dk, 0, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
+    if (big) gInfo = dougongGeometry(dgk, dk, 0, paint === 'hexi' ? 'G' : 'W', false, kit.close ? 'close' : det > 0.75 ? true : det < 0.6 ? 'lo' : false);
     // ---- 本层围护（金柱圈 / 走马廊）
     const e = k === 0 ? gal : upG;
     const eIn = Math.min(e, ap - 1.0);
@@ -523,7 +529,7 @@ function buildPolyTower(o) {
         else {
           const n = Math.max(1, Math.round(L / (11 * dk)));
           for (let j = 1; j < n; j++) {
-            const gi = dougongGeometry(dgk, dk, j % 2, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
+            const gi = dougongGeometry(dgk, dk, j % 2, paint === 'hexi' ? 'G' : 'W', false, kit.close ? 'close' : det > 0.75 ? true : det < 0.6 ? 'lo' : false);
             pb.push(); pb.translate(lerp(xa, xb, j / n), yD0, ap); pb.merge(gi.mb); pb.pop();
           }
           const yT = yD0 + gInfo.height;
@@ -576,7 +582,7 @@ function buildPolyTower(o) {
         for (let i = 0; i < N; i++) {
           const [x, z, a] = vert(R, i);
           for (const [da, pal] of [[0, 0], [PI / N, 1], [-PI / N, 1]]) {
-            const gi = dougongGeometry(dgk, dk, pal, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
+            const gi = dougongGeometry(dgk, dk, pal, paint === 'hexi' ? 'G' : 'W', false, kit.close ? 'close' : det > 0.75 ? true : det < 0.6 ? 'lo' : false);
             pb.push(); pb.translate(x, yD0, z); pb.rotateY(a + da); pb.merge(gi.mb); pb.pop();
           }
         }

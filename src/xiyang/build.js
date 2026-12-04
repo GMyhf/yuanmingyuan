@@ -4,7 +4,7 @@
 //   marble 汉白玉立面 | carved 汉白玉雕饰（缝隙更脏）| stone 青白石（台基/铺地/勒脚）| rock 池中叠石（灰湖石，r5）
 //   roofG 绿琉璃筒瓦 | roofY 黄琉璃（剪边/脊）| roofS 鱼鳞琉璃瓦（蓝绿）| roofB 孔雀蓝琉璃
 //   inlay 五彩琉璃砖 | window 玻璃窗 | door 门扇 | dark 洞口内部 | brick 青砖 | stucco 粉墙
-//   bronze 铜 | gilt 鎏金 | topiary 修剪绿篱 | vine 紫藤（r6）| lawn 草坪 | flower 花坛
+//   bronze 铜 | gilt 鎏金 | topiary 修剪绿篱 | vine 紫藤（r6）| lawn 草坪 | flower 花坛 | weed 石缝小草（r7 近景版）
 import * as THREE from 'three';
 import { MeshBuilder } from './geom.js';
 import { AOVolume } from './ao.js';
@@ -15,7 +15,7 @@ import { taihuMaterial } from '../materials/stone.js';
 import { bronzeMaterial, goldMaterial } from '../materials/metal.js';
 import {
   glazedRoofMaterial, glazedInlayMaterial, windowMaterial, doorMaterial, darkMaterial, brickMaterial,
-  stuccoMaterial, topiaryMaterial, lawnMaterial, flowerbedMaterial, vineMaterial,
+  stuccoMaterial, topiaryMaterial, lawnMaterial, flowerbedMaterial, vineMaterial, weedMaterial,
 } from './materials.js';
 
 const SHARED = {}; // 无 AO 的材质在所有建筑间共享（减少着色器程序与状态切换）
@@ -49,6 +49,7 @@ function makeMaterial(k, ao, seed) {
     case 'topiary': m = topiaryMaterial({ tone: 0.3 }); break;
     case 'topiary2': m = topiaryMaterial({ tone: 0.8 }); break;
     case 'vine': m = vineMaterial(); break; // r6：紫藤藤冠与藤串
+    case 'weed': m = weedMaterial(); break; // r7：石缝小草（只在近景版）
     case 'lawn': m = lawnMaterial(); break;
     case 'flower': m = flowerbedMaterial(); break;
     default: m = marbleMaterial({ variant: 'hanbaiyu' });
@@ -83,7 +84,7 @@ export function cascade0Proxy(mesh, texels = 0.5) {
   mesh.userData.cascade0Proxy = true;
 }
 
-export const MAT_KEYS = ['marble', 'carved', 'stone', 'roofG', 'roofY', 'roofS', 'roofB', 'inlay', 'window', 'door', 'dark', 'rock', 'brick', 'stucco', 'bronze', 'gilt', 'topiary', 'topiary2', 'vine', 'lawn', 'flower'];
+export const MAT_KEYS = ['marble', 'carved', 'stone', 'roofG', 'roofY', 'roofS', 'roofB', 'inlay', 'window', 'door', 'dark', 'rock', 'brick', 'stucco', 'bronze', 'gilt', 'topiary', 'topiary2', 'vine', 'lawn', 'flower', 'weed'];
 
 export class XB {
   /** @param {string} name  @param {object} [o] { detail 0..1, seed } */

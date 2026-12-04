@@ -106,7 +106,7 @@ export class VegSystem {
       mesh.frustumCulled = false;
       mesh.name = `veg:${v.name}:L${L.l}:${part}:p${L.pages.length}`;
       // far LODs and mid-range leaf cards add nothing visible to the (coarse) shadow cascades
-      const cast = L.l <= (v.shadowLod ?? 3) && !(part === 'card' && L.l > 0) && !P?.get?.('vegNoShadow');
+      const cast = (L.near || (L.l <= (v.shadowLod ?? 3) && !(part === 'card' && L.l > 0))) && !P?.get?.('vegNoShadow');
       mesh.castShadow = cast; mesh.receiveShadow = true;
       mesh.userData.castShadow = cast; mesh.userData.receiveShadow = true;
       mesh.customDepthMaterial = windDepthMaterial(part === 'card' || part === 'bb');
@@ -187,10 +187,12 @@ export class VegSystem {
     // preview switches LODs earlier; ultra (video) later, so transitions happen far from the camera
     const qn = this.engine.quality.name;
     const lodK = (qn === 'ultra' ? 1.35 : this.detail >= 1 ? 1 : 0.7) * kScale;
+    const closeShot = !!(this.engine.shot && this.engine.shot.close) && this.forceLod === undefined;
+    const nearPx = (this.engine.height || 941) * 0.32;
     for (const v of this.variants) {
       if (!v.inst.length) continue;
       const n = v.inst.length;
-      const counts = v.lodMeshes.map(() => 0);
+      const counts = new Array(v.lodMeshes.length + 1).fill(0);
       const px = v.px;
       for (let i = 0; i < n; i++) {
         const x = v.ctr[i * 4], y = v.ctr[i * 4 + 1], z = v.ctr[i * 4 + 2], h = v.ctr[i * 4 + 3];
@@ -222,8 +224,13 @@ export class VegSystem {
           const th = px[Math.min(prev, l)];
           if (p > th * 0.88 && p < th * 1.12) l = prev;
         }
+        // 第 7 轮：近景镜头（shots.js CLOSE_SHOTS）里占画面高度近半的树换近景精模（树种提供 nearBuild 时；首次用到才生成）
+        if (closeShot && v.nearBuild && p > nearPx) {
+          if (v.nearIdx === undefined) this._addNear(v);
+          l = v.nearIdx;
+        }
         v.lastLod[i] = l;
-        const li = Math.min(l, v.lodMeshes.length - 1);
+        const li = l === v.nearIdx ? l : Math.min(l, v.lodMeshes.length - 1 - (v.nearIdx !== undefined ? 1 : 0));
         const L = v.lodMeshes[li];
         const k = counts[li]++;
         const pi = Math.floor(k / L.page), s = k - pi * L.page;
@@ -252,6 +259,16 @@ export class VegSystem {
     this.stats.tris = tris;
     this.stats.updateMs = +(performance.now() - t0).toFixed(1);
     return this.stats;
+  }
+
+  /** 第 7 轮：给变体加上近景精模一级（v.nearBuild()），放在 lods / lodMeshes 的最后 */
+  _addNear(v) {
+    const t0 = performance.now();
+    const lod = v.nearBuild();
+    v.lods.push(lod);
+    v.nearIdx = v.lods.length - 1;
+    v.lodMeshes.push({ l: v.nearIdx, lod, pages: [], page: clamp(Math.floor(MAX_TRIS / Math.max(1, lod.tris || 1)), 1, 64), near: true });
+    console.log(`[vegetation] ${v.name} 近景精模 ${(lod.tris / 1e3).toFixed(0)} k 三角形，${Math.round(performance.now() - t0)} ms`);
   }
 
   lodHistogram() {

@@ -97,6 +97,37 @@ export function unpackSet(geo) {
   return out;
 }
 
+/**
+ * 第 7 轮：近景精模变体（与库里第 i 个变体同一个 SDF、同样尺寸，只是网格更细；'…Lo' 组按对应精模组的造型）。
+ * 只在近景镜头（shots.js CLOSE_SHOTS）附近换上，见 batch.js。同步生成（第一次进近景镜头时，约 0.07–0.5 s 一个），按 (name, tier, i) 缓存。
+ */
+const _hi = new Map();
+export function variantHi(name, tier, i) {
+  const key = `${name}|${tier}|${i}`;
+  if (_hi.has(key)) return _hi.get(key);
+  const R = mulberry32(0x9e37 + name.length * 131 + (tier === 'h' ? 7 : 3));
+  let size = null;
+  for (let k = 0; k <= i; k++) {
+    if (name.startsWith('huang')) size = HUANG_SIZES[k % HUANG_SIZES.length].map((v) => v * (0.9 + 0.2 * R()));
+    else if (name.startsWith('qing')) size = QING_SIZES[k % QING_SIZES.length].map((v) => v * (0.9 + 0.2 * R()));
+  }
+  const seed = 1000 + i * 37 + (name.startsWith('taihu') ? 0 : name.startsWith('huang') ? 5000 : 9000);
+  let g;
+  if (name === 'taihuPeak') g = buildTaihu(seed, { kind: i % 4 === 3 ? 'slab' : 'peak', height: 3.2, res: 56 });
+  else if (name.startsWith('taihuLump')) g = buildTaihu(seed + 300, { kind: i % 5 === 4 ? 'slab' : 'lump', height: i % 5 === 4 ? 1.3 : 0.9, res: 40 });
+  else if (name.startsWith('huang')) g = buildBlock(seed, { type: 'huang', size, res: 30 });
+  else g = buildBlock(seed, { type: 'qing', size, res: 22, round: 0.4 });
+  _hi.set(key, g);
+  return g;
+}
+
+/** 第 7 轮：近景镜头的前景孤石（镜头 14 水边太湖石组）：独立造型、高分辨率（同步，约 1 s 一块） */
+export function taihuHero(seed, kind = 'peak', height = 2.2, res = 60, porosity = 0.6) {
+  const key = `hero|${seed}|${kind}|${height}|${res}|${porosity}`;
+  if (!_hi.has(key)) _hi.set(key, buildTaihu(seed, { kind, height, res, porosity, width: kind === 'peak' ? height * 0.5 : undefined }));
+  return _hi.get(key);
+}
+
 export const bakeName = (name, tier) => `rk-${VERSION}-${tier}-${name}`;
 export const tierOf = (qualityName) => (qualityName === 'preview' ? 'p' : 'h');
 

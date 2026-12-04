@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { buildRoof } from './roof.js';
 import { platform, column, paintedBeam, queti, dougongGeometry, PI } from './parts.js';
-import { box, polygon, lathe, clamp, lerp } from './geom.js';
+import { box, polygon, lathe, clamp, lerp, extrudeXY } from './geom.js';
 import { atlasRect } from '../materials/painted.js';
 import { tileSpec } from '../materials/glazed.js';
 import { RNG } from '../core/rng.js';
 import { buildTower } from './tower.js';
+import { withClose } from './close.js';
 
 export function asRng(r, label = 'hall') {
   if (r && typeof r.random === 'function') return r;
@@ -50,10 +51,15 @@ export function buildHall(o = {}) {
   if ((o.storeys ?? 1) >= 2 && o.tiers !== 2) {
     return buildTower({ lower: 'closed', setback: 0, ...o, heights: o.heights ?? [o.columnHeight, o.upperHeight] });
   }
+  // 第 7 轮：近景精模档（close.js）——照常生成，并挂上 closeRebuild（随机数重放）
+  return withClose(hallBody, o, asRng, 'hall');
+}
+function hallBody(o) {
+  const close = o.close === true;
   const rng = asRng(o.rng ?? o.seed, 'hall');
   const det = o.detail ?? 1;
   const lod = o.lod || 'near';
-  const kit = o.kit || new Kit(o.name || 'hall', { tileKey: tileKeyOf(o.tiles) });
+  const kit = o.kit || new Kit(o.name || 'hall', { tileKey: tileKeyOf(o.tiles), close });
   if (o.kit) kit.tileKey = tileKeyOf(o.tiles);
   const roof = parseRoof(o.roof);
   // ---------------- 开间
@@ -333,13 +339,15 @@ export function buildFrame(kit, f) {
   if (big) {
     const yD0 = yC + bh1 * 0.38;
     const kind = dg;
-    let gInfo = dougongGeometry(kind, dk, 0, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
+    let gInfo = dougongGeometry(kind, dk, 0, paint === 'hexi' ? 'G' : 'W', false, kit.close ? 'close' : det > 0.75 ? true : det < 0.6 ? 'lo' : false);
     dgH = gInfo.height; proj = gInfo.proj;
     const mbP = kit.mb('painted');
     const farLod = f.lod === 'far';
+    const dgAt = [];   // 第 7 轮近景精模：记下平身科 / 柱头科位置（垫栱板火焰）
     const place = (x, z, ang, pal) => {
       if (farLod) return;
-      const gi = dougongGeometry(kind, dk, pal, paint === 'hexi' ? 'G' : 'W', false, det > 0.75 ? true : det < 0.6 ? 'lo' : false);
+      if (kit.close) dgAt.push([x, z, ang]);
+      const gi = dougongGeometry(kind, dk, pal, paint === 'hexi' ? 'G' : 'W', false, kit.close ? 'close' : det > 0.75 ? true : det < 0.6 ? 'lo' : false);
       mbP.push(); mbP.translate(x, yD0, z); mbP.rotateY(ang); mbP.merge(gi.mb); mbP.pop();
     };
     if (farLod) {
@@ -392,6 +400,7 @@ export function buildFrame(kit, f) {
         box(pb, [ax + o2 - dk * 0.6, yTopDg - dk * 2.2, az - proj], [ax + o2 + dk * 0.6, yTopDg - dk * 0.2, bz + proj], { uv: uvB });
       }
     }
+    if (kit.close) dianbanFlames(kit, dgAt, { xs, zF, zB, yD0, yTop: yTopDg - dk * 2, dk });
     yPur = yD0 + dgH;
   } else {
     const rp = clamp(r * 1.0, 0.12, 0.3);
@@ -399,6 +408,56 @@ export function buildFrame(kit, f) {
   }
   void rng;
   return { yC, yPur, proj, dgH, beamStack, dk };
+}
+
+// 第 7 轮近景精模：垫栱板（攒档间的红板）上的贴金火焰（三焰头，沥粉凸起约 8 mm）+ 板上下沿两道金线。
+// 火焰轮廓：单位高宽，底中心为原点，右半边自下而上，左半边镜像。
+const FLAME = (() => {
+  const R = [[0, 0], [0.26, 0.04], [0.42, 0.18], [0.44, 0.34], [0.34, 0.46], [0.42, 0.6], [0.26, 0.58], [0.22, 0.74], [0.1, 0.7], [0, 1]];
+  return [...R, ...R.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
+})();
+function dianbanFlames(kit, dgAt, b) {
+  const G = kit.mb('gold');
+  const { xs, zF, zB, yD0, yTop, dk } = b;
+  const Hb = yTop - yD0;
+  if (Hb < 0.12) return;
+  const x0 = xs[0], x1 = xs[xs.length - 1];
+  const edges = [
+    { on: (x, z) => Math.abs(z - zF) < 1e-3, t: (x) => x, P: (t, o) => [t, zF + o], rot: 0 },
+    { on: (x, z) => Math.abs(z - zB) < 1e-3, t: (x) => -x, P: (t, o) => [-t, zB - o], rot: PI },
+    { on: (x, z) => Math.abs(x - x1) < 1e-3, t: (x, z) => -z, P: (t, o) => [x1 + o, -t], rot: PI / 2 },
+    { on: (x, z) => Math.abs(x - x0) < 1e-3, t: (x, z) => z, P: (t, o) => [x0 - o, t], rot: -PI / 2 },
+  ];
+  const off = 0.046;
+  for (const E of edges) {
+    const ts = dgAt.filter(([x, z, a]) => E.on(x, z) && Math.abs(Math.round(a / (PI / 2)) * (PI / 2) - a) < 1e-3).map(([x, z]) => E.t(x, z)).sort((p, q) => p - q);
+    const uniq = ts.filter((t, i) => i === 0 || t - ts[i - 1] > 1e-3);
+    for (let i = 0; i < uniq.length - 1; i++) {
+      const gap = uniq[i + 1] - uniq[i];
+      if (gap < dk * 4) continue;
+      const tm = (uniq[i] + uniq[i + 1]) / 2, [px, pz] = E.P(tm, off);
+      const fw = Math.min(gap * 0.2, Hb * 0.36), fh = Hb * 0.5;
+      // 沥粉金线勾边（空心轮廓）+ 中间小火苗，地子仍是红板
+      const inner = FLAME.map(([x, y]) => [x * 0.78, 0.1 + y * 0.8]).reverse();
+      const core = FLAME.map(([x, y]) => [x * 0.32, 0.22 + y * 0.42]);
+      G.push(); G.translate(px, yD0 + Hb * 0.2, pz); G.rotateY(E.rot); G.scale(fw, fh, 1);
+      extrudeXY(G, FLAME, [inner], 0, 0.008, { aux: [0.15, 0.8, 0, 0] });
+      extrudeXY(G, core, [], 0, 0.006, { aux: [0.15, 0.8, 0, 0] });
+      G.pop();
+    }
+    // 板上下沿金线（沿整条边）
+    if (uniq.length > 1) {
+      const ta = uniq[0], tb = uniq[uniq.length - 1];
+      for (const y of [yD0 + 0.02, yTop - 0.02]) {
+        const [ax, az] = E.P(ta, off), [bx2, bz] = E.P(tb, off);
+        G.push(); G.translate(0, 0, 0);
+        const L = Math.hypot(bx2 - ax, bz - az);
+        G.translate(ax, y, az); G.rotateY(E.rot);
+        box(G, [0, -0.008, 0], [L, 0.008, 0.008], { aux: [0.1, 0.8, 0, 0] });
+        G.pop();
+      }
+    }
+  }
 }
 
 export function buildRoofFor(kit, a) {

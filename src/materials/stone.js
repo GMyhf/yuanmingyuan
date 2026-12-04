@@ -625,8 +625,47 @@ void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, v
   float algae = smoothstep(wl - 0.55, wl - 0.15, p.y) * (1.0 - smoothstep(wl - 0.1, wl + 0.08, p.y));
   c = mix(c, vec3(0.055, 0.07, 0.035), algae * 0.75);
 
+  // ---- 第 7 轮近景（uCnNear = 1：只有近景镜头附近的精模用这个材质实例；原材质 uCnNear = 0，画面不变）
+  float nearRgh = 0.0;
+  if (uCnNear > 0.5) {
+    float nfp = 1.0 - smoothstep(0.002, 0.012, fp);
+    if (nfp > 0.0) {
+      // 晶粒：1–3 mm 的明暗斑点（青石、黄石更明显）
+      float gr = cgSnoise(q * 160.0) * 0.6 + cgSnoise(q * 420.0) * 0.4;
+      c *= 1.0 + 0.10 * gr * nfp * (0.5 + 0.5 * (1.0 - isT));
+      h += 0.0007 / sc * gr * nfp;
+      // 青石：斜向凿痕（约 1.2 cm 一道，每块石面方向不同）+ 层面细裂
+      if (isQ > 0.5) {
+        vec3 tq = q + seed * 7.0;
+        float ang = seed * 6.28 + 0.6 * cgSnoise(q * 0.8);
+        float ch = (q.x * cos(ang) + q.z * sin(ang)) * 0.7 + q.y * 0.7;
+        float groove = 1.0 - smoothstep(0.0, 0.35, abs(fract(ch * 80.0 + 0.4 * cgSnoise(tq * 9.0)) - 0.5) * 2.0);
+        float tool = groove * smoothstep(-0.1, 0.4, cgSnoise(q * 2.5 + 5.0)) * vert;
+        h -= 0.0012 / sc * tool * nfp;
+        c *= 1.0 - 0.07 * tool * nfp;
+        float crk = 1.0 - smoothstep(0.0, 0.004 + fp, abs(cgSnoise(vec3(q.x * 0.5, q.y * 4.0, q.z * 0.5) + 9.0)) * 0.08);
+        crk *= smoothstep(0.3, 0.7, cgSnoise(q * 1.3 + 2.0));
+        c *= 1.0 - 0.45 * crk * nfp;
+        h -= 0.002 / sc * crk * nfp;
+      }
+      // 太湖石：细密溶蚀小孔（2–6 mm）与网状细皱
+      if (isT > 0.5) {
+        vec3 fpo; vec3 cc3 = stCell(q * 55.0 + 2.3, fpo);
+        float pit = (1.0 - smoothstep(0.0, 0.35, cc3.x)) * step(0.45, cc3.z);
+        h -= 0.002 / sc * pit * nfp;
+        c *= 1.0 - 0.35 * pit * nfp;
+        float wr = abs(cgSnoise(q * 18.0 + 3.0));
+        h -= 0.0015 / sc * (1.0 - smoothstep(0.0, 0.12, wr)) * nfp;
+      }
+      // 凹处与近水处的黑色地衣点更密；水线上方 0.3 m 的湿痕边界更清楚
+      float lich = smoothstep(0.55, 0.8, cgSnoise(q * 30.0 + 1.0)) * smoothstep(0.0, 0.5, cgSnoise(q * 1.7 + 8.0));
+      c = mix(c, vec3(0.05, 0.05, 0.045), lich * 0.6 * nfp);
+      nearRgh = 0.06 * gr * nfp;
+    }
+  }
+
   cnAlb = max(c, vec3(0.0));
-  cnRgh = mix(mix(0.88, 0.72, isT), 0.28, wet * (1.0 - algae * 0.5));
+  cnRgh = mix(mix(0.88, 0.72, isT), 0.28, wet * (1.0 - algae * 0.5)) + nearRgh;
   cnH = h * B.y;
   cnAO = 1.0 - 0.8 * cv - 0.2 * moss * upw;
 }
@@ -634,6 +673,7 @@ void cnShade(vec3 p, vec3 n, float seed, float cav, vec3 C0, vec3 C1, vec3 C2, v
 `;
 
 const CN_FRAG_HEAD = /* glsl */ `
+uniform float uCnNear;
 uniform vec3 uCnTint; uniform vec3 uCnC0; uniform vec3 uCnC1; uniform vec3 uCnC2;
 uniform vec4 uCnA; uniform vec4 uCnB;
 varying float vStCav;
@@ -666,6 +706,7 @@ function makeCnStone(name, kindKey, opts) {
     uCnC0: { value: v3(o.c0) }, uCnC1: { value: v3(o.c1) }, uCnC2: { value: v3(o.c2) },
     uCnA: { value: new THREE.Vector4(o.scale, o.moss, o.lichen, o.streaks) },
     uCnB: { value: new THREE.Vector4(o.wetBelow, o.bump, o.kind, o.variation) },
+    uCnNear: { value: o.near ? 1 : 0 },   // 第 7 轮：近景精模材质（见 CN_STONE_GLSL 末尾）
     uStOne: ST_ONE,
   };
   const mat = proceduralMaterial({

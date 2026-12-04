@@ -211,8 +211,70 @@ const AO = /* glsl */`
   cgAO *= mix(1.0, 0.75 + 0.25 * cgEngH, cgEngK);
 `;
 
+// ------------------------------------------------------------------ r7 近景（只挂在 LOD0 上）
+// 人眼高度近景（镜头 17 起）里兽首离相机 4–8 m，原来的打磨红铜是一整片均匀的高光，读作塑料。
+// 近景版在原着色之上加：铸铜的冷暖斑驳、凹腔与錾刻槽深处的颗粒状青绿铜锈（碱式碳酸铜，哑光、非金属）、
+// 顺重力的水垢流痕（喷水溅湿）、凸棱与朝上面的手摸磨亮（更亮、更光滑）、铸造气孔与锈壳的细凹凸。
+// 只在 near: true 时拼进着色器；LOD1/2 的着色器字符串与原来逐字相同（镜头 1–11 不变）。
+const NEAR_HEAD = /* glsl */`
+float cgNrVg = 0.0, cgNrPol = 0.0, cgNrWst = 0.0, cgNrGr = 0.5;
+`;
+const NEAR_COLOR = /* glsl */`
+  {
+    vec3 pn = vEngP / max(vEngS, 1e-4);
+    float grooveK = (1.0 - cgEngH) * cgEngK * step(0.5, vEngT) * step(vEngT, 4.5);
+    // 铸铜色泽的冷暖斑驳（红铜 ↔ 巧克力褐），尺度几厘米
+    float mot = cgN4(pn * 7.0 + 11.0).x * 0.6 + cgN4(pn * 19.0 + 3.0).y * 0.4;
+    c *= mix(vec3(1.07, 0.96, 0.88), vec3(0.80, 0.84, 0.88), smoothstep(0.3, 0.75, mot));
+    // 凹处铜锈：凹腔、錾刻槽深处、朝下的面更多；颗粒状结晶（几毫米）
+    float crev = clamp(cav * 1.4 + grooveK * 0.7, 0.0, 1.0);
+    float gr = cgN4(pn * 150.0).z * 0.6 + cgN4(cgR1 * pn * 380.0).w * 0.4;
+    cgNrGr = gr;
+    float under = clamp(-cgN.y, 0.0, 1.0);
+    float lowF = cgN4(pn * 9.0 + 5.0).x;
+    float vg = smoothstep(0.56, 0.86, crev * 0.9 + under * 0.1 + (gr - 0.5) * 0.6 + (lowF - 0.5) * 0.4);
+    vec3 verd = mix(vec3(0.06, 0.12, 0.09), vec3(0.15, 0.25, 0.19), smoothstep(0.3, 0.8, gr));
+    c = mix(c, uDark * 1.4, smoothstep(0.25, 0.6, crev) * 0.5);   // 锈底：深褐
+    c = mix(c, verd, vg * 0.75);
+    // 水垢流痕：顺重力的细竖条，偏灰绿；朝上的面没有
+    float stk = cgN4(vec3(pn.x * 85.0, pn.y * 6.0, pn.z * 85.0) + 17.0).x;
+    float wst = smoothstep(0.6, 0.86, stk) * smoothstep(0.35, 0.75, cgN4(pn * 3.5 + 9.0).y) * (1.0 - smoothstep(0.4, 0.9, cgN.y));
+    c = mix(c, vec3(0.17, 0.19, 0.15), wst * 0.4);
+    // 凸棱与朝上面：手摸磨亮（亮、偏金）
+    float pol = clamp(edge * 1.3 + smoothstep(0.7, 0.98, cgN.y) * 0.35, 0.0, 1.0) * (1.0 - vg) * (1.0 - 0.6 * wst);
+    c = mix(c, uBase * vec3(1.22, 1.1, 0.96), pol * 0.55);
+    cgNrVg = vg; cgNrPol = pol; cgNrWst = wst;
+  }
+`;
+const NEAR_ROUGH = /* glsl */`
+  roughnessFactor = mix(roughnessFactor, 0.88, cgNrVg);
+  roughnessFactor = mix(roughnessFactor, 0.2, cgNrPol * 0.75);
+  roughnessFactor = clamp(roughnessFactor + 0.1 * (cgNrGr - 0.5) + 0.18 * cgNrWst, 0.12, 1.0);
+`;
+const NEAR_METAL = /* glsl */`
+  metalnessFactor *= 1.0 - 0.95 * cgNrVg;   // 铜锈是非金属
+  metalnessFactor *= 1.0 - 0.4 * cgNrWst;
+`;
+const NEAR_NORMAL = /* glsl */`
+  {
+    // 铸造气孔（光面上零星的针眼小坑，约 2–4 mm）+ 铜锈结壳的颗粒凸起，屏幕导数求 bump
+    vec3 pn = vEngP / max(vEngS, 1e-4);
+    float pixN = length(fwidth(pn));
+    vec2 vo = cgVoronoi3(pn * 260.0);
+    float pit = (1.0 - smoothstep(0.08, 0.22, vo.x)) * step(0.82, cgHash13(floor(pn * 260.0 + 0.5)));
+    float kP = 1.0 - smoothstep(0.0015, 0.004, pixN);
+    float hN = -pit * kP * (1.0 - cgNrVg) + cgNrVg * cgNrGr * 1.6;
+    vec3 dpx = dFdx(vEngP), dpy = dFdy(vEngP);
+    float hx = dFdx(hN), hy = dFdy(hN);
+    vec3 r1 = cross(dpy, cgN), r2 = cross(cgN, dpx);
+    float det = dot(dpx, r1);
+    if (abs(det) > 1e-14) cgBump -= (hx * r1 + hy * r2) / det * 0.0006 * vEngS;
+  }
+`;
+
 /**
- * @param {object} o color/dark/patinaColor（线性 THREE.Color）、roughness、wear、patina、engrave（錾刻深度 m，0 关闭）
+ * @param {object} o color/dark/patinaColor（线性 THREE.Color）、roughness、wear、patina、engrave（錾刻深度 m，0 关闭）、
+ *   near（r7：近景精模用，加铜锈 / 磨亮 / 水垢 / 气孔，见 NEAR_*）
  */
 export function zodiacBronze(o = {}) {
   const base = new THREE.Color(o.color ?? new THREE.Color(0.5, 0.26, 0.12));
@@ -226,10 +288,16 @@ export function zodiacBronze(o = {}) {
     uEngDbg: { value: o.debug ?? 0 },
     ...aoUniforms(o.ao),
   };
+  // r7：near 只给 LOD0 用（近景精模），其余档位的着色器字符串保持原样
+  const nr = !!o.near;
   return proceduralMaterial({
     name: o.name || 'fountainBronze', uniforms,
     params: { color: 0xffffff, metalness: 1, roughness: o.roughness ?? 0.4 },
     vertexHead: AUX_VERTEX_HEAD + ENG_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE + ENG_VERTEX_PRE,
-    head: HEAD, color: COLOR, roughness: ROUGH, metalness: METAL, normal: NORMAL, ao: AO,
+    head: nr ? HEAD + NEAR_HEAD : HEAD,
+    color: nr ? COLOR.replace('  diffuseColor.rgb *= c;', NEAR_COLOR + '  diffuseColor.rgb *= c;') : COLOR,
+    roughness: nr ? ROUGH.replace(/\n  \}\n$/, '\n' + NEAR_ROUGH + '  }\n') : ROUGH,
+    metalness: nr ? METAL.replace(/\n  \}\n$/, '\n' + NEAR_METAL + '  }\n') : METAL,
+    normal: nr ? NORMAL + NEAR_NORMAL : NORMAL, ao: AO,
   });
 }

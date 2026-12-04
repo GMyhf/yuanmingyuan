@@ -12,6 +12,7 @@ import { hallCN, towerCN, pavCN, hexTowerCN } from './archcn.js';
 import { Ground } from './ground.js';
 import { box } from '../../arch-cn/geom.js';
 import { SHOTS } from '../../world/shots.js';
+import { installCloseups, registerArchBridge } from './closeup.js';
 
 // 近景镜头（1–3）的机位与视锥：只有离某个近景机位 < 320 m 且落在其水平视锥（半角 + 18° 余量）内的建筑
 // 才用近景 LOD；其余（远处、或在机位身后/画外）用 arch-cn 的远景 LOD。
@@ -1020,6 +1021,8 @@ function bridgeAcross(engine, M, G, a, b, kind = 'arch', groups = []) {
     ageMarble(grp, 0.6);
     grp.position.set(cx, y0, cz); grp.rotation.y = Math.atan2(-uz, ux);
     groups.push(grp);
+    // r7：近景镜头（CLOSE_SHOTS）附近的拱桥另建券石、吸水兽、水渍贴皮精模（默认隐藏，只在近景机位显示）
+    registerArchBridge(engine, { cx, y0, cz, rotY: grp.rotation.y, L: L2, W: 4.2, wY: L.WATER_LEVEL - y0 });
   } else {
     // 平桥：arch-cn 石板平桥（桥墩 + 望柱栏板）
     const grp = ARCH.buildBridge({ type: 'flat', span: L2, width: 3.2, deckY: Math.max(0.3, 1.1 - (y0 - L.WATER_LEVEL)), waterY: L.WATER_LEVEL - y0, material: 'bluestone', ...lodFor(cx, cz, engine.quality.detail), rng: engine.rng('brf' + cx) });
@@ -1096,6 +1099,7 @@ export async function buildSites(engine, M) {
   const cnt = (m) => m.traverse((o) => { if (o.isMesh) draws++; });
   const reg = (engine.registry.jiuzhou = { sites: {} });
   const per = [];
+  const roots = []; // r7：近景镜头换精细材质用
   for (const fn of fns) {
     let S;
     try { S = fn(engine, M); } catch (e) { console.error(`[jiuzhou] 景区 ${fn.name} 构建失败:`, e.stack || e); continue; }
@@ -1103,13 +1107,16 @@ export async function buildSites(engine, M) {
     reg.sites[S.name] = { origin: S.origin, heading: S.heading, level: S.level };
     buildings += S.count;
     let st = 0;
-    for (const m of S.meshes()) { const t = triCount(m); st += t; tris += t; engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; cnt(m); }
+    for (const m of S.meshes()) { const t = triCount(m); st += t; tris += t; engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; cnt(m); roots.push(m); }
     per.push([S.name, st, S.gd.kit.triangles]);
   }
   const br = bridges(engine, M);
-  for (const m of br.G.meshes('jz:bridges').concat(br.groups.length ? [ARCH.mergeByMaterial(br.groups, { name: 'jz:bridges:arch' })] : [])) { tris += triCount(m); engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; cnt(m); }
+  for (const m of br.G.meshes('jz:bridges').concat(br.groups.length ? [ARCH.mergeByMaterial(br.groups, { name: 'jz:bridges:arch' })] : [])) { tris += triCount(m); engine.add(m, { castShadow: true, receiveShadow: true }); meshes++; cnt(m); roots.push(m); }
   for (const m of await pondWater(engine)) { engine.add(m, { castShadow: false, receiveShadow: true }); meshes++; }
   reg.bridges = br.n;
+  // r7：近景镜头（CLOSE_SHOTS）附近的铺地换近看版着色（只换材质，镜头 1–11 不受影响）
+  const cl = installCloseups(engine, roots);
+  console.log(`[jiuzhou] 近景精细档：${cl.swaps} 个铺地网格可换、${cl.bridges} 座拱桥精模（${(cl.tris / 1e3).toFixed(1)}k 三角形，默认隐藏）`);
   if (engine.params?.get?.('jzStats')) console.log('[jiuzhou] 各景区三角形（总 / 地面小品）：' + per.map(([n, t, g]) => `${n} ${(t / 1e3).toFixed(0)}k/${(g / 1e3).toFixed(0)}k`).join('，'));
   return { sites: sites.length, buildings, tris, meshes, draws };
 }

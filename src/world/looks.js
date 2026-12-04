@@ -20,7 +20,7 @@
 //     蓝天饱和度收回（原来人眼高度仰看时天空压成深钴蓝）。
 //   * 镜头 11：下午侧光（方位约 200°、高度 30°），西山的南坡受光、北坡背光，山体有明暗。
 //   * 云按镜头摆放（uCloudOffset / uCloudCover），只占画面上缘、避开主体轮廓。
-import { SHOTS } from './shots.js';
+import { ALL_SHOTS as SHOTS } from './shots.js'; // director r7：含近景 12 起
 
 /** 镜头朝向（罗盘角） */
 export function heading(id) {
@@ -76,6 +76,24 @@ const XY_GRADE = {
 // 人眼高度仰看的天空占画面近半：云少、成团，留出成片的蓝天；地面反弹更暖更亮（铺地是浅色石）
 const XY_SKY = { uCloudCover: 0.42, uCloudFar: [3000, 17000, 0.18], uSkyFalloff: 3.6, uGround: [0.5, 0.42, 0.32], uCirrus: [0.07, 8500, 0.6] };
 const cloudsAt = (x, z, extra = {}) => ({ ...XY_SKY, uCloudOffset: [x, z], ...extra });
+
+// lookdev r7：近景镜头的共同设置（阴影级联、景深、空气透视、天空）。look 里显式给出的键优先。
+const CLOSE_SHADOW = { splits: [8, 35, 150], maxFar: 1200, margin: 300, bias: [0.03, 0.06, 0.2], normalBias: [0.02, 0.035, 0.06] };
+const CLOSE_ATMO = { uHazeLow: [0.00005, 300], uMistFar: [0.0008, 150, 250, 80], uMistColor: [0.92, 0.96, 1.02] };
+// 朝北平视（背向太阳）的天空：蓝色相带提饱和、略提亮
+const BLUE_SKY = (G) => ({ uHueSat: G.uHueSat.map((v, i) => (i === 6 ? v * 1.2 : v)), uHueLum: (G.uHueLum).map((v, i) => (i === 6 ? v + 0.03 : v)) });
+// 前景是修剪树（黄杨、侧柏）的画面：黄绿 / 绿色相带不再压暗（四十景图和西洋楼的远景林带才需要压）
+const GREEN_FG = (G) => ({ uHueLum: (G.uHueLum).map((v, i) => (i === 6 ? v + 0.03 : i === 3 || i === 4 ? 0 : v)) });
+function CLOSE(look, focus, aperture) {
+  return {
+    ...look,
+    shadow: { ...CLOSE_SHADOW, ...(look.shadow || {}) },
+    dof: look.dof || { focus, aperture },
+    atmo: { ...CLOSE_ATMO, ...(look.atmo || {}) },
+    // 卷云：仰看时一条条平行的卷云丝向灭点汇聚，4K 下读成放射状的条纹（镜头 15 右上），只留很淡的一层
+    sky: { uSkyFalloff: 3.4, uCirrus: [0.04, 8500, 0.6], ...(look.sky || {}) },
+  };
+}
 
 // 云的摆放（km）：每个镜头试出来的天气图偏移，让云团落在画面上缘的空处
 export const LOOKS = {
@@ -145,6 +163,39 @@ export const LOOKS = {
     sky: { uCloudCover: 0.4, uCloudFar: [4000, 22000, 0.3], uCloudOffset: [6, -3],
       uCloudVar: [0.5, 350], uCloudThick: 1200, uCloudAmbient: 1.7, uCirrus: [0.22, 8500, 0.6], uCirrusField: 0.5 },
     grade: { ...CN_GRADE, ...LV(12, 40, 112, 205, 236) } },
+
+  // ---------------------------------------------------------------- 第 7 轮近景（director r7 定机位，lookdev r7 定光）
+  // 人眼高度、前景近物 + 中景主体 + 远景。共同做法（CLOSE()）：
+  //   * 阴影级联按近景重分（shadow.splits 8 / 35 / 150 m，见 lighting._applyShotShadow）：第 0 级纹素约 4 mm，
+  //     深度偏移折合 3 cm（默认约 0.86 m，物体根部与影子之间有受光缝）；
+  //   * 轻微景深（dof：前景近物在 4K 下约 3–8 px 的弥散圆，主体落在焦平面，远景 < 1 px）；
+  //   * 空气透视：人眼高度的远景林带（150 m 外）加一层很淡的中性水汽，近中景不变；
+  //   * 天空：平视时天空占上半幅，天顶过渡放缓（uSkyFalloff 小 = 低处更浅），不压成深钴蓝。
+  // 太阳方位都在北京 5 月下旬的物理范围（约 64°–296°）内；镜头 14 原来的 56° 超出，已改。
+  // 12 荷塘：上午光从右后方（方位 85°、高度 32°），荷叶正面受光、叶脉与叶缘起伏有明暗；殿宇南立面受光。
+  //    试过下午逆光（255°/40°）：荷叶背光发暗（叶片没有透光），驳岸与殿宇变平，不用。扫描：out/jpg/lookdev/r7a、r7b
+  12: CLOSE({ sun: { azimuth: 85, elevation: 32, color: SUN_WARM }, sky: { uCloudOffset: [5, -2] }, grade: { ...CN_GRADE } }, 60, 0.006),
+  // 13 游廊（朝西）：光从左后方（方位 150°、高度 40°），廊外的柱影与坐凳影斜铺在廊内地面，梁枋南侧受光。
+  //    正午高光（141°/62°）时廊内整片落在屋面阴影里，不用
+  //    廊内大片屋面阴影，原曲线（斜率上限 2.8）只到 p50 84：上限放到 4.0（同镜头 3 的做法）
+  13: CLOSE({ sun: sunRel(13, -120, 40, { color: SUN_WARM }), grade: { ...CN_GRADE, uLevelSlope: 4.0 } }, 14, 0.003),
+  // 14 叠石拱桥（朝西北）：director 原定方位 56° 超出 5 月日出方位（约 64°），改为午后 1 点的左侧掠射光（205°/50°）：
+  //    桥的东南立面（法线约 115°）被侧光扫过，券石、栏板浮雕有明暗；垂柳透光。逆光（250°/35°）时桥身全在背光面，不用
+  14: CLOSE({ sun: { azimuth: 205, elevation: 50, color: SUN_WARM }, grade: { ...CN_GRADE } }, 26, 0.006),
+  // 15 正大光明（朝东北看南立面）：光从右前方（140°/38°），与立面法线成 40°：斗拱、额枋彩画受光且有侧向阴影，
+  //    柱子在槅扇上投斜影。高日（117°/50°）时前檐斗拱全落进檐影，不用
+  15: CLOSE({ sun: { azimuth: 140, elevation: 38, color: SUN_WARM }, sky: { uCloudOffset: [3, 1] }, grade: { ...CN_GRADE } }, 18, 0.006),
+  // 16 画舫（朝北）：光从右后方，踏跺的踏面亮、踢面暗，栏杆影斜落在台阶上。朝北平视时天空背向太阳、偏灰（石板色）：
+  //    天顶过渡放缓、蓝色相带提饱和与明度
+  16: CLOSE({ sun: sunRel(16, 115, 36, { color: SUN_WARM }), sky: { uSkyFalloff: 2.6 }, grade: { ...CN_GRADE, ...BLUE_SKY(CN_GRADE) } }, 40, 0.008),
+  // 17 兽首（朝东北看西立面）：午后 2 点半（215°/45°），光与立面法线成 55°：壁柱、窗楣、贝壳饰有侧影；兽首受光面朝镜头
+  //    背向太阳仰看，左上角天空压成深藏青：天顶过渡放缓、蓝色相带提亮（同 16）
+  17: CLOSE({ sky: cloudsAt(6, -3, { uSkyFalloff: 2.6 }), envIntensity: 1.3, sun: { azimuth: 215, elevation: 45, color: SUN_PM }, grade: { ...XY_GRADE, ...BLUE_SKY(XY_GRADE) } }, 14, 0.004),
+  // 18 大水法（朝北偏东）：光从左后方（约 250°/40°），石龛南立面掠射受光；修剪松受光面朝镜头。叶色与天空同 19
+  18: CLOSE({ sky: cloudsAt(-4, 2, { uSkyFalloff: 2.6 }), envIntensity: 1.3, sun: sunRel(18, -140, 40, { color: SUN_PM }), grade: { ...XY_GRADE, ...BLUE_SKY(XY_GRADE), ...GREEN_FG(XY_GRADE) } }, 25, 0.006),
+  // 19 万花阵（朝北）：下午 4 点的低光（250°/32°）从左后方来，迷宫矮墙在甬路上投下长影，墙顶与墙面分出明暗。
+  //    前景修剪树和远处林带原来读成黑团：绿色相带不再压暗；天空同 16
+  19: CLOSE({ sky: cloudsAt(-4, 2, { uSkyFalloff: 2.6 }), envIntensity: 1.2, sun: sunRel(19, -110, 32, { color: SUN_PM }), grade: { ...XY_GRADE, ...BLUE_SKY(XY_GRADE), ...GREEN_FG(XY_GRADE) } }, 50, 0.004),
 };
 
 // 开发用：URL 参数 lookN=<JSON> 临时覆盖镜头 N 的观感（与 LOOKS[N] 逐键合并），一次构建试多组参数。

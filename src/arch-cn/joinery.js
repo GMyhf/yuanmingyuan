@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { MeshBuilder, box, lathe, extrudeXY, hexa, lerp, clamp } from './geom.js';
 import { mulberry32 } from '../core/rng.js';
+import { carvedBoard } from './parts.js';
 
 const PI = Math.PI;
 
@@ -322,6 +323,20 @@ export function guaLuo(kit, xa, xb, yTop, z, o = {}) {
     for (const [x, s] of [[xa + fw, 1], [xb - fw, -1]]) {
       const prof = [[0, 0], [L, 0], [L * 0.86, -hh * 0.16], [L * 0.62, -hh * 0.2], [L * 0.5, -hh * 0.38], [L * 0.32, -hh * 0.42], [L * 0.24, -hh * 0.7], [L * 0.1, -hh * 0.78], [0, -hh]];
       const holes = [[[L * 0.12, -hh * 0.12], [L * 0.38, -hh * 0.12], [L * 0.2, -hh * 0.4]]];
+      if (kit.close) {
+        // 第 7 轮近景精模：花牙子做成雕花板——轮廓更圆润（16 点），板身用楣子边框漆色，沿外缘贴金边、两面起贴金卷草
+        const yy = (u) => -hh * (0.16 + 0.84 * Math.pow(u, 1.3)) - hh * 0.06 * Math.sin(u * PI * 3) * (1 - u);
+        const pr = [[0, 0], [L, 0]];
+        for (let k = 0; k <= 16; k++) { const u = k / 16; pr.push([L * (1 - u) * (0.95 - 0.1 * Math.sin(u * PI)), yy(u)]); }
+        pr.push([0, -hh]);
+        const rim = []; for (let k = 1; k < 16; k++) { const u = k / 16; rim.push([L * (1 - u) * (0.95 - 0.1 * Math.sin(u * PI)) - 0.01, yy(u) + 0.012]); }
+        const spirals = [{ c: [L * 0.42, -hh * 0.3], r: Math.min(L, hh) * 0.16, turns: 1.3, dir: -1 }, { c: [L * 0.18, -hh * 0.62], r: Math.min(L, hh) * 0.13, turns: 1.3, dir: 1, a0: 2 }];
+        const F2 = kit.mb(fk), G2 = kit.mb(ak);
+        for (const mb of [F2, G2]) { mb.push(); mb.m.copy(M); mb._upd(); mb.translate(x, yTop - h + fw * 0.8, 0); if (s < 0) mb.scale(-1, 1, 1); }
+        carvedBoard(kit, pr, rim, spirals, [], 0.04, { plateKey: fk, goldKey: ak, relief: 0.006, rimW: 0.012 });
+        for (const mb of [F2, G2]) mb.pop();
+        continue;
+      }
       ac.push(); ac.translate(x, yTop - h + fw * 0.8, 0); if (s < 0) ac.scale(-1, 1, 1);
       extrudeXY(ac, prof, holes, -0.022, 0.022, { aux: [0.2, 0.6, 0, 0] });
       ac.pop();

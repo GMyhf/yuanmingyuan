@@ -1,6 +1,7 @@
 // 中式木构库：亭（方/六角/八角/圆，单檐/重檐攒尖；也可做方亭歇山/卷棚）。
 import * as THREE from 'three';
 import { Kit } from './kit.js';
+import { withClose } from './close.js';
 import { buildRoof } from './roof.js';
 import { column, paintedBeam, queti, PI, balustrade } from './parts.js';
 import { extrudeXY, box, clamp, lerp } from './geom.js';
@@ -20,9 +21,14 @@ const SIDES = { square: 4, hex: 6, oct: 8, round: 16 };
  * @returns {THREE.Group} 局部原点 = 台基中心地面，正面朝 +Z。userData.footprint = { r }
  */
 export function buildPavilion(o = {}) {
+  // 第 7 轮：近景精模档（close.js）
+  return withClose(pavilionBody, o, asRng, 'pavilion');
+}
+function pavilionBody(o) {
+  const close = o.close === true;
   const rng = asRng(o.rng ?? o.seed, 'pavilion');
   const det = o.detail ?? 1, lod = o.lod || 'near';
-  const kit = new Kit(o.name || 'pavilion', { tileKey: tileKeyOf(o.tiles) });
+  const kit = new Kit(o.name || 'pavilion', { tileKey: tileKeyOf(o.tiles), close });
   const shape = o.shape || 'square';
   const N = SIDES[shape] || 4;
   const size = o.size ?? 4;

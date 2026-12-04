@@ -290,6 +290,46 @@ export class SprayBuilder {
     }
   }
 
+  /**
+   * r7 近景补充（只给离近景机位近的水流，单独成一个网格、只在近景显示）：
+   * 沿程甩出的细水珠更多、出现得更早（水柱不再是一根光滑的线）；落点溅起的水珠更多、更高，
+   * 落点外再撒一圈碎沫，水面上读得出"水砸进池里"。不改 addJet 的粒子与随机序列。
+   */
+  addJetNear(J, rng, density = 1) {
+    const flight = (p0y, v, lvl) => { const a = 0.5 * G, b = -v[1], c = lvl - p0y; const d = b * b - 4 * a * c; return d < 0 ? 0.3 : (-b + Math.sqrt(d)) / (2 * a); };
+    const spd = Math.hypot(...J.v0);
+    const big = J.kind === 'vertical' || J.kind === 'tier';
+    const lvlC = J.kind === 'tier' ? J.lipY : J.level;
+    const jit = (v, a) => { const m = Math.hypot(...v); return [v[0] + rng.gauss(0, a) * m, v[1] + rng.gauss(0, a * 0.6) * m, v[2] + rng.gauss(0, a) * m]; };
+    // 沿程水珠：从喷口不远处就开始零星甩出，后半程渐密
+    const nD = Math.round(Math.min(900, big ? 60 + 50 * J.height : 40 + 30 * spd * J.T) * density);
+    for (let i = 0; i < nD; i++) {
+      const src = J.kind === 'spray' ? J.subs[i % J.subs.length].v0 : J.v0;
+      const v = jit(src, big ? 0.03 : 0.028);
+      const T = flight(J.p0[1], v, lvlC);
+      const st = Math.sqrt(rng.random()) * 0.75 + 0.12;
+      this.add({ pos: J.p0, vel: v, size: rng.range(0.0025, 0.006), life: T, phase: rng.random(), seed: rng.random(), kind: 0, vis: [st, 0.985], density: rng.range(0.35, 0.8) });
+    }
+    if (J.hit && !J.hitFoam) return;
+    // 落点：溅起的水珠（更多、略高）+ 一圈碎沫
+    const L = J.kind === 'spray' ? null : J.land;
+    if (!L) return;
+    const impactV = Math.sqrt(2 * G * Math.max(0.2, (big ? J.height : 0) + J.p0[1] - J.level));
+    const nS = Math.round((14 + impactV * 4) * density);
+    for (let i = 0; i < nS; i++) {
+      const vy = rng.range(0.5, 1.0) * Math.min(3.0, 0.3 * impactV + 0.5);
+      const a = rng.random() * Math.PI * 2, vh = rng.range(0.1, 0.5) * vy;
+      this.add({ pos: [L[0] + rng.gauss(0, 0.025), L[1], L[2] + rng.gauss(0, 0.025)], vel: [Math.cos(a) * vh, vy, Math.sin(a) * vh], size: rng.range(0.004, 0.011), life: (2 * vy) / G, phase: rng.random(), seed: rng.random(), kind: 3, vis: [0.02, 0.97], density: rng.range(0.45, 0.9) });
+    }
+    if (J.outline && sdPolygon(L[0], L[2], J.outline) > -0.05) return;
+    if (J.hit) return;
+    const fr = (0.12 + 0.03 * impactV) * (big ? 1.5 : 1);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + rng.range(-0.5, 0.5), rr = fr * rng.range(1.0, 1.8);
+      this.add({ pos: [L[0] + Math.cos(a) * rr, J.level + 0.013, L[2] + Math.sin(a) * rr], vel: [Math.cos(a) * 0.06, 0, Math.sin(a) * 0.06], size: fr * rng.range(0.5, 0.9), life: rng.range(2.5, 4.5), phase: rng.random(), seed: rng.random(), kind: 4, vis: [0, 1], density: rng.range(0.3, 0.5), gravity: 0 });
+    }
+  }
+
   build() {
     const n = this.items.length;
     if (!n) return null;

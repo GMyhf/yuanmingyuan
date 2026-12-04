@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { VegSystem } from '../vegetation/instances.js';
 import { buildLibrary } from '../vegetation/library.js';
-import { WIND } from '../materials/foliage.js';
+import { WIND, BARK_NEAR } from '../materials/foliage.js';
 import { RNG } from '../core/rng.js';
 import { ATMO } from '../core/atmosphere.js';
 
@@ -16,7 +16,8 @@ function hookSystem(engine, sys) {
   if (engine.params.get('vegNoAtmo')) ATMO.uAtmoEnabled.value = 0;
   if (engine.params.get('vegLod')) sys.forceLod = Number(engine.params.get('vegLod'));
   engine.add(sys.group);
-  engine.onShot(() => {
+  engine.onShot((shot) => {
+    BARK_NEAR.value = shot && shot.close ? 1 : 0;   // 第 7 轮：近景镜头的树皮近看细节
     sys.resetHistory();
     const s = sys.update(engine.camera);
     console.log(`[vegetation] shot LOD: drawn ${s.drawn}/${s.instances} instances, ~${(s.tris / 1e6).toFixed(2)} M tris (LOD scale ${s.lodScale}), ${s.updateMs} ms`);

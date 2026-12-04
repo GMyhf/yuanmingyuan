@@ -36,7 +36,7 @@ export function blockSDF(seed, o = {}) {
     const corner = (Math.abs(nx) * hx + Math.abs(ny) * hy + Math.abs(nz) * hz) / l;
     add(nx, ny, nz, corner * (qing ? 0.70 + 0.22 * R() : 0.58 + 0.25 * R()));
   }
-  const k = qing ? Math.min(hy, 0.1) * 0.55 : 0.016;   // 棱角圆滑程度（青石水蚀圆棱）
+  const k = (qing ? Math.min(hy, 0.1) * 0.55 : 0.016) * (o.round ?? 1);   // 棱角圆滑程度（青石水蚀圆棱）；o.round：第 7 轮近景精模用 < 1 的棱更清楚
   // 阶状缺口（黄石）：在某条上棱处挖去一块，形成台阶/折带
   const notches = [];
   const nN = qing ? (R() < 0.3 ? 1 : 0) : (R() < 0.75 ? 1 : 0) + (R() < 0.35 ? 1 : 0);

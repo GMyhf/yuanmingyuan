@@ -222,6 +222,7 @@ export function buildPlaques(slots) {
   const texts = [];
   const list = slots.slice(0, COLS * ROWS * 3);
   const F = new PB(), Fr = new PB();
+  const boards = []; // 第 7 轮：各边板的局部四角、uv、世界矩阵（近景浮雕用）
   list.forEach((s, i) => {
     const text = plaqueText(s, i);
     texts.push(text);
@@ -284,7 +285,9 @@ export function buildPlaques(slots) {
       let us = [uA, uA + ui, uA + span - ui, uA + span];
       if (flip) us = us.map((u) => 2 * uA + span - u);
       const vO = flip ? bvI : bvO, vI = flip ? bvO : bvI;
-      quadL(F, [o0, i0, i1, o1], [[us[0], vO], [us[1], vI], [us[2], vI], [us[3], vO]]);
+      const uv = [[us[0], vO], [us[1], vI], [us[2], vI], [us[3], vO]];
+      quadL(F, [o0, i0, i1, o1], uv);
+      boards.push({ q: [o0, i0, i1, o1], uv, m, len, fw, pos: s.pos });
     };
     board([-ow, oh, zO], [-iw0, ih0, zI], [iw0, ih0, zI], [ow, oh, zO], w, 0);
     board([ow, oh, zO], [iw0, ih0, zI], [iw0, -ih0, zI], [ow, -oh, zO], h, 1);
@@ -306,5 +309,81 @@ export function buildPlaques(slots) {
   const mr = new THREE.Mesh(Fr.build(), paint());
   mr.name = 'props-plaque-frame';
   for (const o of [mf, mr]) { o.castShadow = true; o.receiveShadow = true; group.add(o); }
-  return { group, count: list.length, tris: F.tris + Fr.tris, texts, canvas };
+  return { group, count: list.length, tris: F.tris + Fr.tris, texts, canvas, boards, fieldMat };
+}
+
+/**
+ * 第 7 轮：近景云龙 / 回纹边板的真浮雕。把纹带图集里的金色遮罩当高度（贴金纹样凸起约 6 mm，地子不动），
+ * 对 filter(board) 为真的边板逐块生成约 4 mm 一格的位移网格，盖在平边板上（抬 1 mm 防闪烁），共用匾心材质。
+ * 返回 Mesh（默认隐藏，由调用方只在近景机位显示）或 null。
+ */
+export function buildPlaqueRelief(P, filter) {
+  const list = (P.boards || []).filter(filter);
+  if (!list.length || !P.canvas) return null;
+  // 高度图只算一次（多组浮雕共用；避免重复 getImageData 读回）
+  const W = AS, Hh = BH * 2, y0 = BAND_DRAGON;
+  const hm = P._reliefHM ||= (() => {
+    const img = P.canvas.getContext('2d').getImageData(0, y0, AS, BH * 2).data;
+    // 金色遮罩（sRGB 下 r − b），轻度模糊后作高度
+    const raw = new Float32Array(W * Hh);
+    for (let i = 0; i < W * Hh; i++) { const d = img[i * 4] - img[i * 4 + 2]; raw[i] = Math.min(1, Math.max(0, (d - 85) / 45)); } // 朱地（r−b≈65）、蓝地都不算
+    const out = new Float32Array(W * Hh);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      let a = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = (x + dx + W) % W;
+        if (yy < 0 || yy >= Hh) continue;
+        a += raw[yy * W + xx] * (dx || dy ? 1 : 2); n += dx || dy ? 1 : 2;
+      }
+      out[y * W + x] = a / n;
+    }
+    return out;
+  })();
+  const height = (u, v) => {
+    const px = u * AS - 0.5, py = (1 - v) * AS - y0 - 0.5;
+    const x0 = Math.floor(px), yy0 = Math.floor(py), fx = px - x0, fy = py - yy0;
+    const g = (x, y) => hm[Math.min(Hh - 1, Math.max(0, y)) * W + ((x % W) + W) % W];
+    return (g(x0, yy0) * (1 - fx) + g(x0 + 1, yy0) * fx) * (1 - fy) + (g(x0, yy0 + 1) * (1 - fx) + g(x0 + 1, yy0 + 1) * fx) * fy;
+  };
+  const B = new PB();
+  B.set({ col: [1, 1, 1], ao: 1 });
+  const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const lerp2 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  for (const bd of list) {
+    const [o0, i0, i1, o1] = bd.q, uv = bd.uv;
+    const nu = Math.min(800, Math.ceil(bd.len / 0.005)), nv = Math.max(16, Math.ceil(bd.fw / 0.006));
+    // 板面法线（局部）：o0→o1 × o0→i0
+    const e1 = new THREE.Vector3(...o1).sub(new THREE.Vector3(...o0)), e2 = new THREE.Vector3(...i0).sub(new THREE.Vector3(...o0));
+    const n = new THREE.Vector3().crossVectors(e2, e1).normalize();
+    if (n.z < 0) n.multiplyScalar(-1);
+    const Pz = [], Uv = [], I = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const a = i / nu, b = j / nv;
+      const p = lerp3(lerp3(o0, o1, a), lerp3(i0, i1, a), b);
+      const t = lerp2(lerp2(uv[0], uv[3], a), lerp2(uv[1], uv[2], a), b);
+      const h = 0.001 + 0.006 * height(t[0], t[1]);
+      Pz.push(p[0] + n.x * h, p[1] + n.y * h, p[2] + n.z * h); Uv.push(t[0], t[1]);
+    }
+    const row = nu + 1;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * row + i; I.push(a, a + 1, a + row + 1, a, a + row + 1, a + row); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(Pz, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(Uv, 2));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    // 绕序：法线应与板面法线同向
+    const nn = g.attributes.normal;
+    const mid = Math.floor(nn.count / 2);
+    if (nn.getX(mid) * n.x + nn.getY(mid) * n.y + nn.getZ(mid) * n.z < 0) {
+      const ix = g.index.array; for (let k = 0; k < ix.length; k += 3) { const t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; }
+      g.computeVertexNormals();
+    }
+    B.add(g, bd.m);
+  }
+  const mesh = new THREE.Mesh(B.build(), P.fieldMat);
+  mesh.name = 'props-plaque-relief';
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.visible = false;
+  mesh.userData.tris = B.tris;
+  return mesh;
 }

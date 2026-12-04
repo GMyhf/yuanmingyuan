@@ -233,5 +233,69 @@ export function buildWillow(seed) {
     emitCore(blob, 7, [5, 4], 1.4, new RNG('w3' + seed), 0.9, 0.3);
     lods.push({ bark: bark.build(), blob: blob.build(), tris: bark.triangles + blob.triangles });
   }
-  return { H, R, lods };
+  /**
+   * 第 7 轮：近景精模（L0 之上的一级，只在近景镜头 12 起、树占画面高度近半时由 VegSystem 换上；首次用到时才生成）。
+   * 每条柳丝拆成 2 根真实的下垂细枝（2–3 mm 粗的三棱管），枝上每 4–5 cm 互生一片披针形柳叶（长 9–13 cm、宽 1.2–1.7 cm，
+   * 中脉微折成 V 形），叶尖朝下、斜向外。与 LOD0 用同一组挂点和柳丝中心线，换档时冠形不跳。
+   */
+  function buildNear() {
+    const bark = new GeoBuilder(), card = new GeoBuilder();
+    emitWood(bark, 3, [14, 9, 6, 5], 0.008);
+    const rC = new RNG('w0' + seed);
+    emitCore(new GeoBuilder(), 6, [8, 6], 0.5, rC);   // 只为与 LOD0 同步随机流；近景不要冠内暗色叶团（近看是一个个暗球）
+    const list = strands(640, rC, 0.62);
+    const rN = new RNG('wNear' + seed);
+    const pr = stripRect(WILLOW.patch, 0.08);
+    const tmp = [0, 0, 0];
+    for (const s of list) {
+      const m = s.pts.length - 1;
+      const nf = (p, t) => v3.norm(v3.add(v3.mul(bentAt(p), 0.5), v3.add(v3.mul(s.radial, 0.6), [0, 0.15 - 0.2 * t, 0])));
+      for (let tw = 0; tw < 2; tw++) {
+        const off = (tw ? 0.28 : -0.28) * rN.range(0.6, 1.2);
+        const jx = rN.range(-0.04, 0.04), jz = rN.range(-0.04, 0.04);
+        const pts = s.pts.map((p, k) => [p[0] + s.side[k][0] * s.w[k] * off + jx * k / m, p[1], p[2] + s.side[k][2] * s.w[k] * off + jz * k / m]);
+        // 细枝：上段略粗，末梢收细
+        addTube(bark, pts, pts.map((_, k) => lerp(0.0032, 0.0012, k / m)), {
+          radial: 3, cap: false, seed: tw,
+          fol: (t) => [clamp(s.ao, 0.35, 1), 0, 0.5, 0.5 + 1.5 * t],
+        });
+        // 沿弧长取叶位
+        const segL = [];
+        let total = 0;
+        for (let k = 0; k < m; k++) { const l = v3.len(v3.sub(pts[k + 1], pts[k])); segL.push(l); total += l; }
+        const step = rN.range(0.04, 0.05);
+        let side = rN.chance(0.5) ? 1 : -1, phase = rN.random() * 6.28;
+        for (let a = total * rN.range(0.06, 0.14); a < total - 0.03; a += step * rN.range(0.8, 1.2)) {
+          let k = 0, acc = 0;
+          while (k < m - 1 && acc + segL[k] < a) { acc += segL[k]; k++; }
+          const f = clamp((a - acc) / segL[k], 0, 1), t = (k + f) / m;
+          const P = v3.add(pts[k], v3.mul(v3.sub(pts[k + 1], pts[k]), f));
+          const T = v3.norm(v3.sub(pts[k + 1], pts[k]));
+          // 互生：叶在细枝周围螺旋排列，偏向外侧（向光）
+          phase += 2.4; side = -side;
+          const around = v3.norm(v3.add(rotAxis(perp(T), T, phase), v3.mul(s.radial, 0.8)));
+          const ang = rN.range(0.35, 0.75);
+          const dir = v3.norm(v3.add(v3.mul(T, Math.cos(ang)), v3.mul(around, Math.sin(ang))));
+          const L = rN.range(0.09, 0.13) * (0.75 + 0.25 * Math.min(1, t * 3)), W = L * rN.range(0.12, 0.15);
+          const wAx = v3.norm(v3.cross(dir, around));
+          const fold = v3.mul(around, W * 0.18);
+          const B = P, Tp = v3.mad(P, dir, L);
+          const mid = v3.mad(P, dir, L * 0.42);
+          const mL = v3.add(v3.mad(mid, wAx, W * 0.5), fold), mR = v3.add(v3.mad(mid, wAx, -W * 0.5), fold);
+          const n0 = nf(P, t);
+          const fl = [clamp(s.ao * (0.75 + 0.25 * (1 - t)), 0.08, 1), 0.35 + 0.65 * t, s.rnd, 0.5 + 1.5 * t];
+          const u0 = lerp(pr[0], pr[2], rN.random()), vv = lerp(pr[1], pr[3], rN.random());
+          const du = (pr[2] - pr[0]) * 0.04;
+          const i0 = card.v(B[0], B[1], B[2], n0[0], n0[1], n0[2], u0, vv, ...fl);
+          const i1 = card.v(mL[0], mL[1], mL[2], n0[0], n0[1], n0[2], u0 + du, vv + du, ...fl);
+          const i2 = card.v(Tp[0], Tp[1], Tp[2], n0[0], n0[1], n0[2], u0, vv + 2 * du, fl[0], fl[1], fl[2], fl[3] + 0.1);
+          const i3 = card.v(mR[0], mR[1], mR[2], n0[0], n0[1], n0[2], u0 - du, vv + du, ...fl);
+          card.tri(i0, i1, i2); card.tri(i0, i2, i3);
+          tmp[0] = 0;
+        }
+      }
+    }
+    return { bark: bark.build(), card: card.build(), tris: bark.triangles + card.triangles };
+  }
+  return { H, R, lods, buildNear };
 }

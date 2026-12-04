@@ -58,6 +58,95 @@ export function marble() {
   });
 }
 
+/**
+ * 第 7 轮（近景镜头 16 画舫望蓬岛，COMPOSITION §9.1）：码头石作的近景材质。只给近景精模（closeup.js）用，
+ * 由距离 LOD 在离 CLOSE_SHOTS 机位附近时才显示，镜头 1–11 用的仍是上面的 marble() 原实例。
+ * 共享汉白玉的近景法线是两层噪声凹凸（7 cm 麻点 + 45 cm 起伏），在 30–40 m 处读成"锤过的铁皮 / 海绵"。这里：
+ *   - 两层凹凸都压到很弱（石面是剁斧后磨平的平面，只留极轻的起伏）；
+ *   - 边沿磕损：几何上 aux.y（edge）= 1 的棱角附近，按噪声出成片的小凹坑（法线）与发灰的旧茬口（颜色）；
+ *   - 踏面磨损：aux.w ∈ [9, 10) 是本模块近景石作的标记，fract(aux.w) = 磨损量（踏跺中部大、两侧小）：
+ *     磨损处更亮、更光、污渍和地衣被磨掉；
+ *   - 每块石头的色差由 aux.x（cav，逐块随机）带出；雨痕、铁锈黄斑加重（共享参数 heavy / ochre / streaks）。
+ * 水线湿痕、苔线与原实例相同（withWaterline）。
+ */
+const FH_NEAR_COLOR = /* glsl */`
+  {
+    float fnW = aux.w;
+    float fnTag = step(8.95, fnW) * (1.0 - step(10.0, fnW));
+    float fnWear = fnTag * fract(fnW);
+    float fnUp = smoothstep(0.75, 0.97, n.y);
+    vec3 fnC = diffuseColor.rgb;
+    // 踏面磨损：中部磨亮磨光（去掉地衣点、积尘），磨损的边缘留一圈淡淡的灰
+    float fnPol = fnWear * fnUp;
+    vec3 fnClean = vec3(0.66, 0.63, 0.575) * uMTint * (0.94 + 0.08 * M.x);
+    fnC = mix(fnC, fnClean, clamp(fnPol * 1.3, 0.0, 0.85));
+    // 边沿磕损：成片的小缺口（与法线同一噪声），茬口里积灰偏暗，茬口外沿是新一些的白
+    vec4 fnK = cgN4(cgP * 9.0 + 3.7);
+    float fnChip = smoothstep(0.68, 0.8, fnK.y) * edge;
+    fnC = mix(fnC, fnC * vec3(0.78, 0.76, 0.72), fnChip * 0.45);
+    fnC = mix(fnC, fnC * 1.06, (1.0 - fnChip) * edge * 0.5);
+    // 立面雨痕：上沿下来的细长深色流痕（4–8 cm 宽、长短不一），与踏面无关
+    vec4 fnS = cgN4(vec3(cgP.x * 11.0 + cgP.z * 11.0, cgP.y * 0.9, cgP.z * 3.0 - cgP.x * 3.0) + 17.0);
+    float fnRun = smoothstep(0.66, 0.86, fnS.x) * (0.5 + 0.5 * fnS.y) * vert * (1.0 - fnTag);
+    fnC = mix(fnC, fnC * vec3(0.66, 0.64, 0.6), fnRun * 0.55);
+    // 水线（近景加重，§8 镜头 4 第 2 条）：常水位以上 0.25–0.45 m 一道清楚的湿痕上沿，紧贴水面一条深绿苔线，
+    // 湿痕里竖向的渗流。随后原有的水线处理再叠一层。
+    vec4 fnQ = cgN4(vec3(cgP.x * 1.7 + cgP.z * 1.3, 2.0, cgP.z * 1.7 - cgP.x * 0.9));
+    float fnTop = 0.3 + 0.12 * fnQ.x + 0.05 * fnK.z;
+    float fnWet = (1.0 - smoothstep(fnTop - 0.03, fnTop + 0.02, cgP.y)) * mix(0.55, 1.0, vert);
+    fnC = mix(fnC, fnC * vec3(0.62, 0.62, 0.56), fnWet);
+    float fnMoss = (1.0 - smoothstep(0.03, 0.1 + 0.06 * fnQ.y, abs(cgP.y - 0.06))) * smoothstep(0.3, 0.6, fnQ.z + 0.3 * fnK.w);
+    fnC = mix(fnC, vec3(0.05, 0.075, 0.035), fnMoss * 0.75 * vert);
+    diffuseColor.rgb = fnC;
+  }
+`;
+const FH_NEAR_ROUGH = /* glsl */`
+  {
+    float fnW = vCgAux.w;
+    float fnWear = step(8.95, fnW) * (1.0 - step(10.0, fnW)) * fract(fnW) * smoothstep(0.75, 0.97, cgN.y);
+    roughnessFactor = mix(roughnessFactor, 0.3, fnWear * 0.8);
+  }
+`;
+const FH_NEAR_NORMAL = /* glsl */`
+  {
+    // 边沿磕损的小凹坑（只在棱角 aux.y > 0 处）
+    float fnE = clamp(vCgAux.y, 0.0, 1.0);
+    if (fnE > 0.02) {
+      vec3 q = cgP * 9.0 + 3.7;
+      float k0 = cgN4(q).y, kx = cgN4(q + vec3(0.2, 0.0, 0.0)).y, ky = cgN4(q + vec3(0.0, 0.2, 0.0)).y, kz = cgN4(q + vec3(0.0, 0.0, 0.2)).y;
+      float m = smoothstep(0.66, 0.8, k0) * fnE;
+      vec3 g = vec3(kx - k0, ky - k0, kz - k0) / 0.2;
+      cgBump += (g - cgN * dot(g, cgN)) * m * 0.5;
+    }
+  }
+`;
+export function marbleNear() {
+  return cached('fuhai:marbleNear', () => {
+    const m = marbleMaterial({
+      variant: 'polished', tint: 0xe4dfd3, seed: 3,
+      overrides: { weather: 0.65, lichen: 0.14, moss: 0.05, streaks: 0.8, warmth: 0.2, rough: 0.58, polish: 0.2, veins: 0.5, chips: 0.4, ochre: 0.22, heavy: 0.1 },
+    });
+    m.name = 'fuhaiMarbleNear';
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = function (shader, renderer) {
+      prev.call(this, shader, renderer);
+      let fs = shader.fragmentShader;
+      // 压掉共享汉白玉的两层噪声凹凸（麻点 ×0.12、大起伏 ×0.15）
+      fs = fs.replace('vec3 bump = g * (0.05 + 0.12 * pit) * fHi + g2 * 0.04 * fMid * (0.4 + uMP.x);',
+        'vec3 bump = g * (0.05 + 0.12 * pit) * fHi * 0.12 + g2 * 0.04 * fMid * (0.4 + uMP.x) * 0.15;');
+      const mark = 'diffuseColor.a = 1.0;';
+      fs = fs.replace(mark, FH_NEAR_COLOR + mark);
+      const nl = 'normal = normalize( normal + ( viewMatrix * vec4( cgBump, 0.0 ) ).xyz );';
+      fs = fs.replace(nl, FH_NEAR_NORMAL + nl);
+      fs = fs.replace('roughnessFactor = clamp(r, 0.18, 0.98);\n  }', 'roughnessFactor = clamp(r, 0.18, 0.98);\n  }\n' + FH_NEAR_ROUGH);
+      shader.fragmentShader = fs;
+    };
+    m.userData.shaderKey = 'marble|fhNear2';
+    m.customProgramCacheKey = () => 'marble|fhNear2';
+    return withWaterline(m);
+  });
+}
+
 /** 在共享汉白玉着色末尾插入水线处理（只影响该实例；程序缓存键随之区分） */
 function withWaterline(m) {
   const prev = m.onBeforeCompile;

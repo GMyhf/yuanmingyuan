@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { planChunks, neighborFactors } from './lod.js';
 import { buildChunk } from './chunks.js';
-import { SHOTS } from '../world/shots.js';
+import { SHOTS, CLOSE_SHOTS } from '../world/shots.js';
 import { backFacingSubset } from '../core/shadowcull.js';
 
 const BUCKET = 512;
@@ -102,7 +102,8 @@ export function installShotLOD(engine, unionRoot, mat, planOpts) {
     return g;
   };
   engine.onShot((shot) => {
-    const base = SHOTS.find((s) => String(s.id) === String(shot.id));
+    // landscape r7：近景镜头 12 起（CLOSE_SHOTS）也按本镜头单独规划地块；并集网格仍只按 SHOTS（1–11 不变）
+    const base = SHOTS.find((s) => String(s.id) === String(shot.id)) || CLOSE_SHOTS.find((s) => String(s.id) === String(shot.id));
     const same = base && base.pos.every((v, i) => Math.abs(v - shot.pos[i]) < 1e-3) && base.target.every((v, i) => Math.abs(v - shot.target[i]) < 1e-3);
     if (!same) { show(null); return; }
     let g = sets.get(base.id);

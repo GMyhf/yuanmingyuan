@@ -16,6 +16,9 @@
 import * as THREE from 'three';
 import { proceduralMaterial, col } from '../core/materials.js';
 
+/** 第 7 轮：近景镜头（shots.js CLOSE_SHOTS）打开树皮近看细节；vegetation 模块按镜头设 0/1 */
+export const BARK_NEAR = { value: 0 };
+
 export const WIND = {
   uWindTime: { value: 0 },
   uWindAmp: { value: 1 },
@@ -359,13 +362,25 @@ uniform vec2 uBarkScale;
 uniform float uPlates;
 uniform float uPatchy;
 uniform float uNodes;
+uniform float uBarkNear;   // 第 7 轮：近景镜头 = 1（树皮近看细节），其余 = 0（画面不变）
 float vgBarkH(vec2 b){
   // b.x around (m), b.y along (m)
+  // 第 7 轮近景：树皮块域扭曲（不再是规则的六边形格），块内再分小鳞片、片缘层层翘起、细纤维与横裂
+  vec2 b0 = b;
+  if (uBarkNear > 0.5) b += vec2(cgVnoise2(b * vec2(2.3, 1.1)) - 0.5, cgVnoise2(b * vec2(1.6, 0.9) + 5.0) - 0.5) * vec2(1.0 / uBarkScale.x, 1.0 / uBarkScale.y) * 1.1;
   vec3 v = cgVoronoi2(vec2(b.x * uBarkScale.x, b.y * uBarkScale.y));
   float crack = smoothstep(0.02, 0.22, v.y - v.x);             // plate edges
   float fib = cgVnoise2(vec2(b.x * 38.0, b.y * 4.0));           // long fibres
   float stri = cgVnoise2(vec2(b.x * 14.0 + cgVnoise2(b * 3.0) * 2.0, b.y * 0.9));
   float h = mix(stri, crack, uPlates) * 0.75 + fib * 0.25;
+  if (uBarkNear > 0.5) {
+    vec3 v2 = cgVoronoi2(vec2(b.x * uBarkScale.x * 2.6, b.y * uBarkScale.y * 2.1) + 3.1);
+    float sub = smoothstep(0.01, 0.1, v2.y - v2.x);
+    float layer = fract((v.y - v.x) * 9.0 + v.z * 3.0);           // 片缘的层层剥落台阶
+    float flake = cgVnoise2(b0 * vec2(90.0, 30.0)) * 0.6 + cgVnoise2(b0 * vec2(200.0, 60.0)) * 0.4;
+    float xcrk = 1.0 - smoothstep(0.0, 0.12, abs(cgVnoise2(vec2(b0.x * 6.0, b0.y * 26.0)) - 0.5));
+    h = h * mix(1.0, 0.72 + 0.28 * sub, uPlates) + 0.05 * (layer - 0.5) * crack * uPlates + 0.1 * (flake - 0.5) - 0.06 * xcrk * (1.0 - uPlates);
+  }
   return h;
 }
 `;
@@ -431,6 +446,7 @@ export function barkMaterial(species) {
       uLichen: { value: srgbVec(b.lichen) },
       uBarkScale: { value: new THREE.Vector2(...b.scale) }, uPlates: { value: b.plates },
       uPatchy: { value: b.patchy || 0 }, uNodes: { value: b.nodes || 0 },
+      uBarkNear: BARK_NEAR,
     },
     vertexHead: VERT_HEAD,
     vertexPre: VERT_WIND,

@@ -22,11 +22,29 @@ export const SHOTS = [
   { id: 11, name: '全园鸟瞰', ref: null, pos: [2480, 420, -560], target: [1600, 210, -180], fov: 45 }, // director r4：采纳 changchun，机位南移，绮春园入画左侧，三园同框
 ];
 
+// ---------------------------------------------------------------- 第 7 轮：人眼高度近景（director r7）
+// 标杆是 athenaion 展示图：低机位、前景压一个近物（占画面边缘 10–30%）+ 中景主体 + 远景，近处材质要经得起 4K 近看。
+// 单独成表、不并入 SHOTS：各模块按 SHOTS 做的镜头保护、散布密度（植被避让、驳岸点石概率等）会改变随机序列，
+// 并进来会让镜头 1–11 的树、石整体重排（实测镜头 3 岛上树全变）。各模块的距离 LOD 需要近景精模时显式引用
+// CLOSE_SHOTS（或 ALL_SHOTS），只加精模、不改散布。见 docs/COMPOSITION.md §9。
+export const CLOSE_SHOTS = [
+  { id: 12, name: '荷塘望九州清晏', ref: null, close: true, pos: [58, 0.9, 276], target: [8, 6, 228], fov: 45 }, // 前景立叶荷 + 中景九州清晏南岸殿宇与西侧拱桥 + 远景岛上林冠
+  { id: 13, name: '勤政亲贤游廊', ref: null, close: true, pos: [108, 2.9, 476], target: [44, 2.6, 476], fov: 50 }, // 廊内一点透视：近处廊柱、坐凳栏杆、梁枋彩画 + 中景重复的柱列 + 尽头院墙与林
+  { id: 14, name: '叠石拱桥', ref: null, close: true, pos: [-82, 0.9, 247], target: [-105, 3, 236], fov: 45 }, // 贴水面：左前景驳岸叠石 + 中景单孔石拱桥与倒影 + 右上垂柳、远景岛林
+  { id: 15, name: '正大光明铜鹤', ref: null, close: true, pos: [-16, 4.3, 486.5], target: [-2, 8.8, 474], fov: 45 }, // 月台上：左下铜鹤、铜鼎作前景 + 正大光明殿前檐斗拱彩画、匾额 + 东侧林冠（阶段 B：target 10→8.8，俯仰低约 3.6°，props 换精模后铜鹤身体被下框切掉，压低后连腿入画，天空从约 40% 收到约 30%）
+  { id: 16, name: '画舫望蓬岛', ref: null, close: true, pos: [806, 1.1, 1], target: [812, 7, -40], fov: 42 }, // 水面：左下小舟船头 + 中景蓬岛南码头踏跺、栏杆、石灯与主殿 + 岛上林冠
+  { id: 17, name: '海晏堂兽首', ref: null, close: true, pos: [1528.5, 4.2, -558], target: [1549, 7.5, -578], fov: 45 }, // 北侧兽首一列与螺壳、栏杆作前景 + 海晏堂西立面 + 左侧林带
+  { id: 18, name: '大水法石作', ref: null, close: true, pos: [1696, 2.6, -578], target: [1712, 7.5, -606], fov: 45 }, // 西侧花盆台上的修剪松作前景 + 大水法石龛、水柱 + 远瀛观顶
+  { id: 19, name: '万花阵', ref: null, close: true, pos: [1326, 3.0, -630], target: [1326, 4.6, -684], fov: 45 }, // 南入口：近处迷宫矮墙墙顶作前景 + 中轴甬路、修剪树 + 中心圆亭 + 林带
+];
+/** 全部镜头（1–11 + 近景 12 起）：按 id 取镜头、渲染、调色用这个 */
+export const ALL_SHOTS = [...SHOTS, ...CLOSE_SHOTS];
+
 // 开发用（director）：URL 参数 camN=px,py,pz,tx,ty,tz[,fov] 临时覆盖镜头 N 的机位，便于反求相机时一次构建试多个镜头。
 // 例：--params "cam4=853,102,63,822,3,-106,34"。node 端（无 location）不生效。
 {
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  if (q) for (const s of SHOTS) {
+  if (q) for (const s of ALL_SHOTS) {
     const v = q.get('cam' + s.id);
     if (!v) continue;
     const n = v.split(',').map(Number);

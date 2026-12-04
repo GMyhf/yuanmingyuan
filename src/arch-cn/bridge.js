@@ -4,6 +4,7 @@ import { Kit } from './kit.js';
 import { balustrade, PI } from './parts.js';
 import { box, extrudeXY, sweep, clamp, lerp } from './geom.js';
 import { asRng } from './hall.js';
+import { taoshouMesh } from './beasts.js';
 import { woodRailing } from './joinery.js';
 
 /**
@@ -19,10 +20,17 @@ import { woodRailing } from './joinery.js';
  * @returns {THREE.Group} userData.footprint = { path, width }
  */
 export function buildBridge(o = {}) {
+  // 第 7 轮：近景精模（o.close: true）——撞券错缝分块、券脸放射缝、拱腹纵横缝、拱顶吸水兽。
+  // 拱桥不自动挂 closeRebuild：九州的拱桥由 jiuzhou/closeup.js 另做券石、吸水兽与水渍贴皮（贴在原桥身外），
+  // 调用方还会改原模型的 aux（做旧），自动重建的精模对不上；需要时显式传 close: true。
+  return bridgeBody({ ...o, close: o.close === true });
+}
+function bridgeBody(o) {
+  const close = o.close === true;
   const type = o.type || 'arch1';
   const det = o.detail ?? 1;
   void asRng(o.rng ?? o.seed, 'bridge');
-  const kit = new Kit(o.name || 'bridge', {});
+  const kit = new Kit(o.name || 'bridge', { close });
   const mk = o.material === 'bluestone' ? 'bluestone' : 'marble';
   const st = kit.mb(mk);
   const wY = o.waterY ?? -1.2;
@@ -60,6 +68,7 @@ export function buildBridge(o = {}) {
       sweep(st, pts, [[-0.22, -0.04], [0.22, -0.04], [0.22, 0.04], [-0.22, 0.04]], { up: [0, 0, s], caps: true, aux: [0.15, 0.7, 0.4, 0] });
       box(st, [xc - 0.25, ys + r - 0.05, s * W / 2 - 0.1], [xc + 0.25, ys + r + 0.5, s * W / 2 + 0.15], { aux: [0.2, 0.6, 0.3, 0] });
     }
+    if (close) bridgeJoints(kit, { outline, arches, W, L, ys, yb, deckY, st });
     // 桥面铺装（条石，略高出）+ 仰天石（桥面两侧压边）
     for (const s of [-1, 1]) {
       const pts = []; for (let k = 0; k <= nd; k++) { const x = -L / 2 + (k / nd) * L; pts.push([x, deckY(x), s * (W / 2 - 0.15)]); }
@@ -186,4 +195,92 @@ export function buildPavingPath(points, o = {}) {
   g.userData.footprint = { path: points, width: w + 0.3 };
   g.userData.kind = 'path';
   return g;
+}
+
+// ------------------------------------------------------------------ 第 7 轮近景精模：石作分缝与吸水兽
+function inPoly(pts, x, y) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+/**
+ * 拱桥近景：撞券（拱肩）墙面按 0.42 m 一层错缝分块、券脸石按约 0.45 m 弧长放射分缝、券洞内（拱腹）
+ * 顺券纵缝与错缝横缝；缝是贴在石面外 4 mm 的暗色窄条（'dark'，宽 1.6 cm）。拱顶券脸石上加吸水兽（套兽龙头，朝外）。
+ */
+function bridgeJoints(kit, b) {
+  const { outline, arches, W, L, ys, yb, deckY, st } = b;
+  const J = kit.mb('dark');
+  const jw = 0.008, off = 0.004, AUX = [0.6, 0, 0, 0];
+  const inRing = (x, y) => arches.some(([xc, r]) => { const d = Math.hypot(x - xc, y - ys); return y > ys - 0.01 && d < r + 0.46; });
+  const solid = (x, y) => inPoly(outline, x, y) && !inRing(x, y) && y < deckY(x) - 0.08;
+  for (const sz of [-1, 1]) {
+    const z = sz * (W / 2 + off);
+    const hq = (x0, y0, x1, y1) => { // 面上的窄条（x0,y0 → x1,y1）
+      const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * jw, ny = (dx / l) * jw;
+      const a = [x0 - nx, y0 - ny, z], bb = [x1 - nx, y1 - ny, z], c = [x1 + nx, y1 + ny, z], d = [x0 + nx, y0 + ny, z];
+      if (sz > 0) J.quad(a, bb, c, d, null, AUX); else J.quad(bb, a, d, c, null, AUX);
+    };
+    // 拱肩：水平层缝 + 错缝竖缝
+    const course = 0.42, step = 0.05;
+    let row = 0;
+    for (let y = yb + 0.3; y < deckY(0); y += course, row++) {
+      let x0 = null;
+      for (let x = -L / 2; x <= L / 2 + 1e-6; x += step) {
+        const ok = solid(x, y);
+        if (ok && x0 === null) x0 = x;
+        if ((!ok || x > L / 2 - step) && x0 !== null) { if (x - x0 > 0.2) hq(x0, y, x - step, y); x0 = null; }
+      }
+      const bl = 0.85, sh = (row % 2) * bl / 2;
+      for (let x = -L / 2 + sh; x < L / 2; x += bl) {
+        if (solid(x, y + 0.03) && solid(x, y + course - 0.03)) hq(x, y + 0.008, x, y + course - 0.008);
+      }
+    }
+    // 券脸石：放射缝
+    const zr = sz * (W / 2 + 0.03 + 0.04 + off);
+    for (const [xc, r] of arches) {
+      const n = Math.max(7, Math.round((PI * (r + 0.22)) / 0.45));
+      for (let k = 1; k < n; k++) {
+        const a = PI - (k / n) * PI, ca = Math.cos(a), sa = Math.sin(a);
+        const p0 = [xc + ca * (r - 0.0), ys + sa * r], p1 = [xc + ca * (r + 0.44), ys + sa * (r + 0.44)];
+        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy), nx = (-dy / l) * jw, ny = (dx / l) * jw;
+        const A = [p0[0] - nx, p0[1] - ny, zr], B = [p1[0] - nx, p1[1] - ny, zr], C = [p1[0] + nx, p1[1] + ny, zr], D = [p0[0] + nx, p0[1] + ny, zr];
+        if (sz > 0) J.quad(A, B, C, D, null, AUX); else J.quad(B, A, D, C, null, AUX);
+      }
+    }
+  }
+  // 拱腹：顺券纵缝（沿桥宽 z）+ 每 0.6 m 一道错缝横缝（沿券弧）
+  for (const [xc, r] of arches) {
+    const n = Math.max(7, Math.round((PI * r) / 0.42));
+    const rr = r - off;
+    const P = (a, z) => [xc + Math.cos(a) * rr, ys + Math.sin(a) * rr, z];
+    for (let k = 1; k < n; k++) {
+      const a = PI - (k / n) * PI, ca = Math.cos(a), sa = Math.sin(a);
+      const t = [-sa * jw, ca * jw, 0];   // 沿弧的切向半宽
+      const p0 = P(a, -W / 2), p1 = P(a, W / 2);
+      J.quad([p0[0] - t[0], p0[1] - t[1], p0[2]], [p1[0] - t[0], p1[1] - t[1], p1[2]], [p1[0] + t[0], p1[1] + t[1], p1[2]], [p0[0] + t[0], p0[1] + t[1], p0[2]], null, AUX);
+    }
+    const nz = Math.max(2, Math.round(W / 0.6));
+    for (let j = 1; j < nz; j++) {
+      const z = -W / 2 + (j / nz) * W;
+      for (let k = 0; k < n; k++) {
+        if ((k + j) % 2) continue;
+        const a0 = PI - (k / n) * PI, a1 = PI - ((k + 1) / n) * PI;
+        const m = 6;
+        for (let q = 0; q < m; q++) {
+          const aa = a0 + (a1 - a0) * (q / m), ab = a0 + (a1 - a0) * ((q + 1) / m);
+          const A = P(aa, z - jw), B = P(ab, z - jw), C = P(ab, z + jw), D = P(aa, z + jw);
+          J.quad(A, B, C, D, null, AUX);
+        }
+      }
+    }
+    // 吸水兽：拱顶券脸石外的龙头（套兽几何，朝外）
+    for (const sz of [-1, 1]) {
+      st.push(); st.translate(xc, ys + r + 0.18, sz * (W / 2 + 0.12)); if (sz < 0) st.rotateY(PI); st.scale(0.7);
+      st.merge(taoshouMesh(1));
+      st.pop();
+    }
+  }
 }

@@ -72,6 +72,74 @@ const NORMAL = /* glsl */ `
 `;
 const AO = /* glsl */ `cgAO = 1.0 - 0.6 * clamp(vCgAux.x, 0.0, 1.0);`;
 
+// ------------------------------------------------------------------ 第 7 轮：近景精模（close）
+// 人眼高度的近景镜头里柱子、坐凳占画面 10–30%：在原漆面之上再加
+//   断纹：一麻五灰地仗的漆皮开裂——立面以横向"蛇腹断"为主（裂缝沿水平方向、间距 1.5–3 cm，偶有竖向连缝），
+//         水平面为"龟背断"（多边形小块）；裂缝发暗、略凹（法线），按屏幕导数抗锯齿，远处自动淡出；
+//   剥落：成片断纹区里个别小块漆皮脱落，露出浅灰褐的灰地仗；
+//   柱根：aux.w ≥ 10 时 aux.w - 10 = 离柱脚高度（米），0.45 m 以下泼溅泥污、发暗发灰、更粗糙；
+//   顶面：积尘与磨亮（坐凳面中部更光滑）。
+const CLOSE_COLOR = /* glsl */ `
+  {
+    vec3 pc = cgP + uLP.w * 7.0;
+    float vert = 1.0 - abs(cgN.y);
+    float dist = length(cameraPosition - cgP);
+    float near = 1.0 - smoothstep(6.0, 30.0, dist);
+    // 断纹：立面横向蛇腹断（y 方向压缩的胞元），水平面龟背断
+    vec3 sc = mix(vec3(34.0, 34.0, 34.0), vec3(16.0, 58.0, 16.0), vert);
+    vec2 vo = cgVoronoi3(pc * sc);
+    float e = vo.y - vo.x;
+    float aa = fwidth(e) * 1.2 + 0.015;
+    float patchM = smoothstep(0.45, 0.7, cgN4(pc * 1.3 + 3.1).x) * (0.5 + 0.5 * smoothstep(0.35, 0.7, cgN4(pc * 4.1).y));
+    float crk = (1.0 - smoothstep(0.0, aa + 0.018, e)) * patchM * near;
+    // 剥落：断纹区内少数胞元整块脱落
+    float cid = cgHash13(floor(pc * sc * 0.5) + 0.37);
+    float flake = step(0.965, cid) * smoothstep(0.6, 0.85, patchM) * near * smoothstep(aa, aa + 0.08, e);
+    vec3 ground = vec3(0.17, 0.15, 0.12);
+    c = mix(c, ground * (0.8 + 0.3 * hi.x), flake * 0.85);
+    c *= 1.0 - 0.32 * crk;
+    // 柱根：泥污、磨损（aux.w = 10 + 高度）
+    if (vCgAux.w >= 9.5) {
+      float hb = vCgAux.w - 10.0;
+      float g = 1.0 - smoothstep(0.04, 0.5 + 0.12 * (mid.x - 0.5), hb);
+      float spl = smoothstep(0.45, 0.7, cgN4(pc * vec3(22.0, 6.0, 22.0)).z) * (1.0 - smoothstep(0.0, 0.32, hb));
+      vec3 mud = vec3(0.11, 0.095, 0.075);
+      c = mix(c, mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))), 0.5) * 0.75, g * 0.7);
+      c = mix(c, mud, clamp(spl * 0.6 + g * 0.18, 0.0, 0.8));
+    }
+    // 顶面积尘（坐凳、枋上皮）：凹处更多
+    float up = smoothstep(0.7, 0.95, cgN.y);
+    c = mix(c, vec3(0.16, 0.145, 0.12), up * (0.04 + 0.22 * cav) * (0.6 + 0.4 * lo.z));
+    cgCloseCrack = crk;
+    cgCloseFlake = flake;
+  }
+`;
+const CLOSE_HEAD = /* glsl */ `
+float cgCloseCrack = 0.0;
+float cgCloseFlake = 0.0;
+`;
+const CLOSE_ROUGH = /* glsl */ `
+  {
+    float hb = vCgAux.w >= 9.5 ? vCgAux.w - 10.0 : 9.0;
+    roughnessFactor = mix(roughnessFactor, 0.85, max(cgCloseCrack * 0.6, cgCloseFlake));
+    roughnessFactor = mix(roughnessFactor, 0.8, 1.0 - smoothstep(0.05, 0.45, hb));
+    // 坐面 / 扶手磨亮：朝上的面、棱边
+    roughnessFactor = mix(roughnessFactor, 0.26, smoothstep(0.8, 0.98, cgN.y) * 0.5 * (1.0 - clamp(vCgAux.x, 0.0, 1.0)));
+  }
+`;
+const CLOSE_NORMAL = /* glsl */ `
+  {
+    // 断纹凹缝、剥落块的台阶：高度（米）按屏幕导数做凹凸（Mikkelsen 法，同 painted.js）
+    float hgt = -cgCloseCrack * 0.0007 - cgCloseFlake * 0.0005;
+    vec3 sx = dFdx(cgP), sy = dFdy(cgP);
+    vec3 R1 = cross(sy, cgN), R2 = cross(cgN, sx);
+    float fDet = dot(sx, R1);
+    vec3 grad = sign(fDet) * (dFdx(hgt) * R1 + dFdy(hgt) * R2);
+    vec3 nn = normalize(abs(fDet) * cgN - grad);
+    cgBump += nn - cgN;
+  }
+`;
+
 /**
  * @param {object} o
  * @param {'red'|'green'|'dark'|'black'|'wood'|'blue'|'gold'} [o.color='red']
@@ -81,11 +149,12 @@ const AO = /* glsl */ `cgAO = 1.0 - 0.6 * clamp(vCgAux.x, 0.0, 1.0);`;
  */
 export function lacquerMaterial(o = {}) {
   const name = o.color || 'red';
-  const key = `lacquer:${name}:${o.vertexColors ? 1 : 0}:${o.seed ?? 0}:${o.side ?? 0}`;
+  const close = !!o.close;   // 第 7 轮：近景精模（断纹、剥落、柱根泥污、坐面磨亮）
+  const key = `lacquer:${name}:${o.vertexColors ? 1 : 0}:${o.seed ?? 0}:${o.side ?? 0}` + (close ? ':c' : '');
   return cached(key, () => {
     const C = LACQUER_COLORS[name] || LACQUER_COLORS.red;
     const m = proceduralMaterial({
-      name: 'lacquer-' + name,
+      name: 'lacquer-' + name + (close ? '-close' : ''),
       params: { color: 0xffffff, roughness: C.rough, metalness: C.metal || 0, vertexColors: !!o.vertexColors, side: o.side ?? THREE.FrontSide },
       uniforms: {
         uLCol: { value: new THREE.Vector3(...C.c) },
@@ -93,7 +162,10 @@ export function lacquerMaterial(o = {}) {
         uNoise3D: { value: noiseTexture() },
       },
       vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE,
-      head: HEAD, color: COLOR, roughness: ROUGH, metalness: METAL, normal: NORMAL, ao: AO,
+      head: close ? HEAD + CLOSE_HEAD : HEAD,
+      // 精模：去掉原来的等值线"龟裂"（近看是一圈圈蚯蚓状长线），换成 CLOSE_COLOR 的断纹
+      color: close ? COLOR.replace('c *= 1.0 - 0.35 * crack;', '').replace('diffuseColor.rgb *= c;', CLOSE_COLOR + '\n  diffuseColor.rgb *= c;') : COLOR,
+      roughness: close ? ROUGH + CLOSE_ROUGH : ROUGH, metalness: METAL, normal: close ? NORMAL + CLOSE_NORMAL : NORMAL, ao: AO,
     });
     return m;
   });

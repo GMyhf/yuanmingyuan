@@ -10,12 +10,15 @@ import { brickMaterial } from '../materials/brick.js';
 import { marbleMaterial } from '../materials/marble.js';
 import { goldMaterial, bronzeMaterial } from '../materials/metal.js';
 import { cached } from '../core/materials.js';
+import { needsClose, registerEntry, registerMesh, bindClose } from './close.js';
 
 /**
  * 不投影的材质键（第 4 轮，压阴影三角形）：彩画（梁枋、斗拱、槅扇、挂落——都在屋檐的阴影里）、天花暗面、地面铺装。
  * 网格设 userData.castShadow = false（engine.add 会尊重它）。需要恢复时：Kit / mergeByMaterial 的 o.castAll = true。
  */
-export const NO_CAST = /^(painted|dark|paving|path|pebble)$/;
+export const NO_CAST = /^(painted|dark|paving|path|pebble)(~c)?$/;
+/** 第 7 轮：近景精模（Kit close）里换成 '~c' 精模材质的键（lacquer 地仗龟裂 / 木纹 / 柱根磨损，painted 精模图集） */
+export const CLOSE_KEYS = /^(red|green|dark|black|wood|blue|white|yellow|painted|painted:cast|gold)$/;
 /**
  * 材质键：
  *   red green dark black wood blue white yellow  木作油饰（lacquer.js；white 第 3 轮、yellow 暖黄第 5 轮新增）
@@ -28,6 +31,17 @@ export const NO_CAST = /^(painted|dark|paving|path|pebble)$/;
  *   bronze                            青铜（风铎等，metal.js）
  */
 export function materialFor(key) {
+  // 第 7 轮：'~c' 后缀 = 近景精模材质（只用于近景镜头里的精模建筑，见 close.js）
+  if (key.endsWith('~c')) {
+    const k0 = key.slice(0, -2);
+    const [k1] = k0.split(':');
+    switch (k1) {
+      case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': case 'yellow': return lacquerMaterial({ color: k1, close: true });
+      case 'painted': return paintedMaterial({ close: true });
+      case 'gold': return cached('cn:gold7c', () => goldMaterial({ wear: 0.45, color: new THREE.Color(0.86, 0.5, 0.12), dark: new THREE.Color(0.2, 0.1, 0.03), roughness: 0.4 }));
+      default: return materialFor(k0);
+    }
+  }
   const [k, a, b] = key.split(':');
   switch (k) {
     case 'red': case 'green': case 'dark': case 'black': case 'wood': case 'blue': case 'white': case 'yellow': return lacquerMaterial({ color: k });
@@ -57,12 +71,14 @@ export class Kit {
   constructor(name, o = {}) {
     this.name = name;
     this.tileKey = o.tileKey || 'tile:grey:grey';
+    this.close = !!o.close;   // 第 7 轮：近景精模——木作油饰 / 彩画 / 鎏金换 '~c' 精模材质
     this.builders = new Map();
     this.info = {};
   }
   /** 取（或创建）某材质键的 MeshBuilder；'tile' 自动映射到本建筑的釉色键 */
   mb(key) {
-    const k = key === 'tile' ? this.tileKey : key;
+    let k = key === 'tile' ? this.tileKey : key;
+    if (this.close && CLOSE_KEYS.test(k)) k += '~c';
     let b = this.builders.get(k);
     if (!b) { b = new MeshBuilder(); this.builders.set(k, b); }
     return b;
@@ -114,6 +130,24 @@ export function mergeByMaterial(objects, o = {}) {
   const buckets = new Map();
   const others = [];
   const inv = new THREE.Matrix4();
+  if (o.relativeTo) { o.relativeTo.updateMatrixWorld(true); inv.copy(o.relativeTo.matrixWorld).invert(); }
+  if (o.engine) bindClose(o.engine);
+  // 第 7 轮：近景精模（close.js）——离近景机位近的建筑另造一份精模（隐藏），并记下原模型在合并网格里的索引区间
+  const closeOf = new Map(), closeNodes = [], done = new Set();
+  if (o.close !== false) for (const obj of objects) {
+    obj.updateMatrixWorld(true);
+    obj.traverse((g) => {
+      if (!g.userData?.closeRebuild) return;
+      for (let p = g.parent; p; p = p.parent) if (done.has(p)) return;
+      done.add(g);
+      const box = new THREE.Box3().setFromObject(g);
+      if (!needsClose(box)) return;
+      const node = g.userData.closeRebuild();
+      const e = registerEntry(box, node);
+      g.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m.userData.matKey && !closeOf.has(m)) closeOf.set(m, e); });
+      closeNodes.push([g, node]);
+    });
+  }
   for (const obj of objects) {
     obj.updateMatrixWorld(true);
     obj.traverse((m) => {
@@ -125,7 +159,6 @@ export function mergeByMaterial(objects, o = {}) {
       }
     });
   }
-  if (o.relativeTo) { o.relativeTo.updateMatrixWorld(true); inv.copy(o.relativeTo.matrixWorld).invert(); }
   let tris = 0;
   for (const [k, meshes] of [...buckets].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     let nv = 0, ni = 0;
@@ -135,7 +168,9 @@ export function mergeByMaterial(objects, o = {}) {
     let ov = 0, oi = 0;
     const mat = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
     const groundAux = materialFor(k).userData.auxZGround;
+    const ranges = [];
     for (const m of meshes) {
+      const oi0 = oi;
       mat.multiplyMatrices(inv, m.matrixWorld);
       nm.getNormalMatrix(mat);
       const flip = mat.determinant() < 0;
@@ -156,6 +191,8 @@ export function mergeByMaterial(objects, o = {}) {
         if (flip) { I[oi++] = gi[i + 2] + ov; I[oi++] = gi[i + 1] + ov; } else { I[oi++] = gi[i + 1] + ov; I[oi++] = gi[i + 2] + ov; }
       }
       ov += n;
+      const e = closeOf.get(m);
+      if (e) { const last = ranges[ranges.length - 1]; if (last && last.e === e && last.i1 === oi0) last.i1 = oi; else ranges.push({ e, i0: oi0, i1: oi }); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
@@ -169,8 +206,16 @@ export function mergeByMaterial(objects, o = {}) {
     mesh.userData.matKey = k;
     mesh.castShadow = true; mesh.receiveShadow = true;
     if (!o.castAll && NO_CAST.test(k)) { mesh.castShadow = false; mesh.userData.castShadow = false; }
+    if (ranges.length) { mesh.userData.closeRanges = ranges; mesh.userData.baseIndex = geo.index; registerMesh(mesh); }
     out.add(mesh);
     tris += ni / 3;
+  }
+  // 精模节点：与原建筑同位（相对 out），默认隐藏，不计入 out.userData.triangles
+  for (const [g, node] of closeNodes) {
+    const w = new THREE.Matrix4().multiplyMatrices(inv, g.matrixWorld);
+    w.decompose(node.position, node.quaternion, node.scale);
+    node.name = (g.name || 'arch') + ':close';
+    out.add(node);
   }
   for (const m of others) { m.updateMatrixWorld(true); const w = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld); m.removeFromParent(); w.decompose(m.position, m.quaternion, m.scale); out.add(m); }
   out.userData.triangles = tris;

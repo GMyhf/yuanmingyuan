@@ -10,7 +10,8 @@ const FACTORY = {
 };
 
 export class Kit {
-  constructor(name) { this.name = name; this.builders = new Map(); this.tris = 0; }
+  /** o.mats：按材质键覆盖材质工厂（第 7 轮近景精模：{ marble: M.marbleNear }） */
+  constructor(name, o = {}) { this.name = name; this.builders = new Map(); this.tris = 0; this.mats = o.mats || null; }
   /** 取某材质的 builder（不存在则新建） */
   b(mat) {
     let mb = this.builders.get(mat);
@@ -28,7 +29,7 @@ export class Kit {
     g.name = 'fuhai-' + this.name;
     for (const [k, mb] of this.builders) {
       if (mb.empty) continue;
-      const mesh = new THREE.Mesh(mb.geometry(), FACTORY[k]());
+      const mesh = new THREE.Mesh(mb.geometry(), (this.mats?.[k] || FACTORY[k])());
       mesh.name = `fuhai-${this.name}-${k}`;
       mesh.castShadow = castShadow && k !== 'ground';
       mesh.receiveShadow = true;

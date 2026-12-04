@@ -3,7 +3,7 @@
 // 全部世界空间程序化（无 UV），确定性。几何体若带 aux(vec4) 属性：x=缝隙/凹度 → 变暗。
 import * as THREE from 'three';
 import { proceduralMaterial, cached } from '../core/materials.js';
-import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE } from '../materials/marble.js';
+import { AUX_VERTEX_HEAD, AUX_VERTEX_PRE, MARBLE_CLOSE } from '../materials/marble.js';
 
 const AUX_FRAG = /* glsl */ `varying vec4 vCgAux;`;
 
@@ -223,8 +223,19 @@ export function topiaryMaterial(o = {}) {
   return cached(`xyTopiary:${tone}`, () => proceduralMaterial({
     name: 'xyTopiary',
     params: { color: 0xffffff, roughness: 0.82 },
-    uniforms: { uTone: { value: tone } },
-    head: `uniform float uTone; float tpV = 0.0; vec3 tpG = vec3(0.0);`,
+    // r7：uTClose = 近景镜头开关（与汉白玉共用 MARBLE_CLOSE）：近景加单叶尺度（约 2.5 cm）的叶片与叶簇缝
+    uniforms: { uTone: { value: tone }, uTClose: MARBLE_CLOSE },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE,
+    head: AUX_FRAG + `uniform float uTone; uniform float uTClose; float tpV = 0.0; vec3 tpG = vec3(0.0); float tpLeaf = 1.0; float tpFade = 0.0; float tpGap = 0.0; float tpHole = 0.0; vec3 tpTilt = vec3(0.0); float tpBark = 0.0;
+    // r7：单叶 voronoi（F1、F2、格心随机向量）
+    vec4 tpLeafCell(vec3 p, out vec3 rnd){
+      vec3 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0; rnd = vec3(0.5);
+      for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec3 g = vec3(float(x), float(y), float(z)); vec3 o = cgHash33(i + g); vec3 r = g + o - f; float d = dot(r, r);
+        if (d < d1) { d2 = d1; d1 = d; rnd = cgHash33(i + g + 17.3); } else if (d < d2) d2 = d;
+      }
+      return vec4(sqrt(d1), sqrt(d2), 0.0, 0.0);
+    }`,
     color: /* glsl */ `
       vec3 q = cgP * 9.0;
       float v1 = cgVoronoi3(q).x;
@@ -237,6 +248,27 @@ export function topiaryMaterial(o = {}) {
       c *= 0.8 + 0.45 * big;
       // 新梢：少量黄绿嫩叶
       c = mix(c, vec3(0.12, 0.17, 0.04), smoothstep(0.82, 0.95, cgVnoise3(cgP * 6.0 + 7.0)) * 0.5);
+      if (uTClose > 0.0) {
+        // 近景：黄杨/侧柏的小叶（约 1.5 cm 一片）——逐片明暗与朝向不同、少量透空的深洞、簇间暗缝；
+        // 像素大于叶片 1/3 时淡出到原来的远看着色。aux.w = 1 的是树干（树皮色）
+        float pix = length(fwidth(cgP)) + 1e-5;
+        tpFade = uTClose * (1.0 - smoothstep(0.005, 0.016, pix));
+        vec3 rnd;
+        vec4 lf = tpLeafCell(cgP * vec3(62.0, 50.0, 62.0) + 1.7, rnd);
+        tpLeaf = smoothstep(0.0, 0.09, lf.y - lf.x);
+        tpHole = step(rnd.z, 0.11);
+        tpTilt = rnd - 0.5;
+        vec3 leafC = mix(vec3(0.035, 0.07, 0.022), vec3(0.075, 0.125, 0.035), rnd.x);
+        leafC = mix(leafC, vec3(0.12, 0.16, 0.045), step(0.9, rnd.y) * 0.7);   // 新梢嫩叶
+        leafC *= 0.75 + 0.5 * (1.0 - lf.x);
+        tpGap = smoothstep(0.42, 0.68, cgVoronoi3(cgP * 7.0 + 9.0).x);           // 叶簇之间的缝
+        vec3 cc = mix(c * 0.5 + leafC * 0.6, leafC, 0.6) * mix(0.45, 1.0, tpLeaf);
+        cc = mix(cc, vec3(0.008, 0.015, 0.006), max(tpHole * 0.85, tpGap * 0.6));
+        tpBark = step(0.5, vCgAux.w);
+        vec3 bark = vec3(0.10, 0.085, 0.065) * (0.7 + 0.5 * cgVnoise3(vec3(cgP.x * 40.0, cgP.y * 6.0, cgP.z * 40.0)));
+        cc = mix(cc, bark, tpBark);
+        c = mix(c, cc, max(tpFade, tpBark * uTClose));
+      }
       diffuseColor.rgb = c;
     `,
     normal: /* glsl */ `
@@ -246,8 +278,13 @@ export function topiaryMaterial(o = {}) {
       vec3 g = vec3(cgVoronoi3(q + vec3(e * 9.0, 0.0, 0.0)).x - a0, cgVoronoi3(q + vec3(0.0, e * 9.0, 0.0)).x - a0, cgVoronoi3(q + vec3(0.0, 0.0, e * 9.0)).x - a0) / e;
       g -= cgN * dot(g, cgN);
       cgBump = g * 0.05;
+      if (uTClose > 0.0) {
+        // 叶片：逐片随机倾斜（阳光下逐片明暗跳动），洞与缝处法线不动
+        vec3 t = tpTilt - cgN * dot(tpTilt, cgN);
+        cgBump = mix(cgBump, cgBump * 0.3 + t * 1.1 * tpLeaf * (1.0 - tpHole), tpFade * (1.0 - tpBark));
+      }
     `,
-    ao: `cgAO = 0.55 + 0.45 * (1.0 - smoothstep(0.1, 0.8, tpV));`,
+    ao: `cgAO = 0.55 + 0.45 * (1.0 - smoothstep(0.1, 0.8, tpV)); if (uTClose > 0.0) cgAO *= mix(1.0, mix(0.6, 1.0, tpLeaf) * (1.0 - 0.5 * tpGap) * (1.0 - 0.6 * tpHole), tpFade * (1.0 - tpBark));`,
   }));
 }
 
@@ -302,6 +339,24 @@ export function vineMaterial() {
 }
 
 // ------------------------------------------------------------------------------- 草坪 / 花坛
+/** r7：石缝小草（近景版）。aux.x = 叶片自下而上 t，aux.y = 片随机：叶基暗绿 → 叶尖黄绿，少量枯黄叶尖 */
+export function weedMaterial() {
+  return cached('xyWeed', () => proceduralMaterial({
+    name: 'xyWeed',
+    params: { color: 0xffffff, roughness: 0.75, side: THREE.DoubleSide },
+    vertexHead: AUX_VERTEX_HEAD, vertexPre: AUX_VERTEX_PRE,
+    head: AUX_FRAG,
+    color: /* glsl */ `
+      float t = clamp(vCgAux.x, 0.0, 1.0), r = vCgAux.y;
+      vec3 c = mix(vec3(0.035, 0.065, 0.018), mix(vec3(0.10, 0.17, 0.04), vec3(0.15, 0.19, 0.05), r), smoothstep(0.0, 0.6, t));
+      c = mix(c, vec3(0.2, 0.16, 0.07), smoothstep(0.7, 1.0, t) * step(0.6, r) * 0.8);   // 枯黄叶尖
+      if (vCgAux.z > 0.5) c = mix(vec3(0.30, 0.2, 0.08), vec3(0.42, 0.3, 0.1), cgVnoise3(cgP * 30.0)) * (0.8 + 0.4 * cgSeed);   // 落叶
+      diffuseColor.rgb = c;
+    `,
+    ao: `cgAO = mix(0.55, 1.0, smoothstep(0.0, 0.5, clamp(vCgAux.x, 0.0, 1.0)));`,
+  }));
+}
+
 /** 修剪草坪（西洋楼方形草地）：整齐、略有剪草条纹 */
 export function lawnMaterial() {
   return cached('xyLawn', () => proceduralMaterial({

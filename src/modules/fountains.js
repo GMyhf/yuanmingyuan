@@ -15,7 +15,7 @@ import { solveJet, buildStreams, setStreamTime, setPixelScale, J_FLIPPED } from 
 import { SprayBuilder } from '../fountain/spray.js';
 import { poolSurface, setPoolTime } from '../fountain/pool.js';
 import { headingToRotY } from '../world/layout.js';
-import { SHOTS } from '../world/shots.js';
+import { SHOTS, CLOSE_SHOTS } from '../world/shots.js';
 
 const ZODIAC_H = ZODIAC_TOP;      // 名义坐像高（头顶）
 const DEER_H = 1.95, HOUND_H = 0.98;
@@ -84,6 +84,12 @@ function shotDist(p) {
   for (const s of SHOTS) d = Math.min(d, Math.hypot(s.pos[0] - p[0], s.pos[1] - p[1], s.pos[2] - p[2]));
   return d;
 }
+/** r7：到最近近景机位（CLOSE_SHOTS，12 起）的距离。只用来多挂精模档位，不影响散布与随机序列 */
+function closeDist(p) {
+  let d = Infinity;
+  for (const s of CLOSE_SHOTS) d = Math.min(d, Math.hypot(s.pos[0] - p[0], s.pos[1] - p[1], s.pos[2] - p[2]));
+  return d;
+}
 
 // LOD 切换距离（m，按 1.6 m 坐像；更大的像按比例放远）。LOD0 只在镜头 NEAR0 以内加载。
 const LOD_DIST = [0, 9, 32];
@@ -92,7 +98,8 @@ const LOD_FAR = 420;
 // 按 (高/941)^0.75 放远，最多 ×2）——镜头 8 的 4K 里生肖走 LOD1（衣褶、手指可见），而不是 LOD2 的粗模
 let LOD_K = 1;
 function lodLevels(pos, sc, hi) {
-  const d = shotDist(pos) / sc / LOD_K;
+  // r7：近景机位也参与选档（THREE.LOD 按相机距离自动切换；镜头 1–11 的机位离这些像都在 LOD0 门限外，画面不变）
+  const d = Math.min(shotDist(pos), closeDist(pos)) / sc / LOD_K;
   if (d < (hi ? 12 : 9)) return [0, 1, 2];
   if (d < 60) return [1, 2];
   return [2];
@@ -119,6 +126,8 @@ function mats(engine) {
   // 兽首：新铸打磨的红铜（偏暗、低饱和，凹处积黑）；袍身石雕；鹿犬为铸铜，带少量铜绿
   MATS ||= {
     head: zodiacBronze({ name: 'zodiacHead', color: new THREE.Color(0.40, 0.235, 0.125), dark: new THREE.Color(0.05, 0.03, 0.018), roughness: 0.36, wear: 0.6, patina: 0.03, engrave: 0.00022, debug: dbg }),
+    // r7：LOD0（只在近景机位附近出现）用近景版：凹处青绿铜锈、凸处磨亮、水垢流痕、铸造气孔，錾刻略深
+    headNear: zodiacBronze({ name: 'zodiacHeadNear', near: true, color: new THREE.Color(0.40, 0.235, 0.125), dark: new THREE.Color(0.05, 0.03, 0.018), roughness: 0.36, wear: 0.6, patina: 0.03, engrave: 0.0003, debug: dbg }),
     // 袍身为石雕（史载兽首铜铸、人身石雕）：汉白玉雕刻件，衣褶缝里积灰
     body: marbleMaterial({ variant: 'hanbaiyuCarved', seed: 7.3, overrides: { streaks: 0.2, chips: 0.1 } }),
     animal: zodiacBronze({ name: 'fountainAnimal', color: new THREE.Color(0.5, 0.3, 0.15), dark: new THREE.Color(0.12, 0.08, 0.04), roughness: 0.5, wear: 0.7, patina: 0.22, engrave: 0.0003 }),
@@ -170,7 +179,7 @@ export async function buildFountains(engine, S, opts = {}) {
       const G = await getZ(idx, l);
       G0 ||= G;
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(G.head, M.head), new THREE.Mesh(stoneBody(G.body), M.body));
+      g.add(new THREE.Mesh(G.head, l === 0 ? M.headNear : M.head), new THREE.Mesh(stoneBody(G.body), M.body));
       o.addLevel(g, LOD_DIST[l] * sc * LOD_K * (opts.lod != null ? 0 : 1));
     }
     if (opts.lod == null) o.addLevel(new THREE.Object3D(), LOD_FAR * sc);
@@ -267,6 +276,36 @@ export async function buildFountains(engine, S, opts = {}) {
   const sprayMesh = spray.build();
   if (sprayMesh) { group.add(sprayMesh); stats.particles = spray.count; }
 
+  // ---------------------------------------------------------------- r7 近景水体（CLOSE_SHOTS）
+  // 离近景机位 NEAR_R 以内的水流：另建一份全细分的水柱网格（管 8 边、剥离细丝）替换原网格，
+  // 再加一份补充水珠 / 溅水 / 碎沫。两者只在相机靠近某个近景机位（< NEAR_CAM）时显示，
+  // 镜头 1–11 的机位都在 37 m 以外，看到的仍是原来的网格（随机序列独立：rng 'fountainsNear'）。
+  const NEAR_R = 40, NEAR_CAM = 25;
+  let sprayNear = null, streamsNear = null;
+  if (opts.lod == null && streams) {
+    const nearSet = new Set(jets.filter((J) => Math.min(closeDist(J.p0), closeDist(J.land)) < NEAR_R));
+    if (nearSet.size) {
+      streamsNear = buildStreams(jets, engine, (J) => (nearSet.has(J) ? 1.3 : jetLod(J)));
+      streamsNear.name = 'fountainStreamsNear';
+      streamsNear.visible = false;
+      group.add(streamsNear);
+      const sb = new SprayBuilder();
+      sb.debug = spray.debug;
+      const rngN = engine.rng('fountainsNear');
+      for (const J of nearSet) sb.addJetNear(J, rngN.fork('n' + J.seed.toFixed(3)), dens);
+      sprayNear = sb.build();
+      if (sprayNear) { sprayNear.name = 'fountainSprayNear'; sprayNear.visible = false; group.add(sprayNear); }
+      stats.nearJets = nearSet.size; stats.nearParticles = sb.count || 0; stats.nearStreamTris = streamsNear.geometry.index.count / 3;
+      spray.near = sb;
+    }
+  }
+  const setNear = (p) => {
+    if (!streamsNear) return;
+    const on = closeDist(p) < NEAR_CAM;
+    streams.visible = !on; streamsNear.visible = on;
+    if (sprayNear) sprayNear.visible = on;
+  };
+
   // ---------------------------------------------------------------- 池水面（落水点 → 涟漪）
   for (const p of pools) {
     if (!p.outline || p.outline.length < 3 || p.surface === false) continue;
@@ -285,15 +324,18 @@ export async function buildFountains(engine, S, opts = {}) {
   // 水柱、水花随时间流动（确定性：只依赖 engine.time）
   // 细线最小宽度：一个像素在单位距离处的世界尺寸
   const pixK = () => (2 * Math.tan((engine.camera.fov * Math.PI) / 360)) / engine.height;
-  const setPix = () => { const k = pixK(); setPixelScale(k); if (spray.uniforms) spray.uniforms.uPixK.value = k; };
+  const setPix = () => { const k = pixK(); setPixelScale(k); if (spray.uniforms) spray.uniforms.uPixK.value = k; if (spray.near?.uniforms) spray.near.uniforms.uPixK.value = k; };
   setPix();
-  engine.onShot(setPix);
+  engine.onShot(() => { setPix(); setNear(engine.camera.position.toArray()); });
+  engine.onLodLock?.((lc) => setNear(lc.position.toArray()));
   engine.onUpdate((t) => {
     setStreamTime(t); setPoolTime(t);
     if (spray.uniforms) spray.uniforms.uTime.value = t;
+    if (spray.near?.uniforms) spray.near.uniforms.uTime.value = t;
   });
   const ms = Math.round(performance.now() - t0);
   console.log(`[fountains] ${stats.zodiac} 生肖, ${stats.animals} 鹿犬, ${stats.jets} 股水 (${autoJets.length} 自动, 水柱 ${Math.round((stats.streamTris || 0) / 1000)}k 三角形), ${stats.particles} 粒子, ${Math.round(stats.tris / 1000)}k 三角形, ${ms} ms`);
+  if (stats.nearJets) console.log(`[fountains] 近景水体：${stats.nearJets} 股（水柱近景版 ${Math.round(stats.nearStreamTris / 1000)}k 三角形，补充粒子 ${stats.nearParticles}），只在近景机位 ${NEAR_CAM} m 内显示`);
   engine.registry.fountains = { stats, jets: jets.map((J) => ({ kind: J.kind, p0: J.p0, land: J.land, height: J.height })) };
   return stats;
 }

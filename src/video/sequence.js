@@ -1,4 +1,4 @@
-// The 1-minute showcase: eleven segments, one per shot, each a slow cinematic camera move
+// The showcase (v4: 17 segments, ~90 s, see SEQUENCE below): one segment per shot, each a slow cinematic camera move
 // that passes through the exact reference framing at the middle of the segment (u = 0.5).
 // Moves are in METRES / DEGREES relative to the shot camera (forward = toward the target):
 //   dolly: + forward      truck: + to the right      crane: + up
@@ -10,30 +10,31 @@ export const FPS = 30;
 export const XFADE = 0.8;      // seconds of cross-dissolve between consecutive segments
 export const SHUTTER = 0.5;    // 180° shutter: motion blur over half the frame interval
 
-// perf r4（定稿）：按 COMPOSITION.md §6.2 导演的运镜建议编排，11 段合计 66 s − 10 × 0.8 s 交叉溶解 = 58 s。
-// 原则（导演）：每段中点为定稿构图；四十景图镜头"缓推 + 微降"或横移，不做大角度摇；西洋楼镜头幅度在几米以内；
-// 镜头 4 东岛贴右缘，横移只向左。段间交叉溶解 XFADE 秒（tools/render-video.mjs --transition fadeblack 可改为
-// 经黑场），片头淡入、片尾淡出。
-// 4K high spp16 实测约 4.4 s/帧（M4 Max，不含帧间休息），整片 1980 帧 ≈ 2.4 h（默认帧间休息 1.5 s 时 ≈ 3.3 h）。
-// perf r5 复测（第 4 段镜头 3、2 s 片段、其他代理同时占 GPU）：5.2 s/帧渲染 + 1.5 s 休息 = 6.7–6.9 s/帧
-// → 整片约 3.7 h（--rest 0 约 2.9 h）；PNG 帧 19.6 MB/帧 ≈ 39 GB；h265 CRF 18 母版约 15.8 MB/s ≈ 0.9 GB，1080p 版约 0.15 GB。
+// 成片 v4（director r7）：开场全园鸟瞰，之后远景与第 7 轮人眼高度近景（12–19）交替，见 docs/COMPOSITION.md §9.3。
+// 17 段：远景 9 段（去掉 5 方壶胜境、10 远瀛观）+ 近景 8 段；合计 102.5 s − 16 × 0.8 s 交叉溶解 = 89.7 s（total）。
+// 远景沿用 v3 的运镜（每段中点 = 定稿构图）；近景幅度 0.5–3 m，以横移、推近、轻微升降为主，让前景近物与中景主体拉开视差。
+// 近景机位离前景物件只有 2–8 m，相机近裁面 0.5 m：每段首尾帧都用 render-video --frames 核对过不穿模、不出画。
+// v3（11 段、58 s）的机位与运镜见 git 170f25b。
+// 渲染量：3075 帧；按 perf r5 的 4K high spp16 实测 5.2 s/帧 + 1.5 s 帧间休息估算约 5.7 h（--rest 0 约 4.4 h），PNG 约 60 GB。
 export const SEQUENCE = [
-  { shot: 11, dur: 8.0, time: 0, move: { dolly: 80, crane: -20, pan: -2 }, ease: 'inout' }, // 开场：东北高空缓推下降，三园同框
-  { shot: 1, dur: 6.0, time: 0, move: { dolly: 16, crane: -5 }, ease: 'linear' },            // 沿视线推向出入贤良门与正殿
-  { shot: 2, dur: 6.0, time: 0, move: { truck: 16, tilt: 0.5 }, ease: 'linear' },            // 前湖上空自左向右横移，远山浮现
-  { shot: 3, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },            // 向上下天光缓推微降，楼后土山视差
-  // director r6：定稿构图里东岛已贴右缘（x≈0.99）。原 orbit 5 + truck −6 在段尾把相机移向左（西），画面内容右移，东岛被右框切掉。
-  // 改为相机向右（东）环绕 + 横移：段尾横移把东岛往左带，正好抵消推近放大造成的外扩；段首则是后拉收缩抵消横移外扩。
-  // 横移量取 ≈ 0.5 × 推近量（距岛约 150 m、半画宽约 76 m 时两者在右缘处等效）。
-  { shot: 4, dur: 6.0, time: 0, move: { orbit: -4, truck: 4, dolly: 8 }, ease: 'linear' },   // 绕蓬岛小幅环绕推近（自西向东），东岛始终在画内
-  { shot: 5, dur: 6.0, time: 0, move: { dolly: 12, crane: -4 }, ease: 'linear' },            // 推向方壶水中三亭
-  { shot: 6, dur: 5.5, time: 0, move: { dolly: 5, crane: -1 }, ease: 'linear' },             // 隔南湖缓推谐奇趣
-  { shot: 7, dur: 5.0, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },              // 万花阵俯瞰缓升
-  { shot: 8, dur: 5.5, time: 0, move: { truck: -4, crane: 0.5 }, ease: 'linear' },           // 沿生肖池横移
-  // perf r5：xiyanglou r5 把镜头 10 机位抬高并贴到大水法石龛前（"不能再退"）。段首相对定稿机位后退 dolly/2，
-  // 所以推进幅度 3 → 1.6 m（段首约回到 r3 机位处），另加 crane −1.5 让平台在推进中略微展开
-  { shot: 10, dur: 5.0, time: 0, move: { dolly: 1.6, crane: -1.5 }, ease: 'linear' },        // 远瀛观缓推微降
-  { shot: 9, dur: 7.0, time: 0, move: { dolly: -6, tilt: 1 }, ease: 'out' },                 // 大水法后拉收尾
+  { shot: 11, dur: 7.0, time: 0, move: { dolly: 70, crane: -18, pan: -2 }, ease: 'inout' }, // 开场：东北高空缓推下降，三园同框
+  { shot: 13, dur: 6.0, time: 0, move: { dolly: 2.5 }, ease: 'linear' },                    // 近：从天上落进游廊，沿一点透视缓推，柱列依次掠过
+  { shot: 1, dur: 6.0, time: 0, move: { dolly: 16, crane: -5 }, ease: 'linear' },            // 远：推向出入贤良门与正殿
+  { shot: 15, dur: 6.0, time: 0, move: { truck: 1.5, crane: 0.3 }, ease: 'linear' },         // 近：月台上自左向右横移，铜鹤、铜鼎与前檐斗拱错动
+  { shot: 2, dur: 6.0, time: 0, move: { truck: 16, tilt: 0.5 }, ease: 'linear' },            // 远：前湖上空自左向右横移，远山浮现
+  { shot: 12, dur: 6.0, time: 0, move: { truck: -2.0, crane: 0.3 }, ease: 'linear' },        // 近：贴水面在荷丛间向左横移、微升，立叶荷滑过九州南岸
+  { shot: 3, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },            // 远：向上下天光缓推微降，楼后土山视差
+  { shot: 14, dur: 6.0, time: 0, move: { dolly: 1.5, truck: -0.8 }, ease: 'linear' },        // 近：贴水推向拱桥，左前景叠石与桥洞倒影拉开
+  // director r6：东岛已贴右缘，向东环绕 + 横移抵消推近外扩（见 v3 注释）
+  { shot: 4, dur: 6.0, time: 0, move: { orbit: -4, truck: 4, dolly: 8 }, ease: 'linear' },   // 远：绕蓬岛小幅环绕推近（自西向东），东岛始终在画内
+  { shot: 16, dur: 6.0, time: 0, move: { truck: 2.5, crane: 0.2 }, ease: 'linear' },         // 近：小舟边向右横移，船头与南码头踏跺错动
+  { shot: 6, dur: 5.5, time: 0, move: { dolly: 5, crane: -1 }, ease: 'linear' },             // 远：隔南湖缓推谐奇趣
+  { shot: 19, dur: 6.0, time: 0, move: { crane: 0.5, dolly: 1.0 }, ease: 'linear' },         // 近：从迷宫墙顶后缓缓升起、前推，中轴与圆亭露出（crane 0.8 时段首眼高低于墙顶，墙面占半幅）
+  { shot: 7, dur: 5.5, time: 0, move: { crane: 3, tilt: -1 }, ease: 'linear' },              // 远：万花阵俯瞰缓升，接上一段的"升起"
+  { shot: 17, dur: 6.0, time: 0, move: { truck: -1.5, crane: 0.4 }, ease: 'linear' },        // 近：沿兽首一列横移，近处兽首与海晏堂立面视差
+  { shot: 8, dur: 5.5, time: 0, move: { truck: -4, crane: 0.5 }, ease: 'linear' },           // 远：沿生肖池横移，交代海晏堂西面全貌
+  { shot: 18, dur: 6.0, time: 0, move: { truck: 2.0, crane: 0.3 }, ease: 'linear' },         // 近：修剪松与石花台前横移，大水法石龛从树间露出
+  { shot: 9, dur: 7.0, time: 0, move: { dolly: -6, tilt: 1 }, ease: 'out' },                 // 远：大水法后拉收尾
 ];
 
 export function totalDuration() {

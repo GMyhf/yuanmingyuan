@@ -15,3 +15,5 @@ export { placeOnSite, publishSlots, footprintTo } from './site.js';
 export { buildTower } from './tower.js';
 export { woodRailing, guaLuo, zuoDeng, wallWithWindows, latticePanel, latticeSegments, shijinShape, SHIJIN_SHAPES } from './joinery.js';
 export { clipBuilder } from './geom.js';
+// 第 7 轮：近景精模档（close.js；mergeByMaterial / placeOnSite 自动接入，未合并的建筑用 closeLod）
+export { closeLod, needsClose, bindClose, closeStats, CLOSE_BUILD_R, CLOSE_SHOW_R } from './close.js';

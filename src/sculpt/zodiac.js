@@ -16,7 +16,10 @@ import { meshSDF } from './mesher.js';
 import { loadOrBuild } from '../core/cache.js';
 import { sd, smin, smax, clamp, sstep, lerp, vnoise3, fbm3, hash1, Group, bezier, mmul, ellipse2, rotX, rotY, rotZ, mv, mT, norm, sub, add, scale, cross, len, dot } from './sdf.js';
 
-export const ZODIAC_VERSION = 11;  // v11（r6 补）：袍前缘管状褶去团块、布边 / 袖缘改圆截面（去锯齿）、袖筒截面下垂成水滴形（袖口非正圆）、虎颊毛流连续、鸡冠竖向肉褶
+export const ZODIAC_VERSION = 11;
+// r7：只改 LOD0（近景精模）的兽首另加修订后缀，LOD1/2 的烘焙名与几何不变（镜头 1–11 不受影响）。
+//   dog：垂耳改薄、贴颊、耳梢外翻，耳面加长毛绺浮雕（镜头 17 从侧后方 5 m 看到的就是狗的耳背）
+export const ZODIAC_L0_REV = { dog: 'r7' };  // v11（r6 补）：袍前缘管状褶去团块、布边 / 袖缘改圆截面（去锯齿）、袖筒截面下垂成水滴形（袖口非正圆）、虎颊毛流连续、鸡冠竖向肉褶
 // v10（r6）：鸡冠侧面改为透镜形凸面 + 浅肉褶。v9：膝上袍裾改为悬链布面 + 张力褶 + 前缘管状垂褶、支膝帐篷褶；垂袖 U 形悬垂褶、腰腹压褶、束带上鼓；手下布面让开；鸡冠降低、羽披收窄；毛流跨类型弱平滑
 // v8：毛流沿网格平滑成组；袍身镶边/袖口圆润、衣褶分区平滑窗口、扇贝形袍摆；搭膝臂重摆；手指分节（细网格）；鸡颈羽、猴眉嵴、龙须重做
 // v7：毛流改为逐顶点方向（flw），袍褶圆脊加深（石雕袍身）、兔耳缩短；新增 lod 2
@@ -96,11 +99,11 @@ const T = (pts, ra, rb, k = 0.01, rings = null, pw) => {
  * 耳：有厚度的耳壳。base→tip 为耳轴，n 为耳窝朝向；w 耳根半宽，t 耳壳壁厚；截面压扁成椭圆，n 一侧挖出耳窝（边缘成卷起的耳廓）。
  * tipR：耳尖相对半宽；bend：耳尖沿 -n 方向弯（耳廓后卷 / 耳尖下折）。
  */
-function earPart(base, tip, n, w, t, cup = 0.7, k = 0.012, tipR = 0.25, bend = 0) {
+function earPart(base, tip, n, w, t, cup = 0.7, k = 0.012, tipR = 0.25, bend = 0, flat = 0.3) {
   const ax = norm(sub(tip, base));
   n = norm(sub(n, scale(ax, dot(n, ax))));
   const L = len(sub(tip, base));
-  const th = Math.max(t * 2.2, w * 0.3);     // 耳壳半厚（含耳窝深）
+  const th = Math.max(t * 2.2, w * flat);    // 耳壳半厚（含耳窝深）；flat：最小厚宽比（r7 加，缺省 0.3 与原来一致）
   const sc = w / th;
   const tb = sub(tip, base);
   // 耳窝：内缩同形体沿 n 平移，留下 ≈1.6t 厚的耳背；cup 越大窝越深
@@ -558,7 +561,7 @@ function headRooster() {
   return { g, tex, flow, R: 0.2, neck: [0, -0.065, -0.035], spout: [0, 0.004, 0.11], spoutDir: [0, -0.3, 1], pitch: 0.0, neckR: 0.052, neckK: 0.008 };
 }
 
-function headDog() {
+function headDog(o = {}) {
   const g = new Group([], 0.016);
   g.add(E([0, 0.03, -0.03], [0.064, 0.062, 0.076], 0.03));                            // 颅
   g.add(BX([0, 0.005, 0.0], [0, -0.022, 0.16], 0.048, 0.055, 0.026, 0.03, 0.02, 0.03)); // 吻（含下颌）
@@ -570,9 +573,18 @@ function headDog() {
   pair(g, (s) => ER([0.038 * s, 0.05, 0.06], rotZ(0.3 * s), [0.026, 0.011, 0.022], 0.012));
   eyeParts(g, [0.036, 0.035, 0.065], 0.0125, [0.45, 0.08, 0.89], { w: 0.85, h: 0.45, tilt: 0.1, lid: 0.22 });
   // 垂耳：耳根在颅侧上方，耳片厚而软，垂在颊侧（耳窝朝内）
-  pair(g, (s) => earPart([0.05 * s, 0.07, -0.04], [0.078 * s, -0.025, -0.01], [-0.9 * s, 0.1, 0.3], 0.03, 0.0055, 0.6, 0.014, 0.7, 0.0));
-  const tex = () => 0;
-  const flow = (x, y, z) => F(radial(x, y, z, [0, -0.01, 0.18]), 1);
+  if (!o.near) {
+    pair(g, (s) => earPart([0.05 * s, 0.07, -0.04], [0.078 * s, -0.025, -0.01], [-0.9 * s, 0.1, 0.3], 0.03, 0.0055, 0.6, 0.014, 0.7, 0.0));
+    const tex = () => 0;
+    const flow = (x, y, z) => F(radial(x, y, z, [0, -0.01, 0.18]), 1);
+    return { g, tex, flow, R: 0.22, neck: [0, -0.045, -0.085], spout: [0, -0.045, 0.16], spoutDir: [0, -0.3, 1], pitch: 0.1 };
+  }
+  // r7 近景（LOD0）：耳片薄而宽（厚宽比 0.18），贴着颊侧下垂，耳梢略外翻；耳背是顺耳轴下垂的长毛绺（浮雕）+ 长鬃錾刻
+  pair(g, (s) => earPart([0.052 * s, 0.072, -0.045], [0.08 * s, -0.022, -0.006], [-0.95 * s, 0.12, 0.28], 0.031, 0.0036, 0.68, 0.012, 0.78, 0.007, 0.18));
+  const isEar = (x, y, z) => Math.abs(x) > 0.05 && y < 0.08 && z < 0.03;
+  const earDir = [0.25, -1, 0.3];
+  const tex = (x, y, z) => isEar(x, y, z) ? locks(x * Math.sign(x), y, z, norm(earDir), 0.011, 0.0011, x > 0 ? 0.3 : 5.1) * sstep(0.05, 0.06, Math.abs(x)) : 0;
+  const flow = (x, y, z) => isEar(x, y, z) ? F([0.25 * Math.sign(x), -1, 0.3], 2) : F(radial(x, y, z, [0, -0.01, 0.18]), 1);
   return { g, tex, flow, R: 0.22, neck: [0, -0.045, -0.085], spout: [0, -0.045, 0.16], spoutDir: [0, -0.3, 1], pitch: 0.1 };
 }
 
@@ -601,8 +613,8 @@ function headPig() {
 const HEADS = { rat: headRat, ox: headOx, tiger: headTiger, rabbit: headRabbit, dragon: headDragon, snake: headSnake, horse: headHorse, goat: headGoat, monkey: headMonkey, rooster: headRooster, dog: headDog, pig: headPig };
 
 /** 兽首 SDF（头部局部坐标） */
-export function zodiacHeadLocal(kind) {
-  const h = HEADS[kind]();
+export function zodiacHeadLocal(kind, o = {}) {
+  const h = HEADS[kind](o);
   const band = 0.01;
   h.sdf = (x, y, z) => {
     let d = h.g.eval(x, y, z);
@@ -1066,9 +1078,9 @@ function robeBody(index) {
 }
 
 /** 完整坐像（名义坐标）：{ sdf, headSdf, bodySdf, headBounds, bodyBounds, spout, spoutDir, toLocal, R } */
-export function zodiacFigure(index) {
+export function zodiacFigure(index, o = {}) {
   const kind = ZODIAC[index];
-  const H = zodiacHeadLocal(kind);
+  const H = zodiacHeadLocal(kind, o);
   const body = robeBody(index);
   const yaw = body.pose.yaw || 0, pitch = H.pitch || 0;
   const R = mmul(rotY(yaw), rotX(pitch));   // 局部→名义（pitch > 0 低头）
@@ -1240,7 +1252,7 @@ function mergeGeo(list) {
 /** 单个生肖坐像的头、身网格（名义坐标）。lod 0 = 近景，1 = 中景，2 = 远景 */
 export function buildZodiacGeometry(index, lod = 0, detail = 1) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-  const Fg = zodiacFigure(index);
+  const Fg = zodiacFigure(index, { near: lod === 0 && !!ZODIAC_L0_REV[ZODIAC[index]] });
   const f = 1 / Math.sqrt(Math.max(0.05, detail));
   const ch = [0.0026, 0.0052, 0.011][lod] * f, cb = [0.0062, 0.0123, 0.0226][lod] * f;   // v8：袍身略粗（手另用细网格），总量不增   // lod 2 = 远景（≥ 30 m）
   const pad = (b, p) => ({ min: b.min.map((v) => v - p), max: b.max.map((v) => v + p) });
@@ -1265,7 +1277,7 @@ export function buildZodiacGeometry(index, lod = 0, detail = 1) {
 
 /** 缓存版本（浏览器从 generated/ 读取；缺失时现场构建） */
 export async function zodiacGeometries(index, lod = 0, detail = 1) {
-  const name = `zodiac-${ZODIAC[index]}-l${lod}-v${ZODIAC_VERSION}`;
+  const name = `zodiac-${ZODIAC[index]}-l${lod}-v${ZODIAC_VERSION}${lod === 0 ? ZODIAC_L0_REV[ZODIAC[index]] || '' : ''}`;
   let built = null;
   const get = () => (built ||= buildZodiacGeometry(index, lod, detail));
   const head = await loadOrBuild(name + '-head', () => get().head);

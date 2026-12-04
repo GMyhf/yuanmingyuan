@@ -103,6 +103,39 @@ uniform vec4 uMR;   // x warmth, y darkness (interior), z wet, w seedShift
 uniform vec4 uMS;   // x heavy weathering (hero temple: dense runs, black crust), y ochre iron stains, z black lichen crusts (ruins)
 uniform float uMDebug; // debug views (see marbleMaterial)
 uniform vec3 uBounce;   // warm sun-bounce fill radiance for occluded areas (× albedo)
+// ---- (xiyanglou r7) 近景精细档：uMClose 由模块在 onShot 里按 shot.close 置 1（镜头 1–11 恒为 0，像素不变），
+// uMS.w = 本材质的近景系数（overrides.close，默认 1；0 = 关闭）。只在 if (uMClose > 0.0) 的统一分支里生效：
+// 去掉大面积均匀麻点和 2 m 级鼓包，换成石材晶粒、细裂纹、细脉、块间色差和更清楚的雨痕/磕边。
+uniform float uMClose;
+float cgFC = 0.0;            // 近景权重（uMClose × 材质系数 × 距离淡出）
+float cgCrack = 0.0;         // 细裂纹线强度
+float cgCrackHalo = 0.0;     // 裂纹两侧的积灰晕
+vec3 cgCrackDir = vec3(0.0); // 裂纹法线倾斜方向（世界）
+float cgGrain = 0.5;         // 晶粒
+float cgPix = 0.01;          // 像素足迹（米）
+// 细裂纹：域扭曲的 voronoi 格界（F2 − F1 ≈ 0）——折线状、长短不一；另一层噪声把格界截成断续的几段
+// （不成闭合圈），大尺度掩码让它们只出现在部分石块上。线宽按物理宽度，小于像素时按覆盖率淡出
+float cgCrackE(vec3 q){ vec2 f = cgVoronoi3(q); return f.y - f.x; }
+void cgCracks(vec3 p, vec3 n){
+  vec4 w = cgN4(p * 0.55 + 21.0);
+  vec4 w2 = cgN4(p * 2.6 + 3.0);
+  vec3 q = p * 1.7 + (w.xyz - 0.5) * 0.9 + (w2.xyz - 0.5) * 0.12;
+  float ed = cgCrackE(q);
+  float fe = fwidth(ed) + 1e-5;
+  float pw = 0.0016;                                  // 裂纹物理宽度（米）
+  float cov = clamp(pw / cgPix, 0.0, 1.0);
+  float wpx = max(0.7, pw / cgPix);
+  float la = 1.0 - smoothstep(0.0, wpx, ed / fe);
+  float keep = smoothstep(0.5, 0.6, cgN4(p * 2.2 + 7.0).z);   // 截成断续的段
+  float mA = smoothstep(0.5, 0.64, w.w) * keep;
+  cgCrack = clamp(la * mA, 0.0, 1.0) * mix(0.35, 1.0, cov);
+  cgCrackHalo = (1.0 - smoothstep(0.0, 0.06, ed)) * mA * 0.5;
+  // 槽的倾斜：沿 (F2 − F1) 的梯度（指离格界），两侧相反 → 近似 V 形槽
+  float e = 0.015;
+  vec3 g = vec3(cgCrackE(q + vec3(e, 0, 0)) - ed, cgCrackE(q + vec3(0, e, 0)) - ed, cgCrackE(q + vec3(0, 0, e)) - ed);
+  g -= n * dot(g, n);
+  cgCrackDir = length(g) > 1e-6 ? normalize(g) : vec3(0.0);
+}
 float cgJoint = 0.0;      // shared between hooks: masonry joint mask at this fragment
 float cgBlockId = 0.0;    // per-block random (ashlar / drums / paving)
 float cgH1(float x){ return fract(sin(x * 91.3458) * 47453.5453); }
@@ -295,6 +328,11 @@ const MARBLE_COLOR = /* glsl */ `
   float up = clamp(n.y, 0.0, 1.0);
   float vert = 1.0 - up;
   cgMasonry(cgP, n, aux.w, seed);
+  if (uMClose > 0.0) {
+    cgPix = length(fwidth(cgP)) * 0.7 + 1e-5;
+    cgFC = uMClose * uMS.w * (1.0 - smoothstep(18.0, 70.0, dist));
+    cgCracks(cgP + vec3(uMR.w * 37.0 + seed * 17.0), n);
+  }
 
   // ---- noise fetches (4 channels each)
   vec4 L = cgN4(p * 0.09) * 0.62 + cgN4(cgR1 * p * 0.21 + 3.3) * 0.38;      // x tone, y patina, z moss, w streak mask
@@ -390,6 +428,42 @@ const MARBLE_COLOR = /* glsl */ `
   col = mix(col, col * 1.07, edge * 0.6);
   col = mix(col, col * vec3(0.62, 0.60, 0.56), chip * 0.8);
 
+  // ---- (r7) 近景精细档：晶粒、细脉、块间色差、细裂纹、雨痕加深、棱边磕损
+  if (uMClose > 0.0) {
+    float fc = cgFC;
+    float fadeG = 1.0 - smoothstep(0.003, 0.014, cgPix);          // 晶粒在像素 < ~1 cm 时可见
+    vec4 G = cgN4(cgR2 * p * 140.0 + 3.0);                          // ~7 mm 晶粒
+    vec4 G2 = cgN4(p * 47.0 + 17.0);                                // ~2 cm 晶簇
+    cgGrain = G.x;
+    float gr = (G.x - 0.5) * 0.09 * fadeG + (G2.x - 0.5) * 0.06;
+    float sparkle = smoothstep(0.8, 0.94, G.y) * 0.05 * fadeG;      // 方解石亮晶
+    col *= 1.0 + (gr + sparkle) * fc;
+    // 云絮状的石料色差（10–30 cm）与稀疏的细小风化凹点（深色、2–5 mm，不再是满面麻点）
+    vec4 Cl = cgN4(p * 3.1 + 51.0);
+    col *= 1.0 + ((Cl.x - 0.5) * 0.14 + (Cl.y - 0.5) * 0.06) * fc;
+    col = mix(col, col * vec3(0.55, 0.53, 0.5), smoothstep(0.88, 0.96, G.z) * smoothstep(0.4, 0.7, Cl.z) * 0.6 * fadeG * fc);
+    // 细脉：扭曲域里的窄等值线，灰中带一点青
+    // 方向性细脉：沿一斜向成组、被两级噪声扭曲的平行细线，大尺度掩码截成一段段（不成闭合圈）
+    vec4 Vw = cgN4(p * vec3(0.35, 0.22, 0.35) + 31.0);
+    vec4 Vw2 = cgN4(cgR1 * p * 1.4 + 9.0);
+    float vt = dot(p, vec3(0.55, 0.8, -0.35)) * 1.6 + (Vw.x - 0.5) * 0.9 + (Vw2.x - 0.5) * 0.25;   // 扭曲幅度小于方向项：不出闭合圈
+    float fvt = fwidth(vt) + 1e-5, dvt = abs(fract(vt) - 0.5);
+    float fineVein = (1.0 - smoothstep(0.0, 1.0, (dvt - 0.0) / fvt)) * smoothstep(0.55, 0.7, Vw.z) * smoothstep(0.3, 0.6, Vw2.y) * mix(0.4, 1.0, 1.0 - smoothstep(0.004, 0.02, cgPix));
+    float softVein = (1.0 - smoothstep(0.0, 0.05, dvt)) * smoothstep(0.45, 0.7, Vw.z);
+    col = mix(col, col * vec3(0.80, 0.82, 0.84), clamp((fineVein * 0.75 + softVein * 0.3) * (0.4 + uMQ.z) * fc, 0.0, 0.6));
+    // 块间色差（砌块、鼓段、铺地各自一块石料）
+    float blk = (cgBlockId - 0.5) * step(0.5, aux.w);
+    col *= 1.0 + blk * 0.14 * fc;
+    col = mix(col, col * vec3(1.02, 0.99, 0.95), smoothstep(0.6, 0.9, cgBlockId) * 0.5 * fc * step(0.5, aux.w));
+    // 细裂纹与两侧积灰
+    col = mix(col, col * vec3(0.34, 0.33, 0.31), cgCrack * 0.85 * fc);
+    col = mix(col, col * vec3(0.86, 0.85, 0.82), cgCrackHalo * fc);
+    // 雨痕加深（立面），水平面积灰落在低洼处
+    col = mix(col, col * vec3(0.62, 0.60, 0.57), clamp(runs * 0.35 * streakAmt * vert * fc, 0.0, 0.4));
+    float dust = smoothstep(0.55, 0.8, M.y * 0.6 + G2.z * 0.4) * up;
+    col = mix(col, col * vec3(0.88, 0.85, 0.80), dust * 0.35 * fc);
+  }
+
   // ---- moss: up-facing + crevices
   float moss = smoothstep(0.50, 0.68, L.z + 0.35 * up + 0.35 * cav - 0.25 * vert) * mossAmt;
   vec3 mossCol = mix(vec3(0.075, 0.095, 0.03), vec3(0.17, 0.18, 0.07), H.w);
@@ -410,6 +484,7 @@ const MARBLE_ROUGH = /* glsl */ `
     float rn = cgN4(cgP * 2.3).x;
     float r = uMQ.x + 0.14 * (rn - 0.5) + 0.18 * cav2 - 0.12 * uMQ.y * (1.0 - cav2) + 0.06 * edge2;
     r = mix(r, 0.35, uMR.z * 0.6);
+    if (uMClose > 0.0) r += ((cgGrain - 0.5) * 0.16 + cgCrack * 0.25) * cgFC;
     roughnessFactor = clamp(r, 0.18, 0.98);
   }
 `;
@@ -428,10 +503,20 @@ const MARBLE_NORMAL = /* glsl */ `
       vec4 b0 = cgN4(q2), bx = cgN4(q2 + vec3(0.3, 0.0, 0.0)), by = cgN4(q2 + vec3(0.0, 0.3, 0.0)), bz = cgN4(q2 + vec3(0.0, 0.0, 0.3));
       vec3 g2 = vec3(bx.y - b0.y, by.y - b0.y, bz.y - b0.y) / 0.3;
       vec3 bump = g * (0.05 + 0.12 * pit) * fHi + g2 * 0.04 * fMid * (0.4 + uMP.x);
+      if (uMClose > 0.0) {
+        // r7 近景：去掉大部分均匀麻点（读作海绵）与 2 m 级鼓包（读作枕头），换成细晶粒起伏
+        bump -= (g * (0.03 + 0.11 * pit) * fHi + g2 * 0.032 * fMid * (0.4 + uMP.x)) * cgFC;
+        vec3 qg = cgR1 * cgP * 70.0 + 5.0;
+        vec4 c0 = cgN4(qg), cx = cgN4(qg + vec3(0.3, 0.0, 0.0)), cy = cgN4(qg + vec3(0.0, 0.3, 0.0)), cz = cgN4(qg + vec3(0.0, 0.0, 0.3));
+        vec3 gg = transpose(cgR1) * vec3(cx.x - c0.x, cy.x - c0.x, cz.x - c0.x) / 0.3;
+        float fadeG = 1.0 - smoothstep(0.004, 0.02, cgPix);
+        bump += gg * 0.012 * fadeG * cgFC;
+      }
       // masonry joint groove: tilt normals across the joint (fake bevel)
       cgBump = (bump - cgN * dot(bump, cgN)) * (1.0 - uMQ.y * 0.7);
     }
     if (cgRelOn > 0.5) cgBump += cgRelBump - cgN * dot(cgRelBump, cgN);
+    if (uMClose > 0.0) cgBump += cgCrackDir * cgCrack * 0.35 * cgFC;   // r7：裂纹的 V 形槽
   }
 `;
 
@@ -451,6 +536,12 @@ const MARBLE_DEBUG_EMISSIVE = /* glsl */ `
 
 /** shared bounce-fill radiance (warm). Scale with the sun if needed: BOUNCE.value.setRGB(...) */
 export const BOUNCE = { value: new THREE.Vector3(0.30, 0.28, 0.255) }; // r5b: was 0.40/0.32/0.24 (× cream albedo → orange cella / porch walls, shots 5/6)
+
+/**
+ * (xiyanglou r7) 全局近景精细档开关（所有 marbleMaterial 共享）：0 = 原样（镜头 1–11），1 = 近景镜头。
+ * 由 modules/xiyanglou.js 在 engine.onShot 里按 shot.close 设置；单个材质可用 overrides.close = 0 退出。
+ */
+export const MARBLE_CLOSE = { value: 0 };
 
 /** shared debug switch: 1 = AO volume (unlit), 2 = AO × (uAOOn,1,0), 3 = volume uvw, 4 = raw AO texture */
 export const MARBLE_DEBUG = { value: 0 };
@@ -513,8 +604,9 @@ export function marbleMaterial(o = {}) {
     uMP: { value: new THREE.Vector4(P.weather, P.lichen, P.moss, P.streaks) },
     uMQ: { value: new THREE.Vector4(P.rough, P.polish, P.veins, P.chips) },
     uMR: { value: new THREE.Vector4(P.warmth, P.dark, P.wet, o.seed ?? 0) },
-    uMS: { value: new THREE.Vector4(P.heavy ?? 0, P.ochre ?? 0, P.crust ?? 0, 0) },
+    uMS: { value: new THREE.Vector4(P.heavy ?? 0, P.ochre ?? 0, P.crust ?? 0, P.close ?? 1) },
     uMDebug: MARBLE_DEBUG,
+    uMClose: MARBLE_CLOSE,
     uBounce: BOUNCE,
     ...aoUniforms(o.ao),
   };

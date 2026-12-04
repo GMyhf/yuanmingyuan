@@ -219,6 +219,8 @@ export class Engine {
     const shot = { ...shotIn };
     for (const k of ['sun', 'grade', 'atmo', 'sky']) if (look[k] || shotIn[k]) shot[k] = { ...(look[k] || {}), ...(shotIn[k] || {}) };
     if (shotIn.envIntensity === undefined && look.envIntensity !== undefined) shot.envIntensity = look.envIntensity;
+    // lookdev r7：近景镜头的景深（dof）与阴影级联（shadow，见 lighting.refreshCSM）也可写在 looks.js
+    for (const k of ['dof', 'shadow']) if (shotIn[k] === undefined && look[k] !== undefined) shot[k] = look[k];
     this.shot = shot;
     const cam = this.camera;
     cam.fov = shot.fov ?? 40;

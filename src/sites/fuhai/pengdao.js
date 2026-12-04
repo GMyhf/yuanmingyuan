@@ -6,7 +6,9 @@
 import * as L from '../../world/layout.js';
 import { Site } from './ctx.js';
 import { revetment, roundRect, fillPoly, offsetPoly, terrace, balustrade, stairs, flatBridge, zigzagBridge, densify, pointInPoly, signedArea, railStairs, splitAt } from './masonry.js';
-import { TILE, WALL, TIMBER } from './mats.js';
+import { TILE, WALL, TIMBER, marbleNear } from './mats.js';
+import { Kit } from './kit.js';
+import { closeShotDist, dockLod, nearBalustrade, nearRailStairs, mooringPost } from './closeup.js';
 import { boxAt } from './roof.js';
 import { waterSDF } from '../../world/heightfield.js';
 import * as THREE from 'three';
@@ -127,19 +129,47 @@ export function buildPengdao(engine, kit) {
   {
     const PZ0 = hz - 0.3, PZ1 = hz + 6.5, PW = 9;
     const P = [[GX - PW, PZ0], [GX + PW, PZ0], [GX + PW, PZ1], [GX - PW, PZ1]];
+    // 第 7 轮：近景镜头（16 画舫望蓬岛）在码头前约 15–40 m。码头石作做距离 LOD：原版照旧生成在岛的合并网格里
+    // （几何、顺序都不变），记下它在汉白玉网格索引里的区间；相机离码头 < NEAR_SWAP_D 时才临时生成近景精模
+    // （closeup.js：条石拼缝、圆角磕缺的踏跺，莲瓣望柱头、起框华板、车旋净瓶，marbleNear 材质），并把原版那段索引摘掉。
+    // 镜头 1–11 从不进入范围，场景里不多一个对象、一种材质，画面与第 6 轮逐像素相同。?fhClose=0 关闭。
+    const [dcx, dcz] = S.w(GX, (PZ0 + PZ1) / 2 + 2);
+    const closeDock = engine.params.get('fhClose') !== '0' && closeShotDist([dcx, Y, dcz]) < 160;
+    const dmb = kit.b('marble'), dI0 = dmb.I.n;
     terrace(kit, S.wp(P), Y, -1.6, { xumi: true, paveKind: 0, rim: 0.5 });
     S.surface(P, Y);
     S.fpPoly(P, 'fuhai-terrace', 3);
     engine.footprints.addRect(...S.w(GX, (PZ0 + PZ1) / 2 + 3), PW + 2, 7, 0, 'pier');
     const ring = S.wp([[GX - PW + 0.3, PZ0 + 0.4], [GX - PW + 0.3, PZ1 - 0.3], [GX + PW - 0.3, PZ1 - 0.3], [GX + PW - 0.3, PZ0 + 0.4]]);
-    balustrade(kit, splitAt(ring, [[S.w(GX, PZ1 - 0.3), 5.4], [S.w(GX - PW + 0.3, (PZ0 + PZ1) / 2 + 0.6), 2.0], [S.w(GX + PW + -0.3, (PZ0 + PZ1) / 2 + 0.6), 2.0]]), Y, { segments: true });
-    railStairs(kit, ...S.w(GX, PZ1), 0, 9.6, Y, 0.05);
-    railStairs(kit, ...S.w(GX - PW, (PZ0 + PZ1) / 2 + 0.6), -Math.PI / 2, 3.0, Y, 0.05);
-    railStairs(kit, ...S.w(GX + PW, (PZ0 + PZ1) / 2 + 0.6), Math.PI / 2, 3.0, Y, 0.05);
+    const railGaps = [[S.w(GX, PZ1 - 0.3), 5.4], [S.w(GX - PW + 0.3, (PZ0 + PZ1) / 2 + 0.6), 2.0], [S.w(GX + PW + -0.3, (PZ0 + PZ1) / 2 + 0.6), 2.0]];
+    balustrade(kit, splitAt(ring, railGaps), Y, { segments: true });
+    const flights = [[S.w(GX, PZ1), 0, 9.6], [S.w(GX - PW, (PZ0 + PZ1) / 2 + 0.6), -Math.PI / 2, 3.0], [S.w(GX + PW, (PZ0 + PZ1) / 2 + 0.6), Math.PI / 2, 3.0]];
+    for (const [[fx, fz], rot, fw] of flights) railStairs(kit, fx, fz, rot, fw, Y, 0.05);
     // 系船石桩
-    for (const sx of [-1, 1]) for (const dz of [1.6, 4.6]) {
-      const [X, Z] = S.w(GX + sx * (PW + 0.35), PZ0 + dz);
+    const posts = [];
+    for (const sx of [-1, 1]) for (const dz of [1.6, 4.6]) posts.push(S.w(GX + sx * (PW + 0.35), PZ0 + dz));
+    for (const [X, Z] of posts) {
       const mb = kit.b('marble'); mb.push(); mb.translate(X, 0, Z); boxAt(mb, 0, 0.55, 0, 0.36, 1.1, 0.36, [0.1, 0.5, 0.3, 0]); mb.pop();
+    }
+    if (closeDock) {
+      const dI1 = dmb.I.n;
+      const step = engine.quality.detail >= 1 ? 0.025 : 0.05;
+      const build = () => {
+        const nk = new Kit('pengdao-dock-near', { mats: { marble: marbleNear } });
+        const nb = nk.b('marble');
+        terrace(nk, S.wp(P), Y, -1.6, { xumi: true, paveKind: 0, rim: 0.5, pave: false });
+        nearBalustrade(nb, splitAt(ring, railGaps), Y, { segments: true });
+        flights.forEach(([[fx, fz], rot, fw], k) => nearRailStairs(nb, fx, fz, rot, fw, Y, 0.05, { seed: 3 + k, step }));
+        for (const [X, Z] of posts) mooringPost(nb, X, Z);
+        const g = nk.finish(engine);
+        console.log(`[fuhai] 码头近景精模 ${(nk.tris / 1e3).toFixed(0)} k 三角形（替换原版 ${((dI1 - dI0) / 3e3).toFixed(1)} k）`);
+        return g;
+      };
+      const pw = S.wp(P);
+      const bb = new THREE.Box3();
+      for (const [x, z] of pw) { bb.expandByPoint(new THREE.Vector3(x, -1.6, z)); bb.expandByPoint(new THREE.Vector3(x, Y + 1.5, z)); }
+      bb.expandByScalar(5);
+      dockLod(engine, { box: bb, meshName: 'fuhai-pengdao-marble', range: [dI0, dI1], build });
     }
     S.slot('lantern', GX - 4.2, Y, PZ0 + 1.2, { kind: 'stone', size: 1.6 });
     S.slot('lantern', GX + 4.2, Y, PZ0 + 1.2, { kind: 'stone', size: 1.6 });

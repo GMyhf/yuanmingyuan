@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { createEngine } from './core/engine.js';
 import { getQuality } from './core/quality.js';
-import { SHOTS } from './world/shots.js';
+import { ALL_SHOTS as SHOTS } from './world/shots.js'; // director r7：按 id 取镜头时含第 7 轮近景（12 起，CLOSE_SHOTS）
 import { SKY } from './core/sky.js';
 
 // 交互模式的运动降级（perf r3）：相机移动时每帧只做必要的事，停下后恢复全质量并开始累积。

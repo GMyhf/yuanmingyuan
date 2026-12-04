@@ -4,7 +4,7 @@ import { balustrade } from './masonry.js';
 import { pointInPoly } from './masonry.js';
 import { heightAt } from '../../world/heightfield.js';
 import { boxC } from './geom.js';
-import { SHOTS } from '../../world/shots.js';
+import { SHOTS, CLOSE_SHOTS } from '../../world/shots.js';
 
 /**
  * 近景版 detail 系数（第 5 轮）：按到定稿机位的最近距离 d（m）——d ≤ 150 为 1，之后每 100 m 降 0.2，
@@ -13,10 +13,15 @@ import { SHOTS } from '../../world/shots.js';
  */
 export function detailByDistance(engine, p) {
   if (engine.params?.get?.('fhDetD') === '0') return 1;
+  // 第 7 轮：近景镜头（CLOSE_SHOTS，人眼高度）CLOSE_DET_R 以内的建筑一律满档。只取近处：近景机位看得清的只有前景、
+  // 中景这一圈；放宽到 150 m 会把镜头 4、5 也看得到的建筑整片抬档，镜头 1–11 的像素和三角形就变了。
+  // 镜头 16 码头前的宫门、两侧配房离机位 22–33 m，按定稿机位本来就是 0.99–1，这里实际上不改变它们。
+  for (const s of CLOSE_SHOTS) if (Math.hypot(s.pos[0] - p[0], s.pos[1] - (p[1] ?? 0), s.pos[2] - p[2]) < CLOSE_DET_R) return 1;
   let d = Infinity;
   for (const s of SHOTS) d = Math.min(d, Math.hypot(s.pos[0] - p[0], s.pos[1] - (p[1] ?? 0), s.pos[2] - p[2]));
   return Math.max(0.65, Math.min(1, 1 - (d - 150) / 500));
 }
+const CLOSE_DET_R = 30;
 
 export class Site {
   /**

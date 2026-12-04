@@ -60,6 +60,7 @@ export function buildLibrary(sys, engine) {
         cullPx: sp === 'shrub' ? 1.2 : 0.8,
         shadowLod: sp === 'shrub' || sp === 'thicket' || sp === 'peach' ? 1 : 2,
         materials,
+        nearBuild: t.buildNear,   // 第 7 轮：近景镜头的精模（目前只有垂柳）
       }));
     }
   }

@@ -9,7 +9,8 @@ import { facade, entablatureProfile, bandProfile, plinthProfile, balustrade, sta
 import { hipRoof } from './roof.js';
 import { pavedSlab, poolBasin, flatPoly, offsetPoly, orient, skirt } from './site.js';
 import { finial, shell, cScroll, cartouche, rosette, garland, raisedPanel, sg } from './ornament.js';
-import { addTopiary } from './topiary.js';
+import { addTopiary, isNearClose } from './topiary.js';
+import { weedsAlong } from './weeds.js';
 
 export function buildHaiyantang(o = {}) {
   const d = o.detail ?? 1;
@@ -146,6 +147,11 @@ export function buildHaiyantang(o = {}) {
         mb.quadP([u[0], 0, u[1]], [v[0], 0, v[1]], [v[0], yt, v[1]], [u[0], yt, u[1]], [0.1, 0.35, 0.2, 0]);
         mb.quadP([v[0], 0, v[1]], [u[0], 0, u[1]], [u[0], yt, u[1]], [v[0], yt, v[1]], [0.1, 0.35, 0.2, 0]);
       }
+      // r7 近景版（镜头 17）：踏步与上一级踢面交接的缝里长出稀疏小草（只在近景机位附近）
+      if (o.close) {
+        const yb = i + 1 < n ? yM - (i + 1) * hS : 0, th = t1 + 0.012;
+        weedsAlong(B, arcXZ(s, th, Rl - sw + 0.15), arcXZ(s, th, Rl + sw - 0.15), yb, { step: 0.4, keep: 0.3, jit: 0.015, h: 0.12, seed: 170 + s * 50 + i, near: (x, z) => isNearClose(o.close, x, z, 16) });
+      }
     }
   }
   // 台阶栏杆：上跑与弧形下跑都做成"跌水栏"——阶梯状实心栏墩，墩顶凿水槽，水自上而下一级级跌落入生肖池
@@ -267,9 +273,23 @@ export function buildHaiyantang(o = {}) {
       const px2 = mx - nx * 0.85, pz2 = mz - nz * 0.85;
       void zc;
       B.push(); B.translate(px2, hTop, pz2); B.rotateY(Math.atan2(nx, nz));
-      box(B.marble, [-0.62, 0, -0.62], [0.62, 0.14, 0.62], 0.03, [0.1, 0.4, 0.2, 0]);
-      box(B.marble, [-0.5, 0.14, -0.5], [0.5, 0.42, 0.5], 0.02, [0.3, 0.2, 0.3, 0]);
-      box(B.marble, [-0.6, 0.42, -0.6], [0.6, 0.56, 0.6], 0.03, [0.1, 0.5, 0.2, 0]);
+      if (o.close?.cams?.some(([cx, cz]) => Math.hypot(cx - px2, cz - pz2) < 14)) {
+        // r7 近景（镜头 17）：西式台座——勒脚线脚、束腰四面凸框镶板与小团花、檐口线脚，顶面高度不变（0.56 m）
+        const path = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+        sweep(B.marble, plinthProfile(0.15, 0.12), path, 0, { closed: true, streak: 0.2 });
+        box(B.marble, [-0.5, 0.15, -0.5], [0.5, 0.42, 0.5], 0.006, [0.2, 0.2, 0.3, 0]);
+        for (const r of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+          B.push(); B.rotateY(r); B.translate(0, 0, 0.5);
+          raisedPanel(B.carved, -0.4, 0.19, 0.4, 0.39, { fp: 0.016, fw: 0.025 });
+          B.carved.push(); B.carved.translate(0, 0.29, 0.004); rosette(B.carved, 0.05, { petals: 8, detail: d }); B.carved.pop();
+          B.pop();
+        }
+        sweep(B.marble, entablatureProfile(0.14, 0.1, { back: -0.5 }), path, 0.42, { closed: true, streak: 0.3 });
+      } else {
+        box(B.marble, [-0.62, 0, -0.62], [0.62, 0.14, 0.62], 0.03, [0.1, 0.4, 0.2, 0]);
+        box(B.marble, [-0.5, 0.14, -0.5], [0.5, 0.42, 0.5], 0.02, [0.3, 0.2, 0.3, 0]);
+        box(B.marble, [-0.6, 0.42, -0.6], [0.6, 0.56, 0.6], 0.03, [0.1, 0.5, 0.2, 0]);
+      }
       B.pop();
       // 生肖序号：南侧（+X）子寅辰午申戌，北侧（-X）丑卯巳未酉亥；自池后向前排列
       const k = s > 0 ? i * 2 : i * 2 + 1;

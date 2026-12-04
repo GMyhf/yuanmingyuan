@@ -238,7 +238,7 @@ export function balustrade(kit, pts, o = {}) {
       const isEnd = (k === 0 && i === 0) || (k === pts.length - 2 && i === n);
       if (!isEnd || o.endPosts !== false) {
         if (far) box(st, [-pw / 2, y + 0.12, z - pw / 2], [pw / 2, y + 0.12 + H + 0.2, z + pw / 2], { aux: [0.05, 0.8, 0.3, 0], faces: { bottom: false } });
-        else post(st, 0, y + 0.12, z, pw, H + 0.25, det);
+        else post(st, 0, y + 0.12, z, pw, H + 0.25, kit.close ? 1.5 : det);
       }
       if (isEnd && o.drum && i === n && !far) {
         // 抱鼓石：鼓身 + 鼓心螺旋（两面浅浮雕）
@@ -330,6 +330,7 @@ function vaseProfile(h, det = 1) {
 const _postCache = new Map();
 /** 望柱头（缓存）：方座 + 束腰 + 八瓣仰莲 + 火焰宝珠 */
 function postHead(w, h, det) {
+  if (det > 1.2) return postHeadClose(w, h);
   const key = `${w.toFixed(3)}:${h.toFixed(3)}:${det > 0.7 ? 1 : 0}`;
   if (_postCache.has(key)) return _postCache.get(key);
   const mb = new MeshBuilder();
@@ -351,6 +352,47 @@ function postHead(w, h, det) {
   _postCache.set(key, mb);
   return mb;
 }
+/**
+ * 第 7 轮近景精模望柱头（det > 1.2，balustrade 在 kit.close 时传入）：圆滑车旋（28 段、轮廓加密）、
+ * 双层仰莲 16 瓣（内层瓣尖外翻）、莲座下一道连珠、火焰宝珠表面六道螺旋火焰棱。
+ */
+function postHeadClose(w, h) {
+  const key = `c:${w.toFixed(3)}:${h.toFixed(3)}`;
+  if (_postCache.has(key)) return _postCache.get(key);
+  const mb = new MeshBuilder();
+  const aux = [0.1, 0.7, 0.2, 0];
+  const segs = 28;
+  box(mb, [-w * 0.56, 0, -w * 0.56], [w * 0.56, h * 0.08, w * 0.56], { aux, faces: { bottom: false } });
+  const sm = (pts, n = 3) => { const o = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, a = pts[i], b = pts[i + 1], e = t * t * (3 - 2 * t); o.push([lerp(a[0], b[0], e), lerp(a[1], b[1], t)]); } o.push(pts[pts.length - 1]); return o; };
+  lathe(mb, sm([[w * 0.42, h * 0.08], [w * 0.36, h * 0.13], [w * 0.4, h * 0.2]]), segs, { aux });
+  // 连珠一圈
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * PI * 2; mb.push(); mb.translate(Math.cos(a) * w * 0.39, h * 0.165, Math.sin(a) * w * 0.39); lathe(mb, [[0.001, -w * 0.035], [w * 0.03, -w * 0.02], [w * 0.035, 0], [w * 0.03, w * 0.02], [0.001, w * 0.035]], 6, { aux }); mb.pop(); }
+  // 双层仰莲：瓣中起脊（三列点的厚片），外层 8 瓣、内层 8 瓣错开且更立
+  const petal = [[-0.5, 0], [0.5, 0], [0.5, 0.3], [0.38, 0.62], [0.18, 0.86], [0, 1], [-0.18, 0.86], [-0.38, 0.62], [-0.5, 0.3]];
+  for (const [layer, tilt, sc, r0] of [[0, -0.45, 1, 0.3], [1, -0.18, 0.86, 0.22]]) {
+    const pwid = w * 0.36 * sc, ph = h * 0.32 * sc;
+    for (let k = 0; k < 8; k++) {
+      mb.push(); mb.rotateY((k / 8) * PI * 2 + layer * PI / 8); mb.translate(0, h * 0.2 + layer * h * 0.03, w * r0); mb.rotateX(tilt);
+      extrudeXY(mb, petal.map(([u, v]) => [u * pwid, v * ph]), [], -0.01, 0.01, { aux });
+      // 瓣脊
+      sweep(mb, [[0, ph * 0.08, 0.008], [0, ph * 0.5, 0.012], [0, ph * 0.9, 0.006]], [[-0.006, 0], [0.006, 0], [0, 0.006]], { up: [0, 0, 1], caps: true, aux });
+      mb.pop();
+    }
+  }
+  lathe(mb, sm([[w * 0.3, h * 0.2], [w * 0.36, h * 0.3], [w * 0.38, h * 0.4], [w * 0.32, h * 0.52]]), segs, { aux });
+  // 火焰宝珠 + 螺旋火焰棱
+  const pearl = sm([[w * 0.12, h * 0.52], [w * 0.3, h * 0.62], [w * 0.32, h * 0.72], [w * 0.22, h * 0.84], [w * 0.06, h * 0.95], [0.001, h]], 3);
+  lathe(mb, pearl, segs, { aux });
+  const rAt = (y) => { for (let i = 0; i < pearl.length - 1; i++) { const a = pearl[i], b = pearl[i + 1]; if (y >= a[1] && y <= b[1]) return lerp(a[0], b[0], (y - a[1]) / Math.max(1e-6, b[1] - a[1])); } return 0.001; };
+  for (let k = 0; k < 6; k++) {
+    const path = [];
+    for (let q = 0; q <= 14; q++) { const t = q / 14, y = lerp(h * 0.55, h * 0.97, t), a = (k / 6) * PI * 2 + t * 2.2; const r = rAt(y) + 0.002; path.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+    sweep(mb, path, [[-0.007, 0], [0.007, 0], [0, 0.008]], { up: (i) => { const p = path[i]; const l = Math.hypot(p[0], p[2]) || 1; return [p[0] / l, 0, p[2] / l]; }, caps: true, aux });
+  }
+  _postCache.set(key, mb);
+  return mb;
+}
+
 function post(st, x, y, z, w, H, det) {
   // 望柱：柱身（四面起线的方柱）+ 柱头
   box(st, [x - w / 2, y, z - w / 2], [x + w / 2, y + H * 0.72, z + w / 2], { aux: [0.05, 0.8, 0.3, 0] });
@@ -383,7 +425,15 @@ export function column(kit, x, z, y0, H, r, o = {}) {
   const segs = Math.max(8, Math.round(18 * det));
   const mb = kit.mb(o.color || 'red');
   mb.push(); mb.translate(x, y0, z);
-  cylinder(mb, r, r * 0.93, 0, H, segs, { aux: [0, 0.2, 0, 0] });
+  if (kit.close) {
+    // 第 7 轮近景精模：柱身 32 段、分 3 节（柱根 0.5 m 一节，便于柱根泥污渐变），aux.w = 10 + 离柱脚高度（lacquer 精模读）
+    const sg = Math.max(segs, 32);
+    const yb = new THREE.Vector3(0, 0, 0).applyMatrix4(mb.m).y;
+    const b0 = mb.count;
+    const hs = [0, Math.min(0.5, H * 0.2), H];
+    for (let k = 0; k < 2; k++) cylinder(mb, lerp(r, r * 0.93, hs[k] / H), lerp(r, r * 0.93, hs[k + 1] / H), hs[k], hs[k + 1], sg, { aux: [0, 0.2, 0, 0] });
+    for (let i = b0; i < mb.count; i++) mb.A.a[i * 4 + 3] = 10 + Math.max(0, mb.P.a[i * 3 + 1] - yb);
+  } else cylinder(mb, r, r * 0.93, 0, H, segs, { aux: [0, 0.2, 0, 0] });
   mb.pop();
   if (o.base !== false) {
     const st = kit.mb(o.baseKey || 'bluestone');
@@ -417,6 +467,7 @@ export function paintedBeam(kit, xa, xb, y0, y1, zc, t, style = 'xuanzi', part =
 
 /** 雀替：柱头两侧、额枋下的三角托木（彩画），在 x=xc（柱中心），向 dir(±1) 伸出 len */
 export function queti(kit, xc, yTop, zc, dir, len, h, t, o = {}) {
+  if (kit.close) return quetiClose(kit, xc, yTop, zc, dir, len, h, t, o);
   const mb = kit.mb('painted');
   const r = atlasRect('swatch', o.swatch || 'greenG', 4);
   const prof = [];
@@ -433,6 +484,68 @@ export function queti(kit, xc, yTop, zc, dir, len, h, t, o = {}) {
   for (let i = b0; i < mb.count; i++) { const k = i - b0; void k; mb.U.a[i * 2] = lerp(r[0], r[2], 0.5); mb.U.a[i * 2 + 1] = lerp(r[1], r[3], 0.5); }
 }
 
+/**
+ * 第 7 轮近景精模：雕花板（雀替、花牙子共用）。outline 在 XY 平面（局部），板厚 t（z 居中）。
+ * 板身写入 plateKey（uv 取色块中心 = 平涂底色），沿下缘内侧一道贴金边框（rim 路径），板两面各起几道
+ * 贴金卷草（spirals：[{c:[x,y], r, turns, dir}]、stems：折线），均为真实凸起几何（约 8 mm），近景下有投影与高光。
+ */
+export function carvedBoard(kit, outline, rim, spirals, stems, t, o = {}) {
+  const mb = kit.mb(o.plateKey || 'painted');
+  const gd = kit.mb(o.goldKey || 'gold');
+  const b0 = mb.count;
+  extrudeXY(mb, outline, o.holes || [], -t / 2, t / 2, { aux: [0.15, 0.5, 0, 0] });
+  if (o.uv) for (let i = b0; i < mb.count; i++) { mb.U.a[i * 2] = o.uv[0]; mb.U.a[i * 2 + 1] = o.uv[1]; }
+  const rw = o.rimW ?? 0.014, rh = o.relief ?? 0.007;
+  // 边框：横跨板厚、两面各凸出 rh
+  if (rim && rim.length > 1) sweep(gd, rim.map(([x, y]) => [x, y, 0]), [[-rw / 2, -t / 2 - rh], [rw / 2, -t / 2 - rh], [rw / 2, t / 2 + rh], [-rw / 2, t / 2 + rh]], { up: [0, 0, 1], caps: true, aux: [0.1, 0.7, 0, 0] });
+  const ribbon = (path, w) => {
+    for (const sz of [1, -1]) {
+      const z0 = sz * (t / 2 - 0.001);
+      // 截面：圆顶的窄条（5 点），沿 +z（正面）或 −z（背面）凸起
+      const prof = [[-w / 2, 0], [w / 2, 0], [w * 0.35, rh * 0.8], [0, rh], [-w * 0.35, rh * 0.8]];
+      sweep(gd, path.map(([x, y]) => [x, y, z0]), prof, { up: [0, 0, sz], caps: true, aux: [0.2, 0.8, 0, 0] });
+    }
+  };
+  for (const sp of spirals || []) {
+    const pts = [], n = Math.max(12, Math.round(18 * (sp.turns ?? 1.4)));
+    for (let k = 0; k <= n; k++) {
+      const u = k / n, a = (sp.a0 ?? 0) + (sp.dir ?? 1) * u * (sp.turns ?? 1.4) * PI * 2;
+      const rr = sp.r * (1 - 0.82 * u);
+      pts.push([sp.c[0] + Math.cos(a) * rr, sp.c[1] + Math.sin(a) * rr]);
+    }
+    ribbon(pts, sp.w ?? 0.016);
+  }
+  for (const st of stems || []) ribbon(st, 0.014);
+}
+
+function quetiClose(kit, xc, yTop, zc, dir, len, h, t, o = {}) {
+  // 雀替：上缘贴额枋，下缘三瓣卷草曲线收向柱身，近柱端下部一个大卷头
+  const r = atlasRect('swatch', o.swatch || 'greenG', 4);
+  const yb = (s) => -h * Math.pow(s, 0.72) - h * 0.075 * Math.pow(Math.abs(Math.sin(s * PI * 3.5)), 0.8) * s;
+  const prof = [[0, 0], [len, 0]];
+  const n = 36;
+  for (let k = 0; k <= n; k++) { const s2 = k / n; prof.push([len * (1 - s2), yb(s2)]); }
+  prof.push([0, -h * 1.02]);
+  const rim = [];
+  for (let k = 1; k < n; k++) { const s2 = k / n; rim.push([len * (1 - s2) - 0.004, yb(s2) + 0.012]); }
+  const spirals = [], stems = [];
+  for (const [s2, k] of [[0.34, 0], [0.62, 1], [0.86, 2]]) {
+    const ybh = -yb(s2);
+    const rr = Math.min(ybh * 0.3, len * 0.09);
+    spirals.push({ c: [len * (1 - s2), -ybh * 0.55], r: rr, turns: 1.35, dir: k % 2 ? 1 : -1, a0: k * 1.3 });
+  }
+  const stem = [];
+  for (let k = 0; k <= 20; k++) { const s2 = 0.12 + 0.8 * (k / 20); const ybh = -yb(s2); stem.push([len * (1 - s2), -ybh * (0.42 + 0.14 * Math.sin(s2 * PI * 5))]); }
+  stems.push(stem);
+  const P = kit.mb('painted'), G = kit.mb('gold');
+  // 调用方只给 painted 套了放置矩阵（buildFrame 的两山枋）：金作同步同一矩阵
+  G.push(); G.m.copy(P.m); G._upd();
+  P.push();
+  for (const mb of [P, G]) { mb.translate(xc, yTop, zc); if (dir < 0) mb.scale(-1, 1, 1); }
+  carvedBoard(kit, prof, rim, spirals, stems, t, { uv: [lerp(r[0], r[2], 0.5), lerp(r[1], r[3], 0.5)] });
+  for (const mb of [P, G]) mb.pop();
+}
+
 // ================================================================== 斗拱
 const _dgCache = new Map();
 /**
@@ -441,7 +554,9 @@ const _dgCache = new Map();
  * 返回 { mb, height, proj }
  */
 export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, hq = false) {
-  const key = `${kind}:${dk.toFixed(3)}:${pal}:${grade}:${corner ? 1 : 0}:${hq === 'lo' ? 'lo' : hq ? 1 : 0}`;
+  const key = `${kind}:${dk.toFixed(3)}:${pal}:${grade}:${corner ? 1 : 0}:${hq === 'lo' ? 'lo' : hq === 'close' ? 'c' : hq ? 1 : 0}`;
+  // 第 7 轮：hq 'close' = 近景精模（拱头卷杀分瓣、斗欹凹弧四段、翘头卷杀、蚂蚱头耍头、昂嘴上翘），其余同 hq true
+  const cl = hq === 'close';
   if (_dgCache.has(key)) return _dgCache.get(key);
   const mb = new MeshBuilder();
   // 第 6 轮：内缩 4 → 1.5 像素，色块四周的金线（4 px）与晕色带落在构件轮廓上（原来内缩恰好把金线裁掉，读成平涂色块）；
@@ -485,6 +600,15 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
       } else box(mb, [x - w / 2, yE, z - d / 2], [x + w / 2, y + hh, z + d / 2], { uv, faces: { bottom: false } });
       // 斗底：两段内收（上缓下急，读成凹弧鰤）
       const ring = (s, yy) => [[x - w * s / 2, yy, z - d * s / 2], [x + w * s / 2, yy, z - d * s / 2], [x + w * s / 2, yy, z + d * s / 2], [x - w * s / 2, yy, z + d * s / 2]];
+      if (cl) {
+        // 斗欹：四段凹弧（宽度 s(t) = 0.72 + (wi/w − 0.72)·t²，t 自下而上），读成内凹的鰤
+        const s1 = wi / w, ns = 4;
+        for (let k = 0; k < ns; k++) {
+          const ta = k / ns, tb = (k + 1) / ns;
+          hexa(mb, ring(0.72 + (s1 - 0.72) * ta * ta, y + (yW - y) * ta), ring(0.72 + (s1 - 0.72) * tb * tb, y + (yW - y) * tb), () => uv4(uv()), undefined, k > 0);
+        }
+        return;
+      }
       hexa(mb, ring(0.86, y + hh * 0.16), ring(wi / w, yW), () => uv4(uv()), undefined, true);
       hexa(mb, ring(0.72, y), ring(0.86, y + hh * 0.16), () => uv4(uv()), undefined, false);
       return;
@@ -497,9 +621,17 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
     void t;
   };
   // 拱（沿 x 的横拱）：两端下抹斜（卷杀）
-  const gongX = (len, y, z, w, uv) => {
+  // 卷杀：拱头下角的凸折线（n 瓣，清式瓜拱 4 瓣、万拱 3 瓣、厢拱 5 瓣），四分之一椭圆上取点
+  const juansha = (xEnd, sgn, y, e, hJ, n) => {
+    const pts = [];
+    for (let k = 0; k <= n; k++) { const th = (k / n) * PI / 2; pts.push([xEnd - sgn * e * (1 - Math.sin(th)), y + hJ * (1 - Math.cos(th))]); }
+    return pts; // 自下（拱底）到端面
+  };
+  const gongX = (len, y, z, w, uv, ban = 4) => {
     const L = len / 2, e = dk * 0.9;
-    const prof = [[-L, y + armH * 0.45], [-L + e * 0.4, y + armH * 0.12], [-L + e, y], [L - e, y], [L - e * 0.4, y + armH * 0.12], [L, y + armH * 0.45], [L, y + armH], [-L, y + armH]];
+    const prof = cl
+      ? [...juansha(-L, -1, y, e * 1.15, armH * 0.5, ban).reverse(), ...juansha(L, 1, y, e * 1.15, armH * 0.5, ban), [L, y + armH], [-L, y + armH]]
+      : [[-L, y + armH * 0.45], [-L + e * 0.4, y + armH * 0.12], [-L + e, y], [L - e, y], [L - e * 0.4, y + armH * 0.12], [L, y + armH * 0.45], [L, y + armH], [-L, y + armH]];
     const b0 = mb.count;
     extrudeXY(mb, prof, [], z - w / 2, z + w / 2);
     const r = uv();
@@ -507,9 +639,18 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
     if (hq !== 'lo') inner(b0, r, 2);
   };
   // 翘/昂（沿 z 的出挑构件），从 z0 到 z1，可带下垂昂嘴
-  const armZ = (z0, z1, y, w, uv, ang = false) => {
+  const armZ = (z0, z1, y, w, uv, ang = false, top = false) => {
     const b0 = mb.count;
-    const prof = ang
+    const prof = cl && top
+      // 蚂蚱头（耍头）：上皮向前下斜收成尖，尖下回勾
+      ? [[z0, y], [z1 + dk * 0.15, y], [z1 + dk * 0.75, y + armH * 0.18], [z1 + dk * 0.55, y + armH * 0.42], [z1 + dk * 0.1, y + armH * 0.7], [z1 - dk * 0.2, y + armH], [z0, y + armH]]
+      : cl && ang
+      // 昂：昂身下斜、昂嘴略上翘（象鼻昂）
+      ? [[z0, y], [z1 - dk * 0.6, y], [z1 + dk * 0.55, y - dk * 0.75], [z1 + dk * 0.95, y - dk * 0.85], [z1 + dk * 1.05, y - dk * 0.65], [z1 + dk * 0.8, y - dk * 0.45], [z1, y + armH * 0.6], [z1, y + armH], [z0, y + armH]]
+      : cl
+      // 翘：翘头卷杀 4 瓣
+      ? [[z0, y], ...juansha(z1, 1, y, dk * 1.0, armH * 0.5, 4), [z1, y + armH], [z0, y + armH]]
+      : ang
       ? [[z0, y], [z1 - dk * 0.6, y], [z1 + dk * 0.9, y - dk * 0.9], [z1 + dk * 0.7, y - dk * 0.5], [z1, y + armH * 0.6], [z1, y + armH], [z0, y + armH]]
       : [[z0, y], [z1 - dk * 0.9, y], [z1 - dk * 0.3, y + armH * 0.15], [z1, y + armH * 0.45], [z1, y + armH], [z0, y + armH]];
     mb.push(); mb.rotateY(-PI / 2);
@@ -536,7 +677,7 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
     const zk = 3 * k * dk;
     // 本层出挑构件：k<steps 为翘/昂，最上层为耍头
     const isTop = k === steps;
-    armZ(-1.5 * dk, 3 * (k + 1) * dk, y, dk, k % 2 ? uB : uA, !isTop && k >= 1);
+    armZ(-1.5 * dk, 3 * (k + 1) * dk, y, dk, k % 2 ? uB : uA, !isTop && k >= 1, isTop);
     // 各跳上的横拱（瓜拱 + 万拱）
     for (let j = 0; j <= k; j++) {
       const zj = 3 * j * dk;
@@ -546,12 +687,12 @@ export function dougongGeometry(kind, dk, pal = 0, grade = 'G', corner = false, 
       }
     }
     if (k < steps) {
-      gongX(6.2 * dk, y, zk, 1.24 * dk, k % 2 ? uA : uB);
+      gongX(6.2 * dk, y, zk, 1.24 * dk, k % 2 ? uA : uB, 4);
       for (const x of [-2.6 * dk, 2.6 * dk]) dou(x, y + armH, zk, 1.3 * dk, 1.5 * dk, 0.9 * dk, uB);
-      if (k >= 1 || steps === 1) gongX(9.2 * dk, y + armH + 0.9 * dk, zk, 1.24 * dk, k % 2 ? uB : uA);
+      if (k >= 1 || steps === 1) gongX(9.2 * dk, y + armH + 0.9 * dk, zk, 1.24 * dk, k % 2 ? uB : uA, 3);
     } else {
       // 厢拱
-      gongX(7.2 * dk, y, 3 * k * dk, 1.24 * dk, uA);
+      gongX(7.2 * dk, y, 3 * k * dk, 1.24 * dk, uA, 5);
       for (const x of [-3 * dk, 3 * dk]) dou(x, y + armH, 3 * k * dk, 1.3 * dk, 1.5 * dk, 0.9 * dk, uB);
     }
     y += lvl;

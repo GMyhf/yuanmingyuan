@@ -16,6 +16,8 @@ import { buildMaze } from '../xiyang/maze.js';
 import { buildHaiyantang } from '../xiyang/haiyantang.js';
 import { buildDashuifa, buildGuanshuifa, buildYuanyingguan } from '../xiyang/dashuifa.js';
 import { buildYangquelong, buildFangwaiguan, buildXianfashan, buildXianfahua } from '../xiyang/minor.js';
+import { MARBLE_CLOSE } from '../materials/marble.js';
+import { CLOSE_SHOTS } from '../world/shots.js';
 
 function pushSlot(engine, tag, s) { (engine.slots[tag] ||= []).push({ ...s, tag }); }
 function inPoly(P, x, z) {
@@ -108,6 +110,37 @@ function place(engine, res, name, pos, heading, stats, opt = {}) {
   return g;
 }
 
+/**
+ * r7：近景变体。离某个近景机位（shots.js CLOSE_SHOTS）R 以内的建筑，另建一份"近景版"（同 detail，
+ * 构件在机位附近换精模：线脚压顶、雕花花台、修剪树叶簇……），平时隐藏；onShot 切到这些近景镜头时显示近景版、
+ * 隐藏原建筑（含其 LOD）。镜头 1–11 只看到原建筑，像素与三角形不变。近景版不登记任何挂点、占地与水池。
+ * mk({ cams: [[局部x, 局部z]...], R }) → 建造结果（同 SITES 的返回）。
+ */
+function placeClose(engine, name, pos, heading, normalG, mk, stats, R = 90) {
+  if (engine.params?.get?.('xyClose') === '0') return null;
+  const cams = CLOSE_SHOTS.filter((s) => Math.hypot(s.pos[0] - pos[0], s.pos[2] - pos[2]) < R);
+  if (!cams.length) return null;
+  const rotY = L.headingToRotY(heading), Y = new THREE.Vector3(0, 1, 0);
+  const loc = cams.map((s) => { const v = new THREE.Vector3(s.pos[0] - pos[0], 0, s.pos[2] - pos[2]).applyAxisAngle(Y, -rotY); return [v.x, v.z]; });
+  const res = mk({ cams: loc, R: 25 });
+  const g = res.B.finalize({ position: pos, rotY, ao: false, c0MinTris: C0_MIN });
+  for (const e of res.extras || []) {
+    const mesh = new THREE.Mesh(e.geometry, e.material);
+    mesh.matrixAutoUpdate = false; mesh.matrix.copy(e.matrix);
+    mesh.castShadow = false; mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  g.name = name + ':近景';
+  g.visible = false;
+  g.updateMatrixWorld(true);
+  engine.add(g);
+  const root = normalG.parent?.isLOD ? normalG.parent : normalG;
+  const ids = new Set(cams.map((s) => s.id));
+  engine.onShot((shot) => { const on = !!shot?.close && ids.has(shot.id); g.visible = on; root.visible = !on; });
+  stats.trisClose = (stats.trisClose || 0) + res.B.triangles;
+  return g;
+}
+
 /** 自砌湖面：优先用 water 模块的小水面（受光、细波纹），没有 water 时退回 fountains 的池面槽位 */
 async function addLakeWater(engine, shape, level, name) {
   const W = engine.registry.water;
@@ -130,9 +163,9 @@ const LO = 0.3;
 const LO2 = 0.12; // r4：600 m 外的第三档
 const SITES = {
   xieqiqu: (d) => buildXieqiqu({ detail: d }),
-  maze: (d) => buildMaze({ detail: d }),
-  haiyantang: (d) => buildHaiyantang({ detail: d }),
-  dashuifa: (d) => buildDashuifa({ detail: d }),
+  maze: (d, close) => buildMaze({ detail: d, close }),
+  haiyantang: (d, close) => buildHaiyantang({ detail: d, close }),
+  dashuifa: (d, close) => buildDashuifa({ detail: d, close }),
   guanshuifa: (d) => buildGuanshuifa({ detail: d }),
   yuanyingguan: (d) => buildYuanyingguan({ detail: d }),
   yangquelong: (d) => buildYangquelong({ detail: d }),
@@ -147,6 +180,11 @@ export async function build(engine) {
   const stats = { tris: 0 };
   const X = L.XIYANGLOU;
   C0_MIN = engine.params?.get?.('xyC0') === '0' ? Infinity : 3e5;
+  // r7：近景镜头（shots.js CLOSE_SHOTS，close: true）打开全部汉白玉/青白石的近景精细档（materials/marble.js），
+  // 镜头 1–11 恒为 0：着色器走原分支，像素不变。?xyClose=0 关闭（A/B）
+  const closeOff = engine.params?.get?.('xyClose') === '0';
+  MARBLE_CLOSE.value = 0;
+  engine.onShot?.((shot) => { MARBLE_CLOSE.value = shot?.close && !closeOff ? 1 : 0; });
   // 谐奇趣：局部原点 = 主楼南立面中点（主楼进深 14 m → 中心北移 7 m）。
   // 南面是浅湖（ref6 前景；平面图 1 号一带）：terrain 未挖水体时由本模块砌湖，场院抬高到湖面以上 1 m，
   // 场院前缘的码头台阶正好下到水面。
@@ -174,7 +212,8 @@ export async function build(engine) {
   {
     const c = X.huanghuazhen.center;
     const y = siteLevel(c[0] - 32, c[1] - 47, c[0] + 32, c[1] + 47) + 0.12;
-    place(engine, SITES.maze(d), '黄花阵', [c[0], y, c[1]], X.huanghuazhen.heading, stats, { lo: SITES.maze(d * LO), lo2: SITES.maze(d * LO2) });
+    const gM = place(engine, SITES.maze(d), '黄花阵', [c[0], y, c[1]], X.huanghuazhen.heading, stats, { lo: SITES.maze(d * LO), lo2: SITES.maze(d * LO2) });
+    placeClose(engine, '黄花阵', [c[0], y, c[1]], X.huanghuazhen.heading, gM, (cl) => SITES.maze(d, cl), stats);
     // r6 补：南门前留一片 18 × 18 m 的门前空场（植被按冠幅避让）。镜头 7 运镜段首（crane −1.5）机位降低后，
     // 门前约 8 m 处一株散布树的树冠从画面下缘冒出，正好挡住门楼与两座瓶墩
     const zS = c[1] + X.huanghuazhen.size[1] / 2;
@@ -185,13 +224,15 @@ export async function build(engine) {
     const c = X.haiyantang.center;
     const o = [c[0] - 9, c[1]];
     const y = siteLevel(o[0] - 46, o[1] - 34, o[0] + 20, o[1] + 34) + 0.12;
-    place(engine, SITES.haiyantang(d), '海晏堂', [o[0], y, o[1]], X.haiyantang.heading, stats, { lo: SITES.haiyantang(d * LO), lo2: SITES.haiyantang(d * LO2) });
+    const gH = place(engine, SITES.haiyantang(d), '海晏堂', [o[0], y, o[1]], X.haiyantang.heading, stats, { lo: SITES.haiyantang(d * LO), lo2: SITES.haiyantang(d * LO2) });
+    placeClose(engine, '海晏堂', [o[0], y, o[1]], X.haiyantang.heading, gH, (cl) => SITES.haiyantang(d, cl), stats);
   }
   // 大水法 / 观水法 / 远瀛观：共用大水法场地标高；远瀛观在其北的高台上
   {
     const c = X.dashuifa.center;
     const yD = siteLevel(c[0] - 44, c[1] - 6, c[0] + 44, c[1] + 56) + 0.12;
-    place(engine, SITES.dashuifa(d), '大水法', [c[0], yD, c[1]], X.dashuifa.heading, stats, { lo: SITES.dashuifa(d * LO), lo2: SITES.dashuifa(d * LO2) });
+    const gD = place(engine, SITES.dashuifa(d), '大水法', [c[0], yD, c[1]], X.dashuifa.heading, stats, { lo: SITES.dashuifa(d * LO), lo2: SITES.dashuifa(d * LO2) });
+    placeClose(engine, '大水法', [c[0], yD, c[1]], X.dashuifa.heading, gD, (cl) => SITES.dashuifa(d, cl), stats);
     const g = X.guanshuifa.center;
     place(engine, SITES.guanshuifa(d), '观水法', [g[0], yD, g[1]], X.guanshuifa.heading, stats);
     const yy = X.yuanyingguan.center;
@@ -264,7 +305,8 @@ export async function build(engine) {
   reg.pools = engine.slots.pool || [];
   reg.trianglesLo = stats.trisLo || 0;
   reg.trianglesLo2 = stats.trisLo2 || 0;
-  console.log(`[xiyanglou] built in ${ms} ms, ${(stats.tris / 1e6).toFixed(2)} M tris（近景级；远景 LOD 级 ${((stats.trisLo || 0) / 1e6).toFixed(2)} M，600 m 外 ${((stats.trisLo2 || 0) / 1e6).toFixed(2)} M）, jets ${(engine.slots.jet || []).length}, pools ${(engine.slots.pool || []).length}, zodiac ${(engine.slots.zodiac || []).length}`);
+  reg.trianglesClose = stats.trisClose || 0;
+  console.log(`[xiyanglou] built in ${ms} ms, ${(stats.tris / 1e6).toFixed(2)} M tris（近景级；远景 LOD 级 ${((stats.trisLo || 0) / 1e6).toFixed(2)} M，600 m 外 ${((stats.trisLo2 || 0) / 1e6).toFixed(2)} M；近景版 ${((stats.trisClose || 0) / 1e6).toFixed(2)} M，只在镜头 12 起显示）, jets ${(engine.slots.jet || []).length}, pools ${(engine.slots.pool || []).length}, zodiac ${(engine.slots.zodiac || []).length}`);
 }
 
 // ------------------------------------------------------------------ 单模块测试

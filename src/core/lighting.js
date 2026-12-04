@@ -113,6 +113,67 @@ export class Lighting {
     this.csmUniforms.shadowFar.value = Math.min(cam.far, csm.maxFar);
     // CSM practical split uses fixed lambda; tweak the near cascade to be tight for crisp contact shadows
     for (const l of csm.lights) l.shadow.camera.far = csm.lightFar + csm.lightMargin;
+    this._applyShotShadow();
+  }
+
+  /**
+   * lookdev r7：近景镜头的阴影级联（looks.js 的 shadow 键，经 engine.applyShot 合并到 engine.shot.shadow）。
+   * 默认的 practical 分割（λ = 0.5）在 high 下第 0 级就到约 300 m，纹素约 7 cm；人眼高度的近景里 2–5 m 处的
+   * 雀替、栏杆、叠石投影糊成一片。另外深度范围 lightFar + lightMargin = 7200 m，-0.00012 的深度偏移折合约 0.86 m：
+   * 物体根部与它的影子之间有一道受光缝（漏光）。这里按镜头：
+   *   splits：前 n−1 级的远端（米，n = 级联数；preview 3 级只取前 2 个），其余同 CSM 默认；
+   *   maxFar：阴影最远距离（米，不超过画质档的 shadowMaxFar）；
+   *   margin：光源退到接收面盒子之上多远（米）；园内最高的投影者（树、殿顶、土山）不过几十米，300 m 足够；
+   *   每级的 shadow camera far 按该级切片的深度收紧，深度偏移按世界距离给（bias 米 / normalBias 米）。
+   * 没有 shadow 键的镜头（1–11）一律恢复构造时的默认值，结果与第 6 轮逐像素相同。
+   */
+  _applyShotShadow() {
+    const csm = this.csm, cam = this.engine.camera, sh = this.engine.shot?.shadow;
+    const D = (this._shDef ||= { margin: csm.lightMargin, maxFar: csm.maxFar, bias: csm.lights[0].shadow.bias, normalBias: csm.lights[0].shadow.normalBias });
+    // maxFar：阴影最远距离（米）。人眼高度的画面里 1 km 外的林带只是一条细带，不必再出一级 2.4 km 的大盒子
+    const mf = sh && sh.splits && sh.maxFar ? Math.min(sh.maxFar, D.maxFar) : D.maxFar;
+    let dirty = false;
+    if (csm.maxFar !== mf) { csm.maxFar = mf; dirty = true; }
+    this.csmUniforms.shadowFar.value = Math.min(cam.far, csm.maxFar);
+    const restore = () => {
+      for (const l of csm.lights) { l.shadow.bias = D.bias; l.shadow.normalBias = D.normalBias; l.shadow.camera.far = csm.lightFar + csm.lightMargin; l.shadow.camera.updateProjectionMatrix(); }
+    };
+    if (!sh || !sh.splits) {
+      if (dirty || csm.mode !== 'practical' || csm.lightMargin !== D.margin) {
+        csm.mode = 'practical'; csm.lightMargin = D.margin;
+        csm.updateFrustums(); csm._getExtendedBreaks(this.csmUniforms.CSM_cascades.value);
+      }
+      restore();
+      return;
+    }
+    const n = csm.cascades, far = Math.min(cam.far, csm.maxFar);
+    // 前 n−1 个分割点（米），单调递增且留在 (near, far) 之内
+    const cuts = [];
+    for (let i = 0; i < n - 1; i++) {
+      const prev = i ? cuts[i - 1] : cam.near;
+      const v = sh.splits[i] ?? (prev + far) * 0.5;
+      cuts.push(Math.min(Math.max(v, prev * 1.5, cam.near * 4), far * 0.9));
+    }
+    csm.mode = 'custom';
+    csm.customSplitsCallback = (amount, near, farD, target) => {
+      for (let i = 0; i < amount - 1; i++) target.push(cuts[i] / farD);
+      target.push(1);
+    };
+    csm.lightMargin = sh.margin ?? 300;
+    csm.updateFrustums();
+    csm._getExtendedBreaks(this.csmUniforms.CSM_cascades.value);
+    const ends = [...cuts, far];
+    const wb = sh.bias || [0.03, 0.06, 0.2], nb = sh.normalBias || [0.02, 0.035, 0.06];
+    csm.lights.forEach((l, i) => {
+      // 该级切片在光空间的深度（含 fitCascades 的前后余量、接收面高度带 92 m）+ 光源退让距离
+      const depth = csm.lightMargin + ends[i] * 1.4 + 150;
+      l.shadow.camera.far = Math.min(csm.lightFar + csm.lightMargin, depth);
+      l.shadow.camera.updateProjectionMatrix();
+      const span = l.shadow.camera.far - l.shadow.camera.near;
+      // 最后一级（远景）沿用默认的深度偏移，其余按世界距离
+      l.shadow.bias = i < n - 1 ? -(wb[Math.min(i, wb.length - 1)] / span) : Math.max(D.bias, -(0.86 / span));
+      l.shadow.normalBias = i < n - 1 ? nb[Math.min(i, nb.length - 1)] : D.normalBias;
+    });
   }
 
   _syncSkyUniforms() {

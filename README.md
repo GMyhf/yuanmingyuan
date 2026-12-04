@@ -16,7 +16,7 @@ The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js.
 参考图为《圆明园四十景图》（1744）和西洋楼铜版画（1783–1786），见 [refs/SOURCES.md](refs/SOURCES.md)。
 规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`；机器配置与 GPU 用时见 [docs/HARDWARE.md](docs/HARDWARE.md)。
 
-成片（58 秒，4K 30fps，带程序化配乐）：[film-v1](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v1)、[film-v2](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v2)。
+成片（58 秒，4K 30fps，带程序化配乐）：[film-v1](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v1)、[film-v2](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v2)、[film-v3](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v3)（最新：按段锁定 LOD，配乐去掉过强低频）。
 
 ## 代码规模
 

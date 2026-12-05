@@ -11,7 +11,7 @@
     course/slides/NN-*.pptx              课件（由 slides/build.js 生成）
     course/narration/NN-*.md             逐页旁白讲稿：每页一节「## P<页>｜<标题>」
 产物：
-    course/video/NN-*.mp4                成品（720p、单声道，便于传阅，入库）
+    course/video/NN-*.mp4                成品（1080p，入库）
     course/video/NN.srt                  字幕（每页一条，显示页码与标题）
     course/video/NN.timeline.json        时间轴 + 课件与讲稿的摘要
 
@@ -204,13 +204,13 @@ def build_clips(meta, frames, clips):
         clip = clips / f'c-{pid}.mp4'
         run(['ffmpeg', '-y', '-loop', '1', '-framerate', '30', '-i', frames / f'slide-{pid}.png',
              '-i', m['audio'], '-filter_complex',
-             '[0:v]scale=1280:720:force_original_aspect_ratio=decrease:flags=lanczos,'
-             f'pad=1280:720:(ow-iw)/2:(oh-ih)/2:color={BG},setsar=1[v];'
-             '[1:a]adelay=%d|%d,apad=whole_dur=%.3f,aresample=44100[a]'
+             '[0:v]scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,'
+             f'pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color={BG},setsar=1[v];'
+             '[1:a]adelay=%d|%d,apad=whole_dur=%.3f,aresample=48000[a]'
              % (int(HEAD * 1000), int(HEAD * 1000), m['clip']),
              '-map', '[v]', '-map', '[a]', '-t', '%.3f' % m['clip'],
              '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-tune', 'stillimage',
-             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '44100', '-ac', '1', '-b:a', '64k', clip])
+             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '128k', clip])
         out.append(clip)
     return out
 
@@ -222,9 +222,9 @@ def concat(paths, out, work):
     # 响度归一化：TTS 原始输出偏轻，教室放映听不清
     run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', lst,
          '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.0', '-pix_fmt', 'yuv420p',
-         '-r', '30', '-fps_mode', 'cfr', '-crf', '24', '-tune', 'stillimage',
+         '-r', '30', '-fps_mode', 'cfr', '-crf', '20', '-tune', 'stillimage',
          '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11',
-         '-c:a', 'aac', '-ar', '44100', '-ac', '1', '-b:a', '64k', '-movflags', '+faststart', out])
+         '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart', out])
 
 
 

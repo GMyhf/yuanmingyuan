@@ -24,7 +24,7 @@
 | 第 5 讲 | 劫难与记忆：1860 年之后的圆明园 | [handouts/05-劫难.md](handouts/05-劫难.md) | [slides/05-劫难.pptx](slides/05-劫难.pptx) | [06:14](video/05-劫难.mp4) |
 | 第 6 讲 | 数字重生：用代码重建圆明园 | [handouts/06-数字重建.md](handouts/06-数字重建.md) | [slides/06-数字重建.pptx](slides/06-数字重建.pptx) | [07:49](video/06-数字重建.mp4) |
 
-讲解视频是课件逐页配旁白（720p，单声道，每讲 6–8 分钟），适合课前预习。旁白讲稿在 `narration/`，每页一节；字幕和时间轴在 `video/NN.srt`、`video/NN.timeline.json`。
+讲解视频是课件逐页配旁白（1080p，每讲 6–8 分钟），适合课前预习。旁白讲稿在 `narration/`，每页一节；字幕和时间轴在 `video/NN.srt`、`video/NN.timeline.json`。
 
 建议的配套活动：
 - 第 2、3 讲之间组织一次圆明园遗址公园实地考察（福海、西洋楼遗址、九州景区），或在北京大学校园内寻访圆明园遗物（见第 5 讲）。

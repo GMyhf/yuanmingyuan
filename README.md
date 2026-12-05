@@ -20,30 +20,34 @@ The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js.
 
 ## 代码规模
 
-截至 2026-12-04，共约 **4.6 万行**代码（JS、MJS、Python、HTML、Shell），不计 `generated/`、`refs/`、`out/`；另有约 7,150 行 Markdown 文档。
+截至 2026-12-04（第 9 轮后），共约 **5.5 万行**代码（JS、MJS、Python、HTML、Shell），不计 `generated/`、`refs/`、`out/`、`course/`；另有约 9,300 行 Markdown 文档。
 
 | 目录 | 行数 | 内容 |
 |---|---:|---|
-| `src/sites` | 7,835 | 景区：九州清晏、正大光明、福海、长春园等 |
-| `src/arch-cn` | 5,542 | 中式建筑构件库：斗拱、屋顶、游廊、桥等 |
-| `src/xiyang` | 5,462 | 西洋楼：谐奇趣、海晏堂、大水法、远瀛观等 |
-| `src/core` | 3,728 | 渲染引擎（主要移植自 athenaion） |
-| `src/materials` | 3,403 | 程序化材质 |
-| `src/vegetation` | 3,274 | 植被生成与散布 |
-| `src/modules` | 2,708 | 各模块入口 |
-| `src/sculpt` | 2,410 | SDF 雕塑（兽首等） |
-| `src/props` | 1,822 | 道具：匾额、灯笼、石狮等 |
-| `src/water` | 1,666 | 水面、反射、水雾 |
-| `src/terrain` | 1,423 | 地形与远山 |
-| `src/rockery` | 1,406 | 太湖石与叠石 |
-| `tools` | 1,347 | 渲染、成片、配乐脚本 |
-| `src/world` | 1,277 | 布局、镜头、调色 |
-| `src/fountain` | 1,208 | 喷泉水柱 |
-| `src/flora` | 991 | 荷花等花卉 |
-| 其他 | 622 | `main.js`、测试、运镜序列、`index.html` |
-| **合计** | **46,124** | |
+| `src/sites` | 8,920 | 景区：九州清晏、正大光明、福海、长春园等 |
+| `src/arch-cn` | 6,222 | 中式建筑构件库：斗拱、屋顶、游廊、桥等 |
+| `src/xiyang` | 5,784 | 西洋楼：谐奇趣、海晏堂、大水法、远瀛观等 |
+| `src/vegetation` | 5,495 | 植被生成与散布、树木近景精模、林下地被 |
+| `src/materials` | 4,518 | 程序化材质 |
+| `src/core` | 3,946 | 渲染引擎（主要移植自 athenaion） |
+| `src/modules` | 2,974 | 各模块入口 |
+| `src/props` | 2,740 | 道具：匾额、灯笼、石狮等 |
+| `src/sculpt` | 2,422 | SDF 雕塑（兽首等） |
+| `src/water` | 2,415 | 水面、反射、水雾 |
+| `src/rockery` | 1,830 | 太湖石与叠石 |
+| `src/flora` | 1,524 | 荷花、草丛、地被等花卉 |
+| `src/terrain` | 1,468 | 地形与远山 |
+| `src/world` | 1,373 | 布局、镜头、调色 |
+| `tools` | 1,365 | 渲染、成片、配乐脚本 |
+| `src/fountain` | 1,316 | 喷泉水柱 |
+| 其他 | 681 | `main.js`、测试、运镜序列、`index.html` |
+| **合计** | **54,993** | |
 
 从 athenaion 移植的主要是 `src/core` 和大部分 `tools`，约 5 千行。`src/sculpt`、`src/vegetation`、`src/water` 移植后有改动，其余是新写的。
+
+## 通识课材料
+
+[course/](course) 是以本项目为配套的通识课《万园之园：圆明园的营造、毁灭与数字重生》，共 6 讲：讲义（Markdown）与课件（PowerPoint，`course/slides/build.js` 生成），重建画面与四十景图、西洋楼铜版画对照使用。
 
 ## 运行
 

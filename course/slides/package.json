@@ -1,0 +1,6 @@
+{
+  "name": "ymy-course-slides",
+  "private": true,
+  "type": "commonjs",
+  "dependencies": { "pptxgenjs": "^4.0.1" }
+}

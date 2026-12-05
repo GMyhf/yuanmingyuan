@@ -339,6 +339,24 @@ export class VegSystem {
     this.group.add(mesh);
   }
 
+  /**
+   * r9b：根颈周围的地面硬质比例 hard ∈ [0,1]（understory 按铺地 / 台基顶面判定）。硬质地面上接地片改成很淡、很宽的冠下渐变：
+   * 冠下遮蔽 ×(1 − 0.7·hard)、根颈暗化 ×(1 − 0.85·hard)、根颈半径放宽到 1.8 倍（浅色方砖上清晰的暗圆读成油渍）。
+   * 总是从原值算，可重复调用（多个镜头共用一株树时取最大的 hard）；草地（hard = 0）不变。
+   */
+  setContactGround(v, i, hard) {
+    const ct = v && v.ct;
+    if (!ct || !(hard > 0) || ct.a[i * 4 + 3] < 0) return;
+    if (!ct.hard) { ct.hard = new Float32Array(ct.a.length / 4); ct.a0 = ct.a.slice(); }
+    if (hard <= ct.hard[i]) return;
+    ct.hard[i] = hard;
+    const o = i * 4, A = ct.a, B = ct.a0;
+    A[o] = B[o] * (1 - 0.7 * hard);
+    A[o + 1] = Math.min(0.9, B[o + 1] * (1 + 0.8 * hard));
+    A[o + 2] = B[o + 2] * (1 - 0.85 * hard);
+    this.lastCam = null; // 下一次 maybeUpdate 重新分档，写入新的强度
+  }
+
   /** forget LOD history (a camera cut): stills are then independent of previously rendered shots */
   resetHistory() { for (const v of this.variants) if (v.lastLod) v.lastLod.fill(-1); }
 

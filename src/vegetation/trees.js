@@ -10,7 +10,7 @@
 //
 //   buildTree(species, seed) → { H, R, lods: [{bark, blob, card}, ...] }
 import { GeoBuilder, v3, perp, rotAxis, clamp, lerp, smoothstep, cellRect, addBlob, addCard, addTube, addRoots } from './util.js';
-import { LEAF, CON, GRID, SPRAY_M } from './atlas.js';
+import { LEAF, CON, GRID, SPRAY_M, ATLAS_SIZE, LEAF_GLYPHS } from './atlas.js';
 import { Simplex } from '../core/noise.js';
 import { RNG, hashString } from '../core/rng.js';
 
@@ -67,6 +67,27 @@ const SPEC = {
 };
 export const TREE_SPECIES = Object.keys(SPEC);
 
+// r9c：桃近景精模的单叶 / 花样本（atlas.js 的 LEAF_GLYPHS，leafAtlas() 画完才有）。
+// 只取整片、明暗居中的叶（太暗的是图集里画进去的"冠内阴影"，三维里由打光决定）；node 里没有图集时给一个占位样本（只用于数三角形）
+let _peachGL = null;
+function peachGlyphs() {
+  if (_peachGL) return _peachGL;
+  const leaves = [], flowers = [];
+  // 叶只取无花的格（LEAF.peach[1]）：带花格里的叶多被后画的花压住，uv 会落到花瓣上；花取带花格（LEAF.peach[0]）
+  const gL = LEAF_GLYPHS[LEAF.peach[1]], gF = LEAF_GLYPHS[LEAF.peach[0]];
+  if (gL) for (const l of gL.leaves) if (l[3] >= 20 && l[5] > -0.3 && l[5] < 0.45) leaves.push(l);
+  if (gF) for (const f of gF.flowers) if (f[3] > -0.05) flowers.push(f);
+  const ok = leaves.length > 8 && flowers.length > 4;
+  const res = ok ? { leaves, flowers } : { leaves: [[640, 900, 0, 40, 8.4, 0, 0]], flowers: [[640, 900, 6, 0]] };
+  if (ok) _peachGL = res;
+  return res;
+}
+
+// r9c：阔叶（槐、榆、银杏、梧桐）精模的叶卡密度。r9b 每叶簇 5–7 个小叶丛 × 3–4 张卡（约 20 张图集一格大小的卡叠在一起），
+// 镜头 14 桃右侧的榆（20–50 m）读成一团团密实、发糊的"生菜"；r8 的 L0 每簇只有 2–3 张卡、叶大、枝间透空。
+// 现在：小叶丛数 ≈ 叶簇半径 / NEAR_SUB（2–4 个），每丛 NEAR_CARDS–+1 张卡，卡放大 NEAR_SZ（叶约为真实大小的 1.35 倍，
+// 20–50 m 处单叶可辨；屏幕上仍是缩小采样，不放大贴图）。试过 1.8 倍：卡大成片、条纹化，更差。
+const NEAR_CARDS = 1, NEAR_SUB = 0.3, NEAR_SZ = 1.35;
 export function buildTree(species, seed, opts = {}) {
   const S = SPEC[species];
   const shrubby = species === 'shrub' || species === 'thicket';
@@ -514,24 +535,13 @@ export function buildTree(species, seed, opts = {}) {
     const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder();
     const rN = new RNG(`treeNear:${species}:${seed}`);
     const peach = species === 'peach';
-    // 枝：主干 16 边 + 根颈扩张；大枝 10 边、二级 7、三级 5、细枝 4；全部不隔点；枝领隆起
+    // 枝：主干 16 边 + 根颈扩张；大枝 10 边、二级 7、三级 5；全部不隔点；枝领隆起
+    // r9b：填充簇的连枝（b.twig）不再照搬 L0 的"连到最近枝点"——见下方"填充簇挂枝"
     for (const b of branches) {
-      if (b.rad[0] < 0.005) continue;
-      const radial = b.twig ? 4 : [16, 10, 7, 5, 4][Math.min(4, b.depth)];
+      if (b.rad[0] < 0.005 || b.twig) continue;
+      const radial = [16, 10, 7, 5, 4][Math.min(4, b.depth)];
       const trunk = !!b.trunk;
-      let pts = b.pts, rad = b.rad;
-      if (b.twig) {
-        // 填充簇的连枝：L0 里是 3 点直杆（近看像一根根铁丝），精模改成 7 点、先平伸后下垂再上翘、带侧向摆动的细枝
-        const a = b.pts[0], e = b.pts[2], L = v3.len(v3.sub(e, a));
-        const sd = perp(v3.norm(v3.sub(e, a)));
-        pts = []; rad = [];
-        for (let i = 0; i <= 6; i++) {
-          const t = i / 6;
-          const w = nz.noise3(a[0] * 3 + t * 2.1, a[1] * 3, a[2] * 3 + 5) * 0.12 * L;
-          pts.push(v3.add(v3.mad(v3.lerp(a, e, t), sd, w * Math.sin(Math.PI * t)), [0, -0.16 * L * Math.sin(Math.PI * t) * (1 - 0.4 * t), 0]));
-          rad.push(b.rad[0] * (1 - 0.6 * t));
-        }
-      }
+      const pts = b.pts, rad = b.rad;
       addTube(bark, pts, rad, {
         radial, rect: patch, noise: nz, gnarl: b.depth === 0 ? S.gnarl * 0.45 : S.gnarl * 0.15, twist: S.twist, seed: b.pts.length,
         cap: b.depth > 0,
@@ -549,6 +559,89 @@ export function buildTree(species, seed, opts = {}) {
         phase: (seed % 97) * 2.399, fol: () => [0.5, 0, 0.5, 0],
       });
     }
+    // r9b：弯曲、渐细的短小枝（a → e）。先顺出枝方向略上拱、梢头微垂，侧向一点摆动；颜色随树皮（AO 下限抬高，逆光不成黑线）
+    const twigTube = (a, e, r0, rTip, nSeg = 0) => {
+      const ab = v3.sub(e, a), L = v3.len(ab);
+      if (L < 0.06) return;
+      const dir = v3.mul(ab, 1 / L), sd = perp(dir);
+      const lift = v3.norm(v3.sub([0, 1, 0], v3.mul(dir, dir[1])));
+      const n = nSeg || (L > 0.45 ? 5 : 4);
+      const pts = [], rad = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, sn = Math.sin(Math.PI * t);
+        const w = nz.noise3(a[0] * 3 + t * 1.7, a[1] * 3, a[2] * 3 + 5) * 0.1 * L;
+        pts.push(v3.mad(v3.mad(v3.lerp(a, e, t), sd, w * sn), lift, 0.12 * L * sn * (1 - 0.6 * t)));
+        rad.push(lerp(r0, rTip, Math.pow(t, 0.8)));
+      }
+      addTube(bark, pts, rad, { radial: r0 > 0.012 ? 4 : 3, rect: patch, cap: false, fol: (t, p) => [clamp(0.6 + 0.4 * depthAO(p), 0.55, 1), 0, 0.5, sway(p)] });
+    };
+    // r9b：填充簇挂枝。第 9 轮直接连到"最近的枝点"（只看枝的折点），连枝常有 2–4 m 长、多根汇到同一点，
+    // 在天空前读成电线 / 脚手架（镜头 20 右侧槐）。现在：锚点取枝段上的最近点（不只折点）以及已挂好的叶簇中心，
+    // 由近及远逐个挂（Prim 式，叶簇彼此串成一串小枝）；连枝长度上限 hangMax，挂不上的叶簇不连（叶丛自己成团，不画线）。
+    const hangMax = peach ? 0.7 : 1.0;
+    const segs = [];
+    for (const b of branches) {
+      if (b.twig || b.trunk || b.depth < 1) continue;
+      for (let i = 1; i < b.pts.length; i++) segs.push([b.pts[i - 1], b.pts[i], b.rad[i - 1], b.rad[i]]);
+    }
+    const nearSeg = (p) => {
+      let best = 1e9, bq = null, br = 0;
+      for (const [a, e, ra, re] of segs) {
+        const ab = v3.sub(e, a), l2 = v3.dot(ab, ab) || 1e-9;
+        const t = clamp(v3.dot(v3.sub(p, a), ab) / l2, 0, 1);
+        const q = v3.mad(a, ab, t), d = v3.len(v3.sub(p, q));
+        if (d < best) { best = d; bq = q; br = lerp(ra, re, t); }
+      }
+      return { d: best, q: bq, r: br };
+    };
+    // 挂上枝的叶簇 → 叶丛中心（r9c：挂不上的叶簇不在表里，整簇不画）。
+    // 桃（冠径 4–6 m、镜头 14 只隔几米）：挂不上的叶簇不让它悬空，而是沿连线拉近到 hangMax 再挂（叶团略收拢）
+    const hungAt = new Map();
+    // r9c：离锚点 hangMax–chainMax 的叶簇不再悬空（r9b 不画连枝 → 天空前一团团与枝分离的叶），
+    // 而是用 2–3 段短而弯、整体渐细的小枝接过去，每个中间节点再长一小丛叶（读成一根带叶的细枝，不是光杆）；
+    // 更远的叶簇整簇不画（精模里不出现悬空叶团）。wayPts：中间节点 [位置, 所属叶簇]
+    const chainMax = 2.4, wayPts = [];
+    {
+      const hung = []; // 已挂好的叶簇中心（可作为下一簇的锚点）
+      const pend = [];
+      for (const c of cl) {
+        if (c.att && c.attD >= 0.35) pend.push({ c, a: nearSeg(c.p) });
+        else { hung.push(c.p); hungAt.set(c, c.p); }
+      }
+      for (const P of pend) for (const h of hung) { const d = v3.len(v3.sub(P.c.p, h)); if (d < P.a.d) P.a = { d, q: h, r: 0.014 }; }
+      while (pend.length) {
+        let bi = 0;
+        for (let i = 1; i < pend.length; i++) if (pend[i].a.d < pend[bi].a.d) bi = i;
+        const P = pend[bi];
+        if (!P.a.q || (P.a.d > chainMax && !peach)) break;
+        pend.splice(bi, 1);
+        const cp = P.a.d > hangMax && peach ? v3.lerp(P.a.q, P.c.p, hangMax / P.a.d) : P.c.p;
+        const r0 = clamp(P.a.r * 0.55, peach ? 0.006 : 0.008, peach ? 0.014 : 0.02);
+        if (P.a.d > hangMax && !peach) {
+          // 分段：节点沿连线均布、横向错开（各段方向不同，不成一条直线），半径按全长渐细
+          const n = Math.ceil(P.a.d / (hangMax * 0.8));
+          const ax = v3.norm(v3.sub(cp, P.a.q)), s1 = perp(ax), s2 = v3.cross(ax, s1);
+          let prev = P.a.q;
+          for (let k = 1; k <= n; k++) {
+            const t = k / n;
+            let w = v3.lerp(P.a.q, cp, k === n ? 0.92 : t);
+            if (k < n) {
+              const j = P.a.d / n * 0.3;
+              w = v3.mad(v3.mad(w, s1, rN.range(-1, 1) * j), s2, rN.range(-1, 1) * j);
+              hung.push(w); wayPts.push([w, P.c]);
+              for (const Q of pend) { const d = v3.len(v3.sub(Q.c.p, w)); if (d < Q.a.d) Q.a = { d, q: w, r: 0.012 }; }
+            }
+            twigTube(prev, w, lerp(r0, r0 * 0.4, (k - 1) / n), lerp(r0, r0 * 0.4, t));
+            prev = w;
+          }
+        } else {
+          // 从锚点出发、停在叶簇中心前一点（叶丛把梢头盖住）
+          twigTube(P.a.q, v3.lerp(P.a.q, cp, 0.9), r0, r0 * 0.4);
+        }
+        hung.push(cp); hungAt.set(P.c, cp);
+        for (const Q of pend) { const d = v3.len(v3.sub(Q.c.p, cp)); if (d < Q.a.d) Q.a = { d, q: cp, r: 0.014 }; }
+      }
+    }
     // 叶：每个叶簇拆成小叶丛
     const sprayM = SPRAY_M;
     // 一个小叶丛：q 处 nC 张约 1 m 的弯叶卡（mn = 朝外方向，M = 叶团，ao0 = 冠内深度，rnd = 颜色随机）
@@ -560,29 +653,131 @@ export function buildTree(species, seed, opts = {}) {
         const o = v3.mad(v3.mad(q, up, -sz * 0.38), [rN.range(-1, 1), rN.range(-0.5, 0.5), rN.range(-1, 1)], 0.08);
         const rect = cellRect(S.leafCells[Math.floor(rN.random() * S.leafCells.length)], GRID, 0.0);
         const nf = (p) => (M ? v3.norm(v3.add(v3.add(v3.mul(bentAt(p), 0.45), v3.mul(massN(p, M), 0.6)), v3.mul(up, 0.15))) : v3.norm(v3.add(v3.mul(bentAt(p), 0.8), v3.mul(up, 0.2))));
-        addCard(card, o, up, side, sz * 0.94, sz, rect, nf,
-          (p, t) => {
-            const lit = M ? massLit(p, M) : 0.7;
-            return [clamp(ao0 * (0.3 + 0.75 * lit) * (0.8 + 0.25 * t), 0.06, 1), t * smoothstep(0.3, 0.9, ao0) * smoothstep(0.55, 1, lit), rnd, sway(p)];
-          },
-          rN.range(0.08, 0.3), rN.chance(0.5));
+        const folF = (p, t) => {
+          const lit = M ? massLit(p, M) : 0.7;
+          return [clamp(ao0 * (0.3 + 0.75 * lit) * (0.8 + 0.25 * t), 0.06, 1), t * smoothstep(0.3, 0.9, ao0) * smoothstep(0.55, 1, lit), rnd, sway(p)];
+        };
+        const bend = rN.range(0.08, 0.3), flip = rN.chance(0.5);
+        addCard(card, o, up, side, sz * 0.94, sz, rect, nf, folF, bend, flip);
+      }
+    };
+    // r9c：桃不用叶卡，改成"单叶几何"——叶簇长出一根根 20–45 cm 的新梢，梢上互生一片片三维叶片（每片 2 个三角形，
+    // 沿主脉对折、叶尖下垂），梢中下部开花（六边形小片）。叶片 / 花的 uv 落在图集里已画好的某片桃叶 / 桃花内部
+    // （atlas.js 的 LEAF_GLYPHS），所以既不放大拉伸贴图，也没有卡片的直边、十字与扇形轮廓。
+    // r9b 的问题（镜头 14 左上，离机位约 10–20 m）：0.45–0.65 m 的十字平卡掠射时压成条纹、直边与三角形轮廓清楚、叶片糊。
+    const GL = peach ? peachGlyphs() : null;
+    const leafFol = (p, M, ao0, rnd, t, aoMin = 0.06) => {
+      const lit = M ? massLit(p, M) : 0.7;
+      return [clamp(ao0 * (0.3 + 0.75 * lit) * (0.8 + 0.25 * t), aoMin, 1), t * smoothstep(0.3, 0.9, ao0) * smoothstep(0.55, 1, lit), rnd, sway(p)];
+    };
+    const massNf = (p, M, n) => {
+      const m = M ? v3.add(v3.mul(bentAt(p), 0.45), v3.mul(massN(p, M), 0.6)) : v3.mul(bentAt(p), 0.8);
+      return v3.norm(v3.add(m, v3.mul(n, 0.3)));
+    };
+    // 一片叶：b 叶基、d 主脉方向、e 叶面横向（单位），L 叶长；叶面对折（两侧沿法线抬起）、叶尖按 droop 下垂
+    const blade = (b, d, e, L, M, ao0, rnd, tt) => {
+      const g = GL.leaves[Math.floor(rN.random() * GL.leaves.length)];
+      const [gx, gy, ga, gL, gW] = g;
+      const ca = Math.cos(ga), sa = Math.sin(ga);
+      const uvAt = (t, s) => { const lx = s * gW, ly = -(0.05 + 0.88 * t) * gL; return [(gx + lx * ca - ly * sa) / ATLAS_SIZE, (gy + lx * sa + ly * ca) / ATLAS_SIZE]; };
+      let n = v3.cross(d, e);
+      if (n[1] < 0) n = v3.mul(n, -1);
+      const hw = L * 0.15, fold = rN.range(0.15, 0.45) * hw;
+      const tip = v3.add(v3.mad(b, d, L), [0, -L * rN.range(0.05, 0.25), 0]);
+      const mid = v3.mad(v3.mad(b, d, L * 0.38), n, fold);
+      const lp = v3.mad(mid, e, -hw), rp = v3.mad(mid, e, hw);
+      const ids = [];
+      for (const [p, t, sx] of [[b, 0, 0], [lp, 0.38, -0.62], [tip, 1, 0], [rp, 0.38, 0.62]]) {
+        const nn = massNf(p, M, n), f = leafFol(p, M, ao0, rnd, tt), uv = uvAt(t, sx);
+        ids.push(card.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], uv[0], uv[1], f[0], f[1], f[2], f[3]));
+      }
+      card.tri(ids[0], ids[1], ids[2]); card.tri(ids[0], ids[2], ids[3]);
+    };
+    // 一朵花：c 花心、n 朝向；六边形（4 个三角形），uv 落在图集里一朵画好的桃花上
+    const blossom = (c, n, D, M, ao0, rnd) => {
+      const g = GL.flowers[Math.floor(rN.random() * GL.flowers.length)];
+      const [gx, gy, gr] = g;
+      const e1 = perp(n), e2 = v3.cross(n, e1), a0 = rN.random() * Math.PI;
+      const ids = [];
+      for (let k = 0; k < 6; k++) {
+        const a = a0 + k * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+        const p = v3.mad(v3.mad(c, e1, ca * D * 0.5), e2, sa * D * 0.5);
+        const nn = massNf(p, M, n), f = leafFol(p, M, Math.max(ao0, 0.6), rnd, 0.6, 0.5);
+        ids.push(card.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], (gx + ca * gr * 1.1) / ATLAS_SIZE, (gy + sa * gr * 1.1) / ATLAS_SIZE, f[0], f[1], f[2], f[3]));
+      }
+      card.tri(ids[0], ids[1], ids[2]); card.tri(ids[0], ids[2], ids[3]); card.tri(ids[0], ids[3], ids[4]); card.tri(ids[0], ids[4], ids[5]);
+    };
+    // 一根新梢：s0 起点、dir 方向、Ls 长；梢上每 3–4 cm 一片叶（2/5 叶序），梢头 2–3 片簇生；flowers = 花数
+    const shoot = (s0, dir, Ls, M, ao0, rnd, flowers) => {
+      const sd = perp(dir);
+      const p1 = v3.add(v3.mad(v3.mad(s0, dir, Ls * 0.5), sd, rN.range(-0.04, 0.04)), [0, 0.03 * Ls, 0]);
+      const p2 = v3.add(v3.mad(s0, dir, Ls), [0, -rN.range(0, 0.12) * Ls, 0]);
+      addTube(bark, [s0, p1, p2], [0.0045, 0.003, 0.0016], { radial: 3, rect: patch, cap: false, fol: (t, p) => [clamp(0.6 + 0.4 * depthAO(p), 0.55, 1), 0, 0.5, sway(p)] });
+      const at = (t) => (t < 0.5 ? v3.lerp(s0, p1, t * 2) : v3.lerp(p1, p2, t * 2 - 1));
+      const tan = (t) => v3.norm(t < 0.5 ? v3.sub(p1, s0) : v3.sub(p2, p1));
+      let phi = rN.random() * 6.28, fl = flowers;
+      const gap = rN.range(0.03, 0.04);
+      for (let t = rN.range(0.12, 0.25); t < 0.97; t += gap / Ls) {
+        const q = at(t), tg = tan(t);
+        phi += 2.4;
+        const s1 = perp(tg), s2 = v3.cross(tg, s1);
+        const rad = v3.add(v3.mul(s1, Math.cos(phi)), v3.mul(s2, Math.sin(phi)));
+        if (fl > 0 && t < 0.75 && rN.chance(0.75)) {
+          // 花贴着梢开（花梗极短），朝外；常两朵并生
+          const n2 = fl > 1 && rN.chance(0.45) ? 2 : 1;
+          for (let k = 0; k < n2; k++) {
+            fl--;
+            const rk = k ? rotAxis(rad, tg, rN.range(0.9, 1.6)) : rad;
+            blossom(v3.mad(q, rk, 0.016), v3.norm(v3.add(v3.add(rk, v3.mul(tg, 0.4)), [0, 0.25, 0])), rN.range(0.055, 0.07), M, ao0, rnd);
+          }
+        }
+        const th = rN.range(0.55, 1.0);
+        const d = v3.norm(v3.add(v3.add(v3.mul(tg, Math.cos(th)), v3.mul(rad, Math.sin(th))), [0, -rN.range(0.15, 0.5), 0]));
+        const e = rotAxis(v3.norm(v3.cross(tg, rad)), d, rN.range(-0.45, 0.45));
+        blade(q, d, e, rN.range(0.095, 0.14) * (t > 0.8 ? 0.85 : 1), M, ao0, rnd, 0.4 + 0.6 * t);
+      }
+      // 梢头簇生 2–3 片嫩叶（略小、向前）
+      const tg = tan(1), nt = 2 + (rN.chance(0.5) ? 1 : 0);
+      for (let k = 0; k < nt; k++) {
+        const s1 = perp(tg);
+        const rad = rotAxis(s1, tg, phi + k * 2.1);
+        const d = v3.norm(v3.add(v3.add(v3.mul(tg, 0.85), v3.mul(rad, 0.5)), [0, -0.1, 0]));
+        blade(p2, d, v3.norm(v3.cross(tg, rad)), rN.range(0.07, 0.1), M, ao0, rnd, 1);
+      }
+    };
+    // 叶簇（及其中间节点）→ 新梢
+    const peachCluster = (cp, r, M, mn, bn, ao0, rnd, nS) => {
+      for (let k = 0; k < nS; k++) {
+        const s0 = v3.add(cp, v3.mul(rN.sphere(), r * 0.5 * Math.cbrt(rN.random())));
+        const dir = v3.norm(v3.add(v3.add(v3.mul(mn, 0.6), v3.mul(bn, 0.2)), [rN.range(-0.8, 0.8), rN.range(-0.35, 0.8), rN.range(-0.8, 0.8)]));
+        const outer = smoothstep(0.35, 0.85, ao0) * smoothstep(-0.4, 0.5, dir[1] + mn[1] * 0.5);
+        const nf = rN.chance(0.35 + 0.6 * outer) ? 1 + Math.floor(rN.random() * 6 * outer + 0.5) : 0;
+        shoot(s0, dir, rN.range(0.22, 0.42), M, ao0, rnd, nf);
       }
     };
     for (const c of cl) {
-      const bn = bentAt(c.p);
+      if (!hungAt.has(c)) continue;   // r9c：挂不上的叶簇不画（不留悬空叶团）
+      const cp = hungAt.get(c);
+      const bn = bentAt(cp);
       const M = massOf(c);
-      const mn = M ? massN(c.p, M) : bn;
-      const ao0 = depthAO(c.p);
-      const nSub = clamp(Math.round(c.r / (peach ? 0.12 : 0.17)) + (rN.chance(0.5) ? 1 : 0), 3, 7);
+      const mn = M ? massN(cp, M) : bn;
+      const ao0 = depthAO(cp);
+      if (peach) { peachCluster(cp, c.r, M, mn, bn, ao0, c.rnd, Math.round(c.r * 32) + (rN.chance(0.5) ? 1 : 0)); continue; }
+      const nSub = clamp(Math.round(c.r / NEAR_SUB) + (rN.chance(0.5) ? 1 : 0), 2, 7);
       for (let s = 0; s < nSub; s++) {
         // 小叶丛中心：簇内随机，偏向叶团外侧与上方（团心附近留空，透出枝干）
         const rs = rN.sphere();
-        const q = v3.add(v3.add(c.p, v3.mul(rs, c.r * 0.8 * Math.cbrt(0.15 + 0.85 * rN.random()))), v3.mul(mn, c.r * 0.25));
-        // 细枝把小叶丛连回叶簇中心（叶簇本身挂在枝梢上）
-        const mid = v3.add(v3.lerp(c.p, q, 0.5), [0, -0.05, 0]);
-        if (v3.len(v3.sub(q, c.p)) > 0.18) addTube(bark, [c.p, mid, q], [0.011, 0.008, 0.005], { radial: 3, rect: patch, cap: false, fol: () => [clamp(ao0 * 0.8, 0.2, 1), 0, 0.5, sway(q)] });
-        spray(q, mn, bn, M, ao0, c.rnd, 3 + (rN.chance(0.35) ? 1 : 0), peach ? 0.85 : 1);
+        const q = v3.add(v3.add(cp, v3.mul(rs, c.r * 0.8 * Math.cbrt(0.15 + 0.85 * rN.random()))), v3.mul(mn, c.r * 0.25));
+        // 细枝把小叶丛连回叶簇中心（叶簇本身挂在枝梢上）。r9b：弯曲渐细、最长 0.6 m（梢头停在叶丛里）
+        const lq = v3.len(v3.sub(q, cp));
+        if (lq > 0.18) twigTube(cp, lq > 0.6 ? v3.lerp(cp, q, 0.6 / lq) : q, 0.009, 0.0035, 2);
+        spray(q, mn, bn, M, ao0, c.rnd, NEAR_CARDS + (rN.chance(0.5) ? 1 : 0), NEAR_SZ);
       }
+    }
+    // r9c：分段连枝的中间节点各长一小丛叶（2–3 张卡 / 桃无此情形）
+    for (const [w, c] of wayPts) {
+      const M = massOf(c), bn = bentAt(w);
+      spray(w, M ? massN(w, M) : bn, bn, M, depthAO(w), c.rnd, 2 + (rN.chance(0.4) ? 1 : 0), 0.8);
     }
     // 末级枝的外段也长叶（L0 里叶只在枝梢的叶簇上，近看冠顶是一根根细杆顶着一团叶——"棒棒糖"）
     for (const b of branches) {
@@ -593,7 +788,8 @@ export function buildTree(species, seed, opts = {}) {
         const t = rN.range(0.35, 0.8);
         const q = b.pts[Math.floor(t * (b.pts.length - 1))];
         const bn = bentAt(q);
-        spray(q, M ? massN(q, M) : bn, bn, M, depthAO(q), rN.random(), 2, (peach ? 0.75 : 0.85));
+        if (peach) { peachCluster(q, 0.2, M, M ? massN(q, M) : bn, bn, depthAO(q), rN.random(), 3); continue; }
+        spray(q, M ? massN(q, M) : bn, bn, M, depthAO(q), rN.random(), 2, 0.85);
       }
     }
     // 冠内暗核：与 L0 相同（只作阴影，近景材质会把它的轮廓镂成叶片）

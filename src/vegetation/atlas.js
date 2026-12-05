@@ -344,7 +344,18 @@ function drawTwig(ctx, cell, rng, kind, blossom = 0) {
   // 桃花：冷粉到白粉（材质的梢色偏黄，原色读成橙粉）
   flowers.sort((p, q) => p.z - q.z);
   for (const f of flowers) drawBlossom(ctx, f.x, f.y, f.r, '#f6dcec', '#e08fbd', rng);
+  // r9c：记下本格画出的单叶与花（画布像素坐标），供近景精模的"单叶几何"取 uv（只记录，不改像素、不耗随机数）
+  LEAF_GLYPHS[cell] = {
+    leaves: leaves.filter((l) => !l.rachis).map((l) => [l.x, l.y, l.a, l.L, l.W, l.z, l.under ? 1 : 0]),
+    flowers: flowers.map((f) => [f.x, f.y, f.r, f.z]),
+  };
 }
+/**
+ * r9c：各小枝格里画出的单叶 / 花（drawTwig 记录；leafAtlas() 生成后才有）。
+ * cell → { leaves: [[x, y, ang, L, W, tone, under]], flowers: [[x, y, r, tone]] }，像素坐标（ATLAS_SIZE 见方的画布）；
+ * 叶从 (x, y) 沿 (sin ang, −cos ang) 长 L、半宽约 0.78·W（披针形）。trees.js 近景精模用它把一片片几何叶片的 uv 落在某片画好的叶子内部。
+ */
+export const LEAF_GLYPHS = {};
 
 /** 竹叶小枝：细枝上成扇形下垂的披针形长叶 */
 function drawBambooSpray(ctx, cell, rng) {

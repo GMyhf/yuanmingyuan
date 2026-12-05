@@ -2,7 +2,7 @@
 // 只在几个人眼高度镜头（CLOSE_SHOTS 里挑出的、画面里有裸地面 / 生硬草地边界的那几个）的视锥内撒：
 //   - 草地边缘带：高低不同的禾草丛、带穗禾草、狗尾草，打碎草地与铺地 / 路牙 / 驳岸顶的直线边界；
 //   - 树冠下：玉簪、二月兰、紫花地丁、车前莲座，落叶与碎枝（松下是松针）；
-//   - 树根颈：苔藓垫、小石、落叶 / 松针（铺地上的树也有一圈苔与针叶）；
+//   - 树根颈：苔藓垫、小石、落叶 / 松针（铺地上的树只有零星散落的针叶、落叶与小石，r9b）；
 //   - 开阔草地：稀疏的草丛与带穗禾草、零星野花。
 // 规则：
 //   - 读 VegSystem 已摆好的树（只读位置、H、R），独立 RNG（'understory-<id>'）：不进入 scatter 的随机序列，不登记 footprints / slots；
@@ -85,6 +85,8 @@ function library(q) {
   L.litter = [0, 1].map((i) => ({ l0: PL.leafLitter(R('lt' + i), { n: 14 + i * 10, r: 0.3 + i * 0.2 }), l1: null }));
   L.twigs = [0, 1].map((i) => two((r, d) => UP.twigs(r, { n: 6 + i * 5, r: 0.35 + i * 0.2, detail: d }), 'tw' + i));
   L.pebbles = [0, 1, 2].map((i) => two((r, d) => UP.pebbles(r, { n: 3 + i * 2, r: 0.18 + i * 0.1, size: 0.045 + i * 0.015, moss: 0.3, detail: d }), 'pb' + i));
+  // r9b：铺地上的散落松针（一根根两针一束的细针几何，不是贴地卡；浅色方砖上成片的针叶层贴花读成油渍）
+  L.needles = [0, 1].map((i) => ({ l0: UP.needles(R('nd' + i), { n: 22 + i * 18, r: 0.3 + i * 0.15 }), l1: null }));
   L.dNeedle = [{ l0: UP.decalGeo(UP.DECAL.needle), l1: null }];
   L.dLeaf = [{ l0: UP.decalGeo(UP.DECAL.leaf), l1: null }];
   L.dMoss = [{ l0: UP.decalGeo(UP.DECAL.moss), l1: null }];
@@ -104,6 +106,7 @@ const KIND = {
   violet: { mat: 'herb', px0: 14, px1: 5, cull: 4, cast: false },
   rosette: { mat: 'herb', px0: 5, px1: 5, cull: 5, cast: false },
   litter: { mat: 'litter', px0: 5, px1: 5, cull: 6, cast: false },
+  needles: { mat: 'litter', px0: 5, px1: 5, cull: 6, cast: false },
   twigs: { mat: 'debris', px0: 30, px1: 7, cull: 7, cast: false },
   pebbles: { mat: 'debris', px0: 18, px1: 4, cull: 4, cast: false },
   dNeedle: { mat: 'decal', px0: 3, px1: 3, cull: 3, cast: false },
@@ -213,7 +216,7 @@ export function buildUnderstory(engine, sys) {
   };
   // 树：只读 VegSystem 的实例（灌木、灌丛也算：下面有落叶、碎枝）
   const trees = [];
-  for (const v of sys.variants) for (const it of v.inst) trees.push({ x: it.x, y: it.y, z: it.z, kind: v.kind, R: v.R * it.s, H: v.H * it.s });
+  for (const v of sys.variants) v.inst.forEach((it, i) => trees.push({ x: it.x, y: it.y, z: it.z, kind: v.kind, R: v.R * it.s, H: v.H * it.s, v, i }));
 
   const stats = {};
   const bump = (k) => { stats[k] = (stats[k] || 0) + 1; };
@@ -228,6 +231,22 @@ export function buildUnderstory(engine, sys) {
     const cam = fr.pos;
     const Dm = D_MAX[id] || 45;
     const near = trees.filter((t) => Math.hypot(t.x - cam.x, t.z - cam.z) < Dm + 15);
+    // r9b：根颈周围是铺地 / 台基等硬质地面的树，告诉 VegSystem 把接地暗化改成很淡、很宽的冠下渐变（不消耗 rng）
+    if (sys.setContactGround) {
+      for (const t of near) {
+        const trunkR = Math.max(0.12, 0.018 * t.H);
+        let hardN = 0, n = 0;
+        for (const r of [trunkR + 0.4, trunkR + 1.2, trunkR + 2.5]) {
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * 6.2832 + r, px = t.x + Math.cos(a) * r, pz = t.z + Math.sin(a) * r;
+            if (waterSDF(px, pz) < 0.2) continue;
+            n++;
+            if (!isNatural(px, pz)) hardN++;
+          }
+        }
+        if (n) sys.setContactGround(t.v, t.i, hardN / n);
+      }
+    }
     // 采样框：视锥在地面上的外接框（水平前向 × 横向）
     const fwd = new THREE.Vector3(fr.fwd.x, 0, fr.fwd.z).normalize(), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const tanH = fr.tanH * 1.12;
@@ -292,6 +311,13 @@ export function buildUnderstory(engine, sys) {
       if (inRoot) {
         cls.root++;
         const k = 1 - (td - trunkR) / 0.75;
+        if (!nat) {
+          // r9b：铺地上的根颈只撒零星的散落松针 / 落叶与小石：不贴成片的针叶层、腐殖土、苔斑（浅色方砖上读成一摊油渍）
+          if (u > 0.1 + 0.25 * k) return;
+          if (rk < 0.8) place(isPine ? 'needles' : 'litter', Math.floor(rv * 2), x, y + 0.002, z, isPine ? 0.9 + 0.5 * rs : 0.6 + 0.4 * rs);
+          else place('pebbles', Math.floor(rv * 3), x, y, z, 0.6 + 0.5 * rs);
+          return;
+        }
         if (u > 0.35 + 0.45 * k) return;
         if (rk < 0.34) place('dMoss', 0, x, y + 0.01, z, 0.3 + 0.4 * rs, nrm);
         else if (rk < 0.6) place(isPine ? 'dNeedle' : 'dLeaf', 0, x, y + 0.012, z, 0.4 + 0.5 * rs, nrm);

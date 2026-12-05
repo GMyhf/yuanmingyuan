@@ -5,6 +5,8 @@ import { taihuMaterial, huangshiMaterial, qingshiMaterial } from '../materials/s
 import { decimate } from '../core/decimate.js';
 import { nearClose } from '../terrain/closelod.js';
 import { variantHi, tierOf } from './library.js';
+import { SEQUENCE, cameraAt } from '../video/sequence.js';
+import { dirFromAzEl, SUN as SUN_DEFAULT } from '../world/layout.js';
 
 // 第 7 轮：离近景机位（shots.js CLOSE_SHOTS）这么近的石块，在近景镜头下换成同形的高分辨率精模 + 近景材质
 const CLOSE_ROCK_R = 45;     // 候选（任一近景机位附近）
@@ -16,6 +18,46 @@ function stoneMatNear(set) {
   return MATS_NEAR.get(kind);
 }
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/**
+ * 第 9 轮补修（r9b）：近景镜头"可能看得见"的判定——画面内，或影子 / 水中倒影可能落进画面。
+ * 视锥取并集：镜头定稿机位 + 成片（video/sequence.js）里该镜头那一段运镜的 9 个采样机位（含 orbit / crane / truck 余量），
+ * 每个视锥再放宽 1.15 倍（景深、抖动）。实例包围球先按阴影沿太阳反方向扫到地面（同 core/instcull.js），
+ * 再加上以水面 y = 0 镜像的一份（倒影）。返回 (球心 x, y, z, 半径) → bool。
+ */
+const WIDEN = 1.15;
+function shotVisTest(shot, aspect) {
+  const cams = [{ pos: shot.pos, target: shot.target, fov: shot.fov ?? 40 }];
+  for (const seg of SEQUENCE) {
+    if (String(seg.shot) !== String(shot.id)) continue;
+    for (let k = 0; k <= 8; k++) cams.push(cameraAt(shot, seg, k / 8));
+  }
+  const _mm = new THREE.Matrix4();
+  const frs = cams.map((c) => {
+    const pc = new THREE.PerspectiveCamera(Math.min(170, (c.fov ?? 40) * WIDEN), aspect * WIDEN, 0.3, 2000);
+    pc.position.set(c.pos[0], c.pos[1], c.pos[2]);
+    pc.up.set(0, 1, 0);
+    pc.lookAt(c.target[0], c.target[1], c.target[2]);
+    pc.updateMatrixWorld(true);
+    return new THREE.Frustum().setFromProjectionMatrix(_mm.multiplyMatrices(pc.projectionMatrix, pc.matrixWorldInverse));
+  });
+  const sun = shot.sun || {};
+  const d = dirFromAzEl(sun.azimuth ?? SUN_DEFAULT.azimuth, sun.elevation ?? SUN_DEFAULT.elevation);
+  const dy = Math.max(0.05, d[1]);
+  const s = new THREE.Sphere();
+  const hit = () => frs.some((f) => f.intersectsSphere(s));
+  return (cx, cy, cz, r) => {
+    s.center.set(cx, cy, cz); s.radius = r;
+    if (hit()) return true;
+    // 影子：包围球沿太阳反方向扫到地面以下 2 m（地面起伏余量），用扫掠段的外接球近似
+    const t = Math.min(300, Math.max(0, cy + r + 2) / dy);
+    s.center.set(cx - d[0] * t * 0.5, cy - d[1] * t * 0.5, cz - d[2] * t * 0.5); s.radius = r + t * 0.5;
+    if (hit()) return true;
+    // 倒影：以水面 y = 0 镜像
+    s.center.set(cx, -cy, cz); s.radius = r;
+    return hit();
+  };
+}
 
 const MATS = new Map();
 /** 材质按石种共享（太湖石 / 黄石 / 青石） */
@@ -170,14 +212,26 @@ export class RockBatch {
       if (sels.has(shot.id)) return sels.get(shot.id);
       const m = new Map();
       const fx = shot.target[0] - shot.pos[0], fz = shot.target[2] - shot.pos[2], fl = Math.hypot(fx, fz) || 1;
+      const vis = shotVisTest(shot, (engine.width || 16) / (engine.height || 9));
+      const sph = new THREE.Sphere();
+      let culled = 0;
       for (const [key, idx] of this.close) {
         const mats = this.items.get(key);
+        const [set, v] = key.split('|');
+        const geo = this.lib[set][+v];
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
         const out = idx.filter((i) => {
           const e = mats[i].elements, dx = e[12] - shot.pos[0], dz = e[14] - shot.pos[2];
-          return Math.hypot(dx, dz) < CLOSE_HI_R && (dx * fx + dz * fz) / fl > -3;
+          if (!(Math.hypot(dx, dz) < CLOSE_HI_R && (dx * fx + dz * fz) / fl > -3)) return false;
+          // r9b：画面外、影子与倒影也进不了画面的石块不换精模（留在原网格的普通档）。镜头 20 机位身后的青石精模原先在阴影里约 6.8 M
+          sph.copy(geo.boundingSphere).applyMatrix4(mats[i]);
+          if (vis(sph.center.x, sph.center.y, sph.center.z, sph.radius)) return true;
+          culled++;
+          return false;
         });
         if (out.length) m.set(key, out);
       }
+      if (culled) console.log(`[rockery] 镜头 ${shot.id} 近景精模：画面外（含影子、倒影、运镜余量）${culled} 块不换精模`);
       sels.set(shot.id, m);
       return m;
     };

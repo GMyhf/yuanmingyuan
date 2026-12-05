@@ -1,0 +1,81 @@
+{
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+0%",
+  "total": "06:14",
+  "source_pptx_sha256": "e2a11b877aeebea56947f5b9621e983dad0300b694e3d1dd85879e2644745f71",
+  "source_narration_sha256": "6669f2188d36b6ea2cc94715e4a6d46d89cd9912ce77710b5d8fe455aa6cfab6",
+  "sections": [
+    {
+      "page": 1,
+      "title": "劫难与记忆",
+      "start": "00:00",
+      "end": "00:25",
+      "seconds": 25.2,
+      "chars": 116
+    },
+    {
+      "page": 2,
+      "title": "1860 年：先劫掠，后焚毁",
+      "start": "00:25",
+      "end": "01:22",
+      "seconds": 56.5,
+      "chars": 275
+    },
+    {
+      "page": 3,
+      "title": "两个强盗",
+      "start": "01:22",
+      "end": "01:51",
+      "seconds": 29.3,
+      "chars": 140
+    },
+    {
+      "page": 4,
+      "title": "“第二次毁灭”：一百年的持续破坏",
+      "start": "01:51",
+      "end": "02:39",
+      "seconds": 48.3,
+      "chars": 226
+    },
+    {
+      "page": 5,
+      "title": "身边的圆明园",
+      "start": "02:39",
+      "end": "03:11",
+      "seconds": 32.2,
+      "chars": 155
+    },
+    {
+      "page": 6,
+      "title": "十二生肖兽首：流散与回归",
+      "start": "03:11",
+      "end": "04:08",
+      "seconds": 56.6,
+      "chars": 266
+    },
+    {
+      "page": 7,
+      "title": "遗址该怎样保护：要不要重建？",
+      "start": "04:08",
+      "end": "05:02",
+      "seconds": 54.4,
+      "chars": 256
+    },
+    {
+      "page": 8,
+      "title": "两个争议案例",
+      "start": "05:02",
+      "end": "05:41",
+      "seconds": 38.9,
+      "chars": 178
+    },
+    {
+      "page": 9,
+      "title": "课后讨论",
+      "start": "05:41",
+      "end": "06:14",
+      "seconds": 32.2,
+      "chars": 156
+    }
+  ]
+}

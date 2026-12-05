@@ -1,0 +1,97 @@
+{
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+0%",
+  "total": "07:49",
+  "source_pptx_sha256": "bec069857772ed0f352e20eb41077c9218f41fbf544bcea7cef519b8f0710979",
+  "source_narration_sha256": "bf452aa203f13ca6edfc62aa6912e3e8c88591bb86b43cd3ecbe7b6e9f765357",
+  "sections": [
+    {
+      "page": 1,
+      "title": "数字重生",
+      "start": "00:00",
+      "end": "00:30",
+      "seconds": 29.6,
+      "chars": 138
+    },
+    {
+      "page": 2,
+      "title": "数字重建的几种路线",
+      "start": "00:30",
+      "end": "01:22",
+      "seconds": 52.8,
+      "chars": 242
+    },
+    {
+      "page": 3,
+      "title": "本项目：零素材，纯代码",
+      "start": "01:22",
+      "end": "02:05",
+      "seconds": 42.5,
+      "chars": 216
+    },
+    {
+      "page": 4,
+      "title": "从史料到画面",
+      "start": "02:05",
+      "end": "02:49",
+      "seconds": 44.5,
+      "chars": 208
+    },
+    {
+      "page": 5,
+      "title": "对照修正：参考图 | 重建",
+      "start": "02:49",
+      "end": "03:19",
+      "seconds": 29.9,
+      "chars": 144
+    },
+    {
+      "page": 6,
+      "title": "生成器：把规则写成代码",
+      "start": "03:19",
+      "end": "03:59",
+      "seconds": 39.6,
+      "chars": 176
+    },
+    {
+      "page": 7,
+      "title": "鸟瞰好看 ≠ 近看好看",
+      "start": "03:59",
+      "end": "04:46",
+      "seconds": 47.3,
+      "chars": 228
+    },
+    {
+      "page": 8,
+      "title": "看每一张画面，都要分三层",
+      "start": "04:46",
+      "end": "05:43",
+      "seconds": 56.6,
+      "chars": 278
+    },
+    {
+      "page": 9,
+      "title": "负责任的数字重建",
+      "start": "05:43",
+      "end": "06:14",
+      "seconds": 31.8,
+      "chars": 143
+    },
+    {
+      "page": 10,
+      "title": "AI 在其中的角色",
+      "start": "06:14",
+      "end": "07:07",
+      "seconds": 52.1,
+      "chars": 257
+    },
+    {
+      "page": 11,
+      "title": "课堂活动与讨论",
+      "start": "07:07",
+      "end": "07:49",
+      "seconds": 42.3,
+      "chars": 199
+    }
+  ]
+}

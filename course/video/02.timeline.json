@@ -1,0 +1,89 @@
+{
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+0%",
+  "total": "05:49",
+  "source_pptx_sha256": "a3c934fdabb7618cf31022269e8ad87516b2cfc461d9376550183622aa59ebff",
+  "source_narration_sha256": "55e34bc967b6d33bbaf5e3ef5611e3537e62261cd5220b4d71827e5599d10803",
+  "sections": [
+    {
+      "page": 1,
+      "title": "山水为骨",
+      "start": "00:00",
+      "end": "00:24",
+      "seconds": 24.3,
+      "chars": 110
+    },
+    {
+      "page": 2,
+      "title": "平地造园：挖池堆山",
+      "start": "00:24",
+      "end": "01:07",
+      "seconds": 42.8,
+      "chars": 204
+    },
+    {
+      "page": 3,
+      "title": "一座“水景园”：三级水面",
+      "start": "01:07",
+      "end": "01:45",
+      "seconds": 38.3,
+      "chars": 171
+    },
+    {
+      "page": 4,
+      "title": "九州清晏：天下太平",
+      "start": "01:45",
+      "end": "02:13",
+      "seconds": 27.2,
+      "chars": 120
+    },
+    {
+      "page": 5,
+      "title": "一池三山：两千年的母题",
+      "start": "02:13",
+      "end": "02:50",
+      "seconds": 37.3,
+      "chars": 170
+    },
+    {
+      "page": 6,
+      "title": "方壶胜境：仙山楼阁",
+      "start": "02:50",
+      "end": "03:16",
+      "seconds": 25.7,
+      "chars": 120
+    },
+    {
+      "page": 7,
+      "title": "“四十景”：一座园林的分镜头",
+      "start": "03:16",
+      "end": "03:58",
+      "seconds": 42.1,
+      "chars": 199
+    },
+    {
+      "page": 8,
+      "title": "叠石：园林中的“山骨”",
+      "start": "03:58",
+      "end": "04:42",
+      "seconds": 44.4,
+      "chars": 196
+    },
+    {
+      "page": 9,
+      "title": "借景：巧于因借",
+      "start": "04:42",
+      "end": "05:11",
+      "seconds": 29.2,
+      "chars": 129
+    },
+    {
+      "page": 10,
+      "title": "课后讨论",
+      "start": "05:11",
+      "end": "05:49",
+      "seconds": 37.8,
+      "chars": 178
+    }
+  ]
+}

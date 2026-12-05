@@ -1,0 +1,97 @@
+{
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+0%",
+  "total": "05:56",
+  "source_pptx_sha256": "3886cd842d8a98ff9b343062ecbb9a7a9604231153226a55a4ad98710c12007f",
+  "source_narration_sha256": "efc555287a89901daa6feae1bb05e6a8df626e31f9a6a3f7327ae4ecc1c4a795",
+  "sections": [
+    {
+      "page": 1,
+      "title": "西洋楼",
+      "start": "00:00",
+      "end": "00:25",
+      "seconds": 24.9,
+      "chars": 122
+    },
+    {
+      "page": 2,
+      "title": "长春园北界的一条狭长地带",
+      "start": "00:25",
+      "end": "01:01",
+      "seconds": 36.3,
+      "chars": 169
+    },
+    {
+      "page": 3,
+      "title": "设计者：宫廷中的传教士",
+      "start": "01:01",
+      "end": "01:35",
+      "seconds": 33.5,
+      "chars": 155
+    },
+    {
+      "page": 4,
+      "title": "欧式立面，中式屋顶",
+      "start": "01:35",
+      "end": "02:08",
+      "seconds": 33.7,
+      "chars": 159
+    },
+    {
+      "page": 5,
+      "title": "黄花阵（万花阵）",
+      "start": "02:08",
+      "end": "02:31",
+      "seconds": 22.6,
+      "chars": 104
+    },
+    {
+      "page": 6,
+      "title": "海晏堂与十二生肖水力钟",
+      "start": "02:31",
+      "end": "03:17",
+      "seconds": 45.8,
+      "chars": 217
+    },
+    {
+      "page": 7,
+      "title": "铜版画：西洋楼的“设计图”",
+      "start": "03:17",
+      "end": "03:52",
+      "seconds": 34.7,
+      "chars": 167
+    },
+    {
+      "page": 8,
+      "title": "远瀛观",
+      "start": "03:52",
+      "end": "04:12",
+      "seconds": 20.5,
+      "chars": 94
+    },
+    {
+      "page": 9,
+      "title": "透视法：另一条交流线索",
+      "start": "04:12",
+      "end": "04:47",
+      "seconds": 34.5,
+      "chars": 163
+    },
+    {
+      "page": 10,
+      "title": "天朝物产丰盈",
+      "start": "04:47",
+      "end": "05:25",
+      "seconds": 38.1,
+      "chars": 183
+    },
+    {
+      "page": 11,
+      "title": "课后讨论",
+      "start": "05:25",
+      "end": "05:56",
+      "seconds": 31.6,
+      "chars": 149
+    }
+  ]
+}

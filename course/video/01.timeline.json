@@ -1,0 +1,97 @@
+{
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+0%",
+  "total": "07:47",
+  "source_pptx_sha256": "4030f7b97881f18d21283d6f915dea5e5b4070f2b595ed41546751a21242c417",
+  "source_narration_sha256": "680bdac768719094d4803f3c2117f9ee749deaa305033caf2c2d07603b4c691f",
+  "sections": [
+    {
+      "page": 1,
+      "title": "万园之园",
+      "start": "00:00",
+      "end": "00:41",
+      "seconds": 41.0,
+      "chars": 202
+    },
+    {
+      "page": 2,
+      "title": "本讲回答三个问题",
+      "start": "00:41",
+      "end": "01:15",
+      "seconds": 34.1,
+      "chars": 162
+    },
+    {
+      "page": 3,
+      "title": "北京西北郊的“三山五园”",
+      "start": "01:15",
+      "end": "01:56",
+      "seconds": 41.2,
+      "chars": 196
+    },
+    {
+      "page": 4,
+      "title": "圆明三园有多大",
+      "start": "01:56",
+      "end": "02:34",
+      "seconds": 38.1,
+      "chars": 183
+    },
+    {
+      "page": 5,
+      "title": "从赐园到御园：一百五十年",
+      "start": "02:34",
+      "end": "03:30",
+      "seconds": 55.4,
+      "chars": 258
+    },
+    {
+      "page": 6,
+      "title": "不只是游乐场：园居理政",
+      "start": "03:30",
+      "end": "04:09",
+      "seconds": 39.7,
+      "chars": 182
+    },
+    {
+      "page": 7,
+      "title": "为什么称“万园之园”",
+      "start": "04:09",
+      "end": "04:55",
+      "seconds": 45.4,
+      "chars": 209
+    },
+    {
+      "page": 8,
+      "title": "我们凭什么知道它的样子",
+      "start": "04:55",
+      "end": "05:53",
+      "seconds": 58.7,
+      "chars": 279
+    },
+    {
+      "page": 9,
+      "title": "读图：四十景图与三维重建",
+      "start": "05:53",
+      "end": "06:34",
+      "seconds": 40.7,
+      "chars": 194
+    },
+    {
+      "page": 10,
+      "title": "接下来五讲",
+      "start": "06:34",
+      "end": "07:12",
+      "seconds": 37.5,
+      "chars": 172
+    },
+    {
+      "page": 11,
+      "title": "课后讨论",
+      "start": "07:12",
+      "end": "07:47",
+      "seconds": 35.5,
+      "chars": 169
+    }
+  ]
+}

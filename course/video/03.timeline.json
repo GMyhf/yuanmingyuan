@@ -1,0 +1,89 @@
+{
+  "voice": "zh-CN-YunyangNeural",
+  "rate": "+0%",
+  "total": "06:27",
+  "source_pptx_sha256": "e3079a2a6375cc4b8c44d86efda1965032d3ccf7bf866bf8cc3f50030613a64f",
+  "source_narration_sha256": "6f253eb1c5a40f06c513b7c2723f66d8afea9150de0ffc545009a7cb2524abcd",
+  "sections": [
+    {
+      "page": 1,
+      "title": "殿宇为肉",
+      "start": "00:00",
+      "end": "00:25",
+      "seconds": 25.4,
+      "chars": 114
+    },
+    {
+      "page": 2,
+      "title": "自下而上：台基、屋身、屋顶",
+      "start": "00:25",
+      "end": "01:07",
+      "seconds": 41.6,
+      "chars": 179
+    },
+    {
+      "page": 3,
+      "title": "斗拱：柱与屋顶之间的关节",
+      "start": "01:07",
+      "end": "01:58",
+      "seconds": 51.0,
+      "chars": 247
+    },
+    {
+      "page": 4,
+      "title": "屋顶：等级的语言",
+      "start": "01:58",
+      "end": "02:35",
+      "seconds": 36.7,
+      "chars": 171
+    },
+    {
+      "page": 5,
+      "title": "园居的定位：灰瓦卷棚与金碧琉璃",
+      "start": "02:35",
+      "end": "03:16",
+      "seconds": 41.7,
+      "chars": 193
+    },
+    {
+      "page": 6,
+      "title": "彩画：梁枋上的绘画",
+      "start": "03:16",
+      "end": "03:52",
+      "seconds": 35.9,
+      "chars": 164
+    },
+    {
+      "page": 7,
+      "title": "游廊中“读画”",
+      "start": "03:52",
+      "end": "04:26",
+      "seconds": 33.9,
+      "chars": 154
+    },
+    {
+      "page": 8,
+      "title": "园林建筑的类型",
+      "start": "04:26",
+      "end": "05:10",
+      "seconds": 43.7,
+      "chars": 187
+    },
+    {
+      "page": 9,
+      "title": "色彩：五色的秩序",
+      "start": "05:10",
+      "end": "05:53",
+      "seconds": 43.0,
+      "chars": 195
+    },
+    {
+      "page": 10,
+      "title": "课后讨论",
+      "start": "05:53",
+      "end": "06:27",
+      "seconds": 34.4,
+      "chars": 163
+    }
+  ]
+}

@@ -15,14 +15,16 @@
 
 ## 课程安排
 
-| 讲次 | 题目 | 讲义 | 课件 |
-|---|---|---|---|
-| 第 1 讲 | 导论：万园之园——三山五园与圆明园的一百五十年 | [handouts/01-导论.md](handouts/01-导论.md) | [slides/01-导论.pptx](slides/01-导论.pptx) |
-| 第 2 讲 | 山水为骨：叠山理水与"四十景" | [handouts/02-山水.md](handouts/02-山水.md) | [slides/02-山水.pptx](slides/02-山水.pptx) |
-| 第 3 讲 | 殿宇为肉：清代官式建筑与园林建筑 | [handouts/03-建筑.md](handouts/03-建筑.md) | [slides/03-建筑.pptx](slides/03-建筑.pptx) |
-| 第 4 讲 | 西洋楼：欧式宫苑与中西交流 | [handouts/04-西洋楼.md](handouts/04-西洋楼.md) | [slides/04-西洋楼.pptx](slides/04-西洋楼.pptx) |
-| 第 5 讲 | 劫难与记忆：1860 年之后的圆明园 | [handouts/05-劫难.md](handouts/05-劫难.md) | [slides/05-劫难.pptx](slides/05-劫难.pptx) |
-| 第 6 讲 | 数字重生：用代码重建圆明园 | [handouts/06-数字重建.md](handouts/06-数字重建.md) | [slides/06-数字重建.pptx](slides/06-数字重建.pptx) |
+| 讲次 | 题目 | 讲义 | 课件 | 讲解视频 |
+|---|---|---|---|---|
+| 第 1 讲 | 导论：万园之园——三山五园与圆明园的一百五十年 | [handouts/01-导论.md](handouts/01-导论.md) | [slides/01-导论.pptx](slides/01-导论.pptx) | [07:47](video/01-导论.mp4) |
+| 第 2 讲 | 山水为骨：叠山理水与"四十景" | [handouts/02-山水.md](handouts/02-山水.md) | [slides/02-山水.pptx](slides/02-山水.pptx) | [05:49](video/02-山水.mp4) |
+| 第 3 讲 | 殿宇为肉：清代官式建筑与园林建筑 | [handouts/03-建筑.md](handouts/03-建筑.md) | [slides/03-建筑.pptx](slides/03-建筑.pptx) | [06:27](video/03-建筑.mp4) |
+| 第 4 讲 | 西洋楼：欧式宫苑与中西交流 | [handouts/04-西洋楼.md](handouts/04-西洋楼.md) | [slides/04-西洋楼.pptx](slides/04-西洋楼.pptx) | [05:56](video/04-西洋楼.mp4) |
+| 第 5 讲 | 劫难与记忆：1860 年之后的圆明园 | [handouts/05-劫难.md](handouts/05-劫难.md) | [slides/05-劫难.pptx](slides/05-劫难.pptx) | [06:14](video/05-劫难.mp4) |
+| 第 6 讲 | 数字重生：用代码重建圆明园 | [handouts/06-数字重建.md](handouts/06-数字重建.md) | [slides/06-数字重建.pptx](slides/06-数字重建.pptx) | [07:49](video/06-数字重建.mp4) |
+
+讲解视频是课件逐页配旁白（720p，单声道，每讲 6–8 分钟），适合课前预习。旁白讲稿在 `narration/`，每页一节；字幕和时间轴在 `video/NN.srt`、`video/NN.timeline.json`。
 
 建议的配套活动：
 - 第 2、3 讲之间组织一次圆明园遗址公园实地考察（福海、西洋楼遗址、九州景区），或在北京大学校园内寻访圆明园遗物（见第 5 讲）。
@@ -46,6 +48,15 @@
 上课时请向学生说明这一点。第 6 讲专门讨论这个问题。
 
 参考图出处见 [../refs/SOURCES.md](../refs/SOURCES.md)。四十景图中的五幅在 Wikimedia Commons 标注为 CC BY-SA 3.0，课件中已署名。
+
+## 重新合成讲解视频
+
+```bash
+python3 course/make_video.py all    # 或 01…06；--audio-only 只跑朗读看时长
+```
+
+依赖 edge-tts（在线朗读，嗓音 zh-CN-YunyangNeural）、LibreOffice、pdftoppm、ffmpeg、python-pptx。
+语音按讲稿文本的哈希缓存在 `course/.videowork/`，改哪页只重合成哪页。课件或讲稿改了要重新合成。
 
 ## 重新生成课件
 

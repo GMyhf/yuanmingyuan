@@ -75,6 +75,9 @@ uniform float uGain;
 uniform float uCardFade;
 uniform float uFolNear;   // 第 8 轮：人眼高度 = 1
 uniform float uIsBlob;    // 叶团材质 = 1（叶卡、billboard = 0）
+uniform float uScat;      // 第 9 轮：人眼高度的冠内多次散射补光强度（按树种）
+uniform float uTranslN;   // 第 9 轮：人眼高度的薄叶透射强度（缺省 = transl）
+uniform vec2 uFadeN;      // 第 9 轮：人眼高度的叶卡掠射淡出区间（针叶类放宽，见 FOL_COLOR）
 uniform vec3 uSunIrr;     // 太阳辐照度（颜色 × 强度，sky.js）
 uniform vec3 uZenith;     // 天顶色（只取色相）
 uniform vec3 uSunDirT;    // 朝向太阳（= ATMO.uSunDir）
@@ -124,7 +127,10 @@ diffuseColor.rgb = c;
 if (uCardFade > 0.0) {
   vec3 vgNg = normalize(cross(dFdx(cgP), dFdy(cgP)));
   float vgFace = abs(dot(vgNg, cgV));
-  diffuseColor.a *= mix(1.0, smoothstep(0.05, 0.26, vgFace), uCardFade);
+  // 第 9 轮：人眼高度下针叶类（油松、白皮松、侧柏）放宽到约 0.12–0.42：掠射 10–20° 的针叶卡被压扁 3–5 倍，
+  // mip 把针叶平均成深色、覆盖率仍过阈值，冠顶外剩一串深色短划（conifer 报告）。FOL_NEAR = 0 时不变
+  vec2 vgFr = mix(vec2(0.05, 0.26), uFadeN, uFolNear);
+  diffuseColor.a *= mix(1.0, smoothstep(vgFr.x, vgFr.y, vgFace), uCardFade);
 }
 // 第 8 轮（人眼高度）：叶团轮廓镂空。以天空为背景时叶团的边缘是一圈光滑的圆疙瘩（"生菜"）；
 // 按几何法线与视线的掠射程度，用叶片尺度（约 12–20 cm）的 Voronoi 胞元整片地剔除，边缘读成一片片叶子和透光的缝。
@@ -201,9 +207,15 @@ if (uFolNear > 0.5) {
   float vgSunT = max(-dot(vgFn, uSunDirT), 0.0);
   float vgSkyT = clamp(0.5 - 0.5 * vgFn.y, 0.0, 1.0);
   vec3 vgTint = diffuseColor.rgb * vec3(1.15, 1.2, 0.55);       // 透射光比反射光更黄、更饱和
-  float vgK = uTransl * (uCardFade > 0.0 ? 1.0 : 0.5) * vgOut;
+  float vgK = uTranslN * (uCardFade > 0.0 ? 1.0 : 0.5) * vgOut;
   vec3 vgSky = uSunIrr * 0.07 * normalize(uZenith + vec3(0.35)) * 1.6;
   totalEmissiveRadiance += vgTint * vgK * (uSunIrr * vgSunT * 0.2 + vgSky * vgSkyT * 0.5);
+  // 第 9 轮：冠内多次散射。真实树冠里背光、自阴影的叶片仍被周围受光叶片透射 / 反射的绿光照着，
+  // 所以背光面是偏黄绿的中暗调，不是发黑的橄榄绿。按太阳辐照度给一份与阴影无关的黄绿补光：
+  // 外层（vFol.x 大）多、冠心少（冠心仍暗，体积感保留）；朝下的叶（仰视看到的冠底）略多一点（地面与下层叶的反光）。
+  float vgIn = clamp(vFol.x, 0.0, 1.0);
+  float vgDn = clamp(0.5 - 0.5 * normalize(vCgWorldNormal).y, 0.0, 1.0);
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.92, 1.06, 0.62) * uSunIrr * (0.03 * uScat * mix(0.3, 1.0, vgIn) * (0.8 + 0.4 * vgDn));
 }
 `;
 
@@ -213,11 +225,12 @@ if (uFolNear > 0.5) {
 // 每个树种：color × 图集 × gain ≈ 线性反照率；柳/槐偏黄绿，松柏偏蓝黑绿（ART_BIBLE：0.04–0.15）
 // r2：阔叶与松类 deepK 上调 ~0.06–0.08（低机位近景大树的背光面不再发黑）
 const SPECIES = {
-  bai: { relief: 0.6, amb: 1.0, gain: 2.6, up: 0.18, color: '#a3a896', rough: 0.8, tip: [1.35, 1.3, 0.75], deep: [0.95, 1.0, 0.95], dry: [1.08, 1.02, 0.85], tipAmt: 0.85, deepK: 0.42, transl: 0.45, vari: 1.1 },
-  pine: { amb: 1.05, gain: 1.65, up: 0.3, color: '#949e86', rough: 0.7, tip: [1.25, 1.22, 0.8], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.82], tipAmt: 0.6, deepK: 0.4, transl: 0.45, vari: 0.8 },
-  baipi: { amb: 1.05, gain: 1.9, up: 0.3, color: '#9aa68a', rough: 0.7, tip: [1.25, 1.22, 0.85], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.85], tipAmt: 0.6, deepK: 0.42, transl: 0.45, vari: 0.8 },
+  bai: { relief: 0.6, amb: 1.0, gain: 2.6, up: 0.18, color: '#a3a896', rough: 0.8, tip: [1.35, 1.3, 0.75], deep: [0.95, 1.0, 0.95], dry: [1.08, 1.02, 0.85], tipAmt: 0.85, deepK: 0.42, transl: 0.45, vari: 1.1, fadeN: [0.12, 0.42] },
+  pine: { amb: 1.05, gain: 1.65, up: 0.3, color: '#949e86', rough: 0.7, tip: [1.25, 1.22, 0.8], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.82], tipAmt: 0.6, deepK: 0.4, transl: 0.45, vari: 0.8, fadeN: [0.12, 0.42] },
+  baipi: { amb: 1.05, gain: 1.9, up: 0.3, color: '#9aa68a', rough: 0.7, tip: [1.25, 1.22, 0.85], deep: [0.85, 0.98, 1.0], dry: [1.1, 1.02, 0.85], tipAmt: 0.6, deepK: 0.42, transl: 0.45, vari: 0.8, fadeN: [0.12, 0.42] },
   // r4：柳色由亮黄绿收为沉一些的橄榄绿（ref3/ref4）：去掉嫩黄梢、降低逆光透射与反照率，略带灰
-  willow: { amb: 1.05, gain: 1.12, up: 0.35, color: '#a2a286', rough: 0.62, tip: [1.1, 1.08, 0.84], deep: [0.86, 0.94, 0.88], dry: [1.08, 1.03, 0.86], tipAmt: 0.45, deepK: 0.5, transl: 0.5, vari: 0.75 },
+  // r9：scat = 人眼高度的冠内散射补光（只在 FOL_NEAR = 1 时生效）；柳背光面不再是暗橄榄绿
+  willow: { amb: 1.05, gain: 1.12, up: 0.35, color: '#a2a286', rough: 0.62, tip: [1.1, 1.08, 0.84], deep: [0.86, 0.94, 0.88], dry: [1.08, 1.03, 0.86], tipAmt: 0.45, deepK: 0.5, transl: 0.5, vari: 0.75, scat: 1.6, translN: 0.72 },
   // r4：槐、榆收成中绿——向阳梢的黄色减弱（4K 下树冠顶读成一片黄绿高光）
   // r6：槐、榆向阳梢再收约 10%（director r6：近景树冠高光发白发黄）
   huai: { amb: 1.1, gain: 1.9, up: 0.3, color: '#979f7c', rough: 0.6, tip: [1.2, 1.2, 0.84], deep: [0.82, 0.95, 0.9], dry: [1.1, 1.02, 0.8], tipAmt: 0.55, deepK: 0.44, transl: 0.6, vari: 0.9 },
@@ -243,7 +256,7 @@ function folUniforms(sp) {
     uTipAmt: { value: sp.tipAmt }, uDeep: { value: sp.deepK },
     uTransl: { value: sp.transl }, uVar: { value: sp.vari }, uRelief: { value: 0 }, uAmb: { value: sp.amb ?? 1.0 }, uUpBias: { value: sp.up ?? 0.5 }, uGain: { value: sp.gain ?? 1.0 },
     uCardFade: { value: 0 },
-    uFolNear: FOL_NEAR, uIsBlob: { value: 0 }, uSunIrr: SKY.uSunIrr, uZenith: SKY.uZenith, uSunDirT: SKY_SUN_DIR,
+    uFolNear: FOL_NEAR, uIsBlob: { value: 0 }, uScat: { value: sp.scat ?? 1.0 }, uTranslN: { value: sp.translN ?? sp.transl }, uFadeN: { value: new THREE.Vector2(...(sp.fadeN || [0.05, 0.26])) }, uSunIrr: SKY.uSunIrr, uZenith: SKY.uZenith, uSunDirT: SKY_SUN_DIR,
   };
 }
 
@@ -415,6 +428,21 @@ const BARK = {
 };
 BARK.thicket = BARK.shrub;
 
+// 第 9 轮（bark）：近景树皮（BARK_NEAR = 1 时取代上面的着色；= 0 时着色与第 8 轮逐像素相同）。
+//   style 1 油松龟甲厚鳞块（下部）+ 红褐薄片（上部与大枝）；2 纵裂交织脊（槐、柳、榆、银杏）；3 纵向撕裂长条（侧柏）；
+//   4 斑块剥落（白皮松）。scale：主块密度（环向、纵向，块 / 米）；up：上部薄片密度；xc：横裂把纵脊切段的程度；
+//   depth：裂缝深（米，陡峭视差 + 高度场法线）；top 板面 / wall 片缘新鲜层 / deep 缝底 / upc 油松上部红褐 / moss 苔藓
+//   auxK：aAux → 米（pine.js 把油松的 aAux 乘了 BARK_UV [2.4, 1.5]）；upH：油松转红褐的离根高度 (m)
+const BARK_NEAR_SP = {
+  pine: { style: 1, scale: [14.0, 4.6], up: [24.0, 8.0], xc: 0, depth: 0.034, top: '#615c56', wall: '#523528', deep: '#21150f', upc: '#8c5238', moss: '#4e5a2c', auxK: [1 / 2.4, 1 / 1.5], upH: [3.2, 7.5] },
+  huai: { style: 2, scale: [17.0, 2.4], xc: 0.55, depth: 0.026, top: '#5d5850', wall: '#3c3732', deep: '#131110', moss: '#4a5530' },
+  willow: { style: 2, scale: [14.0, 1.9], xc: 0.3, depth: 0.03, top: '#6c6457', wall: '#4a4238', deep: '#16130f', moss: '#4f5a2e' },
+  elm: { style: 2, scale: [20.0, 3.2], xc: 0.75, depth: 0.02, top: '#6a645b', wall: '#4c4037', deep: '#18140f', moss: '#4f5a2e' },
+  ginkgo: { style: 2, scale: [14.0, 2.0], xc: 0.4, depth: 0.018, top: '#706a60', wall: '#4e4a42', deep: '#1e1c18', moss: '#55603a' },
+  bai: { style: 3, scale: [13.0, 0.9], xc: 0, depth: 0.016, top: '#786856', wall: '#5e3f2c', deep: '#1c1611', moss: '#4f5a2e' },
+  baipi: { style: 4, scale: [9.0, 6.0], xc: 0, depth: 0.007, top: '#d6d2c6', wall: '#7f8c70', deep: '#4a4a3c', moss: '#6a7448' },
+};
+
 const BARK_HEAD = /* glsl */ `
 varying vec4 vFol;
 varying vec2 vAux;
@@ -447,9 +475,214 @@ float vgBarkH(vec2 b){
   }
   return h;
 }
+// ---------------- 第 9 轮（bark）：近景树皮高度场（BARK_NEAR = 1 且 uBarkStyle > 0）----------------
+uniform float uBarkStyle;
+uniform vec2 uAuxK;
+uniform float uBarkDepth;
+uniform vec4 uNearScale;   // xy 主块密度，zw 油松上部薄片密度
+uniform float uXc;
+uniform vec3 uNTop;
+uniform vec3 uNWall;
+uniform vec3 uNDeep;
+uniform vec3 uNUp;
+uniform vec3 uMoss;
+uniform vec2 uUpH;
+uniform vec3 uSunDirB;
+// 颜色钩子里算好，法线 / AO 钩子取用（片元着色器全局变量）
+vec3 vgNBump;
+float vgNAO;
+float vgNFp;   // 像素足迹（米 / 像素）
+float vgNUp;   // 油松上部红褐薄片权重
+// Voronoi：x F1，y F2 − F1（≈ 到块缘的距离），z 胞随机；rel = 当前点相对胞心（胞单位）
+// vgNMerge：最近两胞的"合并"随机值（对称）——小于阈值的相邻两块之间只留浅裂（块大小不一、成组）
+float vgNMerge;
+float vgNOri;   // 最近块缘的走向：1 = 竖缝（左右相邻），0 = 横缝（上下相邻）
+vec3 vgVor(vec2 p, out vec2 rel){
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0, id = 0.0, id2 = 0.0; vec2 r1 = vec2(0.0), r2 = vec2(1.0, 0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y));
+    vec2 o = cgHash22(i + g) * 0.8 + 0.1;
+    vec2 r = g + o - f;
+    float d = dot(r, r);
+    float h = cgHash12(i + g);
+    if (d < d1) { d2 = d1; id2 = id; r2 = r1; d1 = d; id = h; r1 = r; } else if (d < d2) { d2 = d; id2 = h; r2 = r; }
+  }
+  rel = -r1;
+  d1 = sqrt(d1);
+  vgNMerge = fract((id + id2) * 37.13 + id * id2 * 11.7);
+  vec2 dr = r2 - r1;
+  vgNOri = smoothstep(0.35, 0.75, abs(dr.x) / max(length(dr), 1e-4));
+  return vec3(d1, sqrt(d2) - d1, id);
+}
+// h：1 = 外表面，0 = 缝底；inf：x 块随机，y 板面度（0 缝 → 1 板面），z 片缘新鲜层权重
+float vgNearH(vec2 b, out vec3 inf){
+  float fpk = 1.0 - smoothstep(0.004, 0.02, vgNFp);   // 像素足迹大时细碎项淡出（防闪烁）
+  float h = 1.0;
+  inf = vec3(0.5, 1.0, 0.0);
+  vec2 w = vec2(cgVnoise2(b * vec2(2.2, 0.8)), cgVnoise2(b * vec2(1.8, 0.7) + 9.3)) - 0.5;
+  if (uBarkStyle < 1.5) {
+    // 油松老干：纵向拉长、大小不一的龟甲厚鳞块；块缘分层台阶、上缘翘起；块面再分浅裂小鳞片
+    vec2 q = b * uNearScale.xy + w * vec2(1.1, 1.0);
+    vec2 rel; vec3 v = vgVor(q, rel);
+    float ori = vgNOri;
+    // 竖向深纵裂宽而深；横裂窄、浅（块底不到缝底）；约 40% 的上下相邻块之间只有浅横裂 → 厚鳞块纵向拉长、大小不一
+    float mg = 1.0 - (1.0 - smoothstep(0.38, 0.48, vgNMerge)) * (1.0 - ori);
+    float wid = (0.16 + 0.26 * cgVnoise2(b * vec2(5.0, 1.4) + 2.0)) * mix(0.55, 1.25, ori);
+    // 缝缘参差（不是光滑的弧线）
+    float jag = (cgVnoise2(b * vec2(90.0, 45.0)) - 0.5) * 0.1 + (cgVnoise2(b * vec2(31.0, 14.0)) - 0.5) * 0.1;
+    float pl = smoothstep(0.02, wid, v.y + jag * mix(0.4, 1.0, fpk));
+    pl = max(pl, 0.4 * (1.0 - ori));
+    pl = mix(mix(0.72, 1.0, smoothstep(0.0, 0.06, v.y)), pl, mg);
+    float st = pl * 3.0;
+    float terr = (floor(st) + smoothstep(0.5, 1.0, fract(st))) / 3.0;
+    float plt = mix(pl, terr, 0.7 * fpk);
+    float top = 0.8 + 0.12 * (v.z - 0.5) + 0.1 * smoothstep(-0.25, 0.45, rel.y) - 0.06 * smoothstep(0.2, 0.6, length(rel * vec2(1.4, 0.8)));
+    vec2 rel2; vec3 v2 = vgVor(q * vec2(2.3, 1.8) + 4.1, rel2);
+    top -= 0.14 * (1.0 - smoothstep(0.0, 0.1, v2.y)) * fpk;
+    top += 0.05 * smoothstep(-0.2, 0.4, rel2.y) * fpk;
+    top += (0.1 * (cgVnoise2(b * vec2(70.0, 26.0)) - 0.5) + 0.06 * (cgVnoise2(b * vec2(180.0, 90.0)) - 0.5)) * fpk;
+    // 板面细横纹（薄层剥落的层理）
+    top -= 0.045 * (1.0 - smoothstep(0.0, 0.16, abs(fract(b.y * 30.0 + cgVnoise2(b * vec2(9.0, 4.0)) * 0.7 + v.z * 3.0) - 0.5))) * fpk * smoothstep(0.3, 0.8, pl);
+    float fib = 0.1 * cgVnoise2(vec2(b.x * 55.0, b.y * 5.0));
+    h = mix(fib, top, plt);
+    inf = vec3(v.z, pl, smoothstep(0.02, 0.2, pl) * (1.0 - smoothstep(0.55, 0.95, pl)));
+    if (vgNUp > 0.01) {
+      // 上部与大枝：红褐薄片，浅、片缘微翘
+      vec2 ru; vec3 vu = vgVor(b * uNearScale.zw + w * vec2(1.2, 0.6), ru);
+      float fe = smoothstep(0.0, 0.06, vu.y);
+      float hu = 0.78 + 0.12 * smoothstep(-0.3, 0.5, ru.y) * fe - 0.3 * (1.0 - fe) + 0.05 * (cgVnoise2(b * vec2(60.0, 20.0)) - 0.5) * fpk;
+      h = mix(h, hu, vgNUp);
+      inf = mix(inf, vec3(vu.z, fe, (1.0 - fe) * 0.6), vgNUp);
+    }
+  } else if (uBarkStyle < 2.5) {
+    // 槐 / 柳 / 榆 / 银杏：纵向拉长的胞 = 交织纵脊，横裂把脊切段（槐、榆多，柳少）
+    vec2 q = b * uNearScale.xy + w * vec2(1.8, 0.5);
+    vec2 rel; vec3 v = vgVor(q, rel);
+    float mg = smoothstep(0.25, 0.35, vgNMerge);   // 部分相邻脊只隔浅沟：脊宽不一、分叉合并
+    float wid = 0.14 + 0.24 * cgVnoise2(b * vec2(4.0, 1.0) + 1.0);
+    float jag = (cgVnoise2(b * vec2(70.0, 20.0)) - 0.5) * 0.1 + (cgVnoise2(b * vec2(25.0, 6.0)) - 0.5) * 0.1;
+    float rg = pow(smoothstep(0.0, wid, v.y + jag * mix(0.4, 1.0, fpk)), 0.75);
+    rg = mix(mix(0.7, 1.0, smoothstep(0.0, 0.08, v.y)), rg, mg);
+    float xc = 1.0 - smoothstep(0.0, 0.06, abs(cgVnoise2(vec2(b.x * 3.0 + v.z * 7.0, b.y * uNearScale.y * 5.0)) - 0.5));
+    rg *= 1.0 - 0.75 * xc * uXc;
+    float top = 0.8 + 0.12 * (v.z - 0.5) - 0.08 * smoothstep(0.15, 0.5, abs(rel.x))
+              + (0.14 * (cgVnoise2(vec2(b.x * 45.0, b.y * 4.0)) - 0.5) + 0.08 * (cgVnoise2(b * vec2(110.0, 40.0)) - 0.5)
+                 - 0.1 * (1.0 - smoothstep(0.0, 0.06, abs(cgVnoise2(b * vec2(30.0, 9.0)) - 0.5)))) * fpk;
+    h = mix(0.08 * cgVnoise2(vec2(b.x * 50.0, b.y * 4.0)), top, rg);
+    inf = vec3(v.z, rg, smoothstep(0.05, 0.3, rg) * (1.0 - smoothstep(0.5, 0.9, rg)) * 0.6);
+  } else if (uBarkStyle < 3.5) {
+    // 侧柏：纵向长条纤维撕裂，条缘单侧翘起
+    vec2 q = b * uNearScale.xy + w * vec2(1.2, 0.3);
+    vec2 rel; vec3 v = vgVor(q, rel);
+    float rg = smoothstep(0.0, 0.1, v.y);
+    float fibre = cgVnoise2(vec2(b.x * 60.0 + w.x * 3.0, b.y * 2.5)) * 0.6 + cgVnoise2(vec2(b.x * 140.0, b.y * 6.0)) * 0.4;
+    float top = 0.72 + 0.14 * (v.z - 0.5) + 0.12 * smoothstep(-0.4, 0.4, rel.x) + 0.18 * (fibre - 0.5) * mix(0.4, 1.0, fpk);
+    h = mix(0.15 * fibre, top, rg);
+    inf = vec3(v.z, rg, (1.0 - smoothstep(-0.2, 0.3, rel.x)) * rg * 0.5);
+  } else {
+    // 白皮松：大块剥落斑，斑块厚薄不同（新斑低、老斑高），斑缘一圈翘起的薄缘
+    vec2 q = b * uNearScale.xy + w * 0.6 + 5.0;
+    vec2 rel; vec3 v = vgVor(q, rel);
+    float e = smoothstep(0.0, 0.035, v.y);
+    float top = 0.7 + 0.25 * floor(v.z * 3.0) / 2.0 + 0.04 * (cgVnoise2(b * 40.0) - 0.5) * fpk;
+    float lip = 0.08 * (1.0 - smoothstep(0.035, 0.1, v.y));
+    h = mix(0.4, top + lip, e);
+    inf = vec3(v.z, e, 0.0);
+  }
+  return h;
+}
+float vgNearHf(vec2 b){ vec3 i; return vgNearH(b, i); }
 `;
 
 const BARK_COLOR = /* glsl */ `
+if (uBarkNear > 0.5 && uBarkStyle > 0.5) {
+  // ---- 第 9 轮近景：陡峭视差 + 高度场法线 + 缝内自阴影 ----
+  vec2 b0 = vAux * uAuxK;
+  vgNFp = max(length(fwidth(b0)), 1e-5);
+  vgNUp = uUpH.y > 0.0 ? max(smoothstep(uUpH.x, uUpH.y, cgO.y), smoothstep(0.02, 0.12, vFol.w)) : 0.0;
+  vec3 N = cgN;
+  vec3 dp1 = dFdx(cgP), dp2 = dFdy(cgP);
+  vec2 du1 = dFdx(b0), du2 = dFdy(b0);
+  vec3 T = cross(dp2, N) * du1.x + cross(N, dp1) * du2.x;
+  vec3 B = cross(dp2, N) * du1.y + cross(N, dp1) * du2.y;
+  float okF = step(1e-12, dot(T, T)) * step(1e-12, dot(B, B));
+  T = okF > 0.5 ? normalize(T - N * dot(T, N)) : vec3(1.0, 0.0, 0.0);
+  B = okF > 0.5 ? normalize(B - N * dot(B, N)) : vec3(0.0, 1.0, 0.0);
+  vec3 Vt = vec3(dot(cgV, T), dot(cgV, B), dot(cgV, N));
+  // 像素足迹 < 4 mm 才做满视差，> 1.2 cm 关掉；掠射（轮廓附近）淡出
+  float pomK = uBarkDepth * okF * (1.0 - smoothstep(0.004, 0.012, vgNFp)) * smoothstep(0.1, 0.3, Vt.z);
+  vec2 b = b0;
+  if (pomK > 1e-5) {
+    vec2 P = Vt.xy / max(Vt.z, 0.3) * pomK;
+    // 步数随掠射角增加（正视 10 步，掠射 28 步），免得斜看时出现分层台阶纹
+    float ns = floor(mix(28.0, 10.0, clamp(Vt.z, 0.0, 1.0)));
+    float dd = 1.0 / ns;
+    vec2 db = P * dd;
+    float d = 0.0, hd = 1.0 - vgNearHf(b);
+    float dPrev = 0.0, hPrev = hd; vec2 bPrev = b;
+    for (int i = 0; i < 28; i++) {
+      if (float(i) >= ns) break;
+      if (d >= hd) break;
+      bPrev = b; dPrev = d; hPrev = hd;
+      b -= db; d += dd; hd = 1.0 - vgNearHf(b);
+    }
+    float a0 = hPrev - dPrev, a1 = hd - d;
+    b = mix(bPrev, b, clamp(a0 / max(a0 - a1, 1e-5), 0.0, 1.0));
+  }
+  vec3 inf; float h = vgNearH(b, inf);
+  // 高度场法线（有限差分，步长随像素足迹）
+  float ep = max(vgNFp * 0.75, 0.0015);
+  vec2 g = vec2(vgNearHf(b + vec2(ep, 0.0)) - vgNearHf(b - vec2(ep, 0.0)), vgNearHf(b + vec2(0.0, ep)) - vgNearHf(b - vec2(0.0, ep))) / (2.0 * ep);
+  g *= uBarkDepth * 1.3 * (1.0 - 0.5 * smoothstep(0.006, 0.03, vgNFp));
+  vec3 nb = normalize(N - T * g.x - B * g.y);
+  vgNBump = nb - N;
+  // 缝内自阴影：沿太阳方向在高度场里走 5 步
+  float sh = 0.0;
+  vec3 Lt = vec3(dot(uSunDirB, T), dot(uSunDirB, B), dot(uSunDirB, N));
+  if (pomK > 1e-5 && Lt.z > 0.05 && h < 0.97) {
+    vec2 sl = Lt.xy / max(Lt.z, 0.12) * uBarkDepth;
+    for (int i = 1; i <= 5; i++) {
+      float s = float(i) * 0.2 * (1.0 - h);
+      sh = max(sh, (vgNearHf(b + sl * s) - (h + s)) * 5.0);
+    }
+    sh = clamp(sh, 0.0, 1.0) * (pomK / uBarkDepth);
+  }
+  // 颜色：板面风化灰褐 → 片缘新鲜层红褐 → 缝底近黑
+  vec3 c = mix(uNWall, uNTop, smoothstep(0.3, 0.85, inf.y));
+  c = mix(c, uNWall * 1.1, inf.z * 0.45);
+  c *= 0.84 + 0.32 * inf.x;
+  c = mix(c, uNWall * 0.95, smoothstep(0.55, 0.95, fract(inf.x * 7.31)) * 0.45 * inf.y);   // 部分鳞块偏褐
+  if (uBarkStyle > 3.5) {
+    // 白皮松：斑块灰白 / 灰绿 / 赭黄
+    vec3 pc = inf.x < 0.4 ? uNTop : inf.x < 0.75 ? uNWall : uLichen;
+    c = mix(uNDeep, pc * (0.9 + 0.2 * cgVnoise2(b * 9.0)), inf.y);
+  }
+  float bloom = cgVnoise2(b * vec2(5.0, 2.0) + 7.0) * 0.6 + cgVnoise2(b * 19.0) * 0.4;
+  c = mix(c, c * vec3(1.15, 1.13, 1.1), smoothstep(0.5, 0.8, bloom) * inf.y * 0.6);
+  c = mix(uNDeep, c, smoothstep(0.06, 0.5, h));
+  if (vgNUp > 0.01) {
+    vec3 cu = uNUp * (0.8 + 0.4 * inf.x);
+    cu = mix(cu * 0.62, cu, smoothstep(0.35, 0.8, inf.y));
+    cu = mix(uNDeep * 1.4, cu, smoothstep(0.25, 0.6, h));
+    // 薄片间残留的灰褐老皮
+    cu = mix(cu, uNTop * 0.95, smoothstep(0.62, 0.8, cgVnoise2(b * vec2(9.0, 3.5) + 2.0)) * 0.55);
+    c = mix(c, cu, vgNUp);
+  }
+  // 地衣（偏北的板面上的灰绿壳斑）与苔藓（北侧、根部、缝里，少量）
+  float north = smoothstep(-0.15, 0.75, -N.z);
+  float low = 1.0 - smoothstep(0.15, 1.4, cgO.y);
+  float li = cgVnoise2(b * vec2(7.0, 4.0) + 11.0) * 0.6 + cgVnoise2(b * 26.0) * 0.4;
+  c = mix(c, uLichen, smoothstep(0.66, 0.8, li + 0.08 * north) * smoothstep(0.6, 0.85, h) * 0.5);
+  float mz = cgVnoise2(b * vec2(6.0, 3.0) + 3.0) * 0.6 + cgVnoise2(b * 21.0) * 0.4;
+  float moss = smoothstep(0.62, 0.8, mz + 0.22 * north * low + 0.18 * low + 0.12 * (1.0 - h) * north - 0.08) * max(north, low);
+  c = mix(c, uMoss * (0.75 + 0.5 * mz), moss * 0.5);
+  c *= 0.9 + 0.2 * cgSeed;
+  c *= mix(0.55, 1.0, clamp(vFol.x, 0.0, 1.0));
+  c *= 1.0 - 0.45 * sh;
+  vgNAO = mix(0.3, 1.0, smoothstep(0.0, 0.6, h)) * mix(0.5, 1.0, clamp(vFol.x, 0.0, 1.0));
+  diffuseColor.rgb = c;
+} else {
 vec2 b = vAux;
 float h = vgBarkH(b);
 vec3 v = cgVoronoi2(vec2(b.x * uBarkScale.x, b.y * uBarkScale.y));
@@ -476,10 +709,13 @@ if (uNodes > 0.0) {
 c *= 0.9 + 0.2 * cgSeed;
 c *= mix(0.55, 1.0, clamp(vFol.x, 0.0, 1.0));
 diffuseColor.rgb = c;
+}
 `;
 
 const BARK_NORMAL = /* glsl */ `
-{
+if (uBarkNear > 0.5 && uBarkStyle > 0.5) {
+  cgBump = vgNBump;
+} else {
   float h = vgBarkH(vAux);
   vec3 dpx = dFdx(cgP), dpy = dFdy(cgP);
   float dhx = dFdx(h), dhy = dFdy(h);
@@ -494,6 +730,7 @@ const BARK_NORMAL = /* glsl */ `
 `;
 
 const BARK_AO = /* glsl */ `
+if (uBarkNear > 0.5 && uBarkStyle > 0.5) cgAO = vgNAO; else
 cgAO = mix(0.4, 1.0, smoothstep(0.05, 0.5, vgBarkH(vAux))) * mix(0.5, 1.0, clamp(vFol.x, 0.0, 1.0));
 `;
 
@@ -501,6 +738,7 @@ export function barkMaterial(species) {
   const key = 'bark:' + species;
   if (_cache.has(key)) return _cache.get(key);
   const b = BARK[species] || BARK.huai;
+  const nr = BARK_NEAR_SP[species] || null;
   const m = proceduralMaterial({
     name: `bark-${species}`,
     params: { color: 0xffffff, roughness: b.rough, metalness: 0 },
@@ -511,6 +749,14 @@ export function barkMaterial(species) {
       uBarkScale: { value: new THREE.Vector2(...b.scale) }, uPlates: { value: b.plates },
       uPatchy: { value: b.patchy || 0 }, uNodes: { value: b.nodes || 0 },
       uBarkNear: BARK_NEAR,
+      // 第 9 轮近景树皮
+      uBarkStyle: { value: nr ? nr.style : 0 }, uAuxK: { value: new THREE.Vector2(...(nr?.auxK || [1, 1])) },
+      uBarkDepth: { value: nr ? nr.depth : 0 }, uXc: { value: nr ? nr.xc : 0 },
+      uNearScale: { value: new THREE.Vector4(...(nr ? nr.scale : [1, 1]), ...(nr?.up || [1, 1])) },
+      uNTop: { value: srgbVec(nr ? nr.top : b.a) }, uNWall: { value: srgbVec(nr ? nr.wall : b.b) }, uNDeep: { value: srgbVec(nr ? nr.deep : b.c) },
+      uNUp: { value: srgbVec(nr?.upc || b.a) }, uMoss: { value: srgbVec(nr ? nr.moss : '#4e5a2c') },
+      uUpH: { value: new THREE.Vector2(...(nr?.upH || [0, 0])) },
+      uSunDirB: ATMO.uSunDir,
     },
     vertexHead: VERT_HEAD,
     vertexPre: VERT_WIND,

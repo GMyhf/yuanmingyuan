@@ -8,7 +8,7 @@
 //
 // Options:
 //   --shot <ids>      comma list of shot ids (see src/world/shots.js), or "all"（鸟瞰 1–11）、
-//                     "close"（近景 12–19，CLOSE_SHOTS）、"every"（1–19，ALL_SHOTS）
+//                     "close"（近景 12–20，CLOSE_SHOTS）、"every"（1–20，ALL_SHOTS）
 //   --test <module>   render a module in isolation (src/modules/<module>.js) inside the neutral test scene
 //   --view <n>        which test view (module's export testViews[n])
 //   --quality <q>     preview | high | ultra   (default: preview)
@@ -153,7 +153,7 @@ async function main() {
       jobs.push({ kind: 'test', out });
     } else {
       let ids = String(args.shot || '1');
-      // perf r8：all = 鸟瞰 1–11（SHOTS），close = 近景 12–19（CLOSE_SHOTS），every = 1–19（ALL_SHOTS）
+      // perf r8：all = 鸟瞰 1–11（SHOTS），close = 近景 12 起（CLOSE_SHOTS，r9 起含 20），every = 全部（ALL_SHOTS）
       const SET = { all: 'SHOTS', close: 'CLOSE_SHOTS', every: 'ALL_SHOTS' }[ids];
       if (SET) ids = (await import('../src/world/shots.js'))[SET].map((s) => s.id).join(',');
       // 多个镜头时 --out 视为目录（如 --out out/director → out/director/shot3.png），避免多个代理互相覆盖

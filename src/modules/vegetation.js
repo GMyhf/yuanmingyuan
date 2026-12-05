@@ -42,6 +42,8 @@ export async function build(engine) {
   st.overhang = addOverhangs(sys, engine, sys.speciesDefs.willow.materials, sys.speciesDefs.willow.px);
   sys.finalize();
   hookSystem(engine, sys);
+  // 第 9 轮（understory）：近景镜头树下与路边的地被（只读树的位置；独立随机流；只在近景机位附近画）
+  try { (await import('../vegetation/understory.js')).buildUnderstory(engine, sys); } catch (e) { console.error('[understory]', e.stack || e); }
   console.log(`[vegetation] built ${sys.stats.instances} instances (${Object.entries(st).map(([k, v]) => `${k} ${v}`).join(', ')}) in ${Math.round(performance.now() - t0)} ms`);
 }
 

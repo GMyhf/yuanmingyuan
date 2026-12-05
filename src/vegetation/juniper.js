@@ -305,7 +305,8 @@ export function buildJuniper(seed, style = 'kuai', opts = {}) {
         (q) => shadeN(t, q, o.kT),
         (q, s) => {
           const out = v3.dot(tuftN(t, q), t.radial);
-          return [clamp(ao0 * (0.6 + 0.4 * smoothstep(-0.5, 0.8, out)) * (0.62 + 0.38 * s), 0.04, 1), o.tip * Math.pow(s, 1.4) * smoothstep(-0.2, 0.7, out) * t.depthK, t.rnd, clamp(q[1] / H, 0, 1)];
+          const gr = o.grad ?? 0.38;
+          return [clamp(ao0 * (0.6 + 0.4 * smoothstep(-0.5, 0.8, out)) * (1 - gr + gr * s), 0.04, 1), o.tip * Math.pow(s, 1.4) * smoothstep(-0.2, 0.7, out) * t.depthK, t.rnd, clamp(q[1] / H, 0, 1)];
         // r8：平面卡（原外层卡上段弯折 0.04–0.14：两段面法线不同，掠射淡出只溶掉一段，树冠外飘着直边碎片）。
         // 随机数照常取一次，保持各树形不变
         }, outward ? (rL.range(0.04, 0.14), 0) : 0, rL.chance(0.5));
@@ -331,12 +332,14 @@ export function buildJuniper(seed, style = 'kuai', opts = {}) {
     const gb = new GeoBuilder(), bark = new GeoBuilder();
     const rL = new RNG('cypL0:' + seed);
     emitTrunk(bark, 9);
-    emitCore(gb, 14, 30, 0.62, patchDark, 0.1);
+    // r9：近看（镜头 13 廊外侧柏）冠内缝隙是近黑的芯、每张火焰卡下暗上亮，整冠读成一道道竖向"拖影"：
+    // 芯的 AO 0.1 → 0.2（缝里是暗绿而不是黑），卡内自下而上的明暗梯度 0.38 → 0.22（只改 LOD0，L1–L3 不动）
+    emitCore(gb, 14, 30, 0.62, patchDark, 0.2);
     const cards = new GeoBuilder();
     // inner layer: larger, darker tufts (depth between the outer sprays, never a black hole)
-    for (const t of layoutTufts(rL, { wMin: 0.42, wMax: 0.8, k: [0.66, 0.8], around: 1.0, vstep: 0.75, hk: [1.5, 2.0] })) emitTuftCards(cards, t, rL, { cards: 2, ao0: 0.2, ao1: 0.15, tip: 0.1, kT: 0.45 });
+    for (const t of layoutTufts(rL, { wMin: 0.42, wMax: 0.8, k: [0.66, 0.8], around: 1.0, vstep: 0.75, hk: [1.5, 2.0] })) emitTuftCards(cards, t, rL, { cards: 2, ao0: 0.2, ao1: 0.15, tip: 0.1, kT: 0.45, grad: 0.22 });
     // outer layer: the visible sprays
-    for (const t of layoutTufts(rL, { wMin: 0.36, wMax: 0.7, k: [0.86, 1.05], around: 0.78, vstep: 0.6, hk: [1.6, 2.3] })) emitTuftCards(cards, t, rL, { cards: 3, ao0: 0.5, ao1: 0.5, tip: 0.9, kT: 0.62 });
+    for (const t of layoutTufts(rL, { wMin: 0.36, wMax: 0.7, k: [0.86, 1.05], around: 0.78, vstep: 0.6, hk: [1.6, 2.3] })) emitTuftCards(cards, t, rL, { cards: 3, ao0: 0.5, ao1: 0.5, tip: 0.9, kT: 0.62, grad: 0.22 });
     lods.push({ bark: bark.build(), blob: gb.build(), card: cards.build(), tris: bark.triangles + gb.triangles + cards.triangles });
   }
   // ================================================================== LOD 1 (mid)

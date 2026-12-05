@@ -80,4 +80,6 @@ export async function buildWorld(engine) {
     }
   }
   SHADOW_CULL.lodResolver = vegShadowResolver(engine);
+  // 第 9 轮（vegsys）：植被在中远级联再按纹素减面投影（vegetation/instances.js shadowResolver）
+  if (engine.registry.vegetation?.shadowResolver) SHADOW_CULL.lodResolver = engine.registry.vegetation.shadowResolver(SHADOW_CULL.lodResolver);
 }

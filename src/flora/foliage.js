@@ -196,3 +196,60 @@ export function barkMaterial(o = {}) {
     `,
   });
 }
+
+/**
+ * 第 9 轮（understory）：细叶地被材质。与 leafMaterial 同样的正反面颜色、薄叶透射与压低的镜面，但着色不走 leafMaterial 的叶脉 / 叶缘逻辑；
+ * 用于近景地被的草、玉簪、二月兰。o 同 leafMaterial（top、under、trans、roughTop、roughUnder、specTop、specUnder、midrib），
+ * o.sway = false 时不加风摆顶点代码。
+ */
+export function herbMaterial(o = {}) {
+  const sway = o.sway !== false;
+  const uniforms = {
+    ...FLORA_U,
+    uLeafTop: { value: new THREE.Vector3(...(o.top || [1, 1, 1])) },
+    uLeafUnder: { value: new THREE.Vector3(...(o.under || [0.9, 0.92, 0.85])) },
+    uLeafTrans: { value: new THREE.Vector3(...(o.trans || [0.3, 0.3, 0.08])) },
+    uRoughTop: { value: o.roughTop ?? 0.72 },
+    uRoughUnder: { value: o.roughUnder ?? 0.85 },
+    uMidrib: { value: o.midrib ?? 0.3 },
+    uVeins: { value: o.veins ?? 0 },
+    uLeafSpec: { value: new THREE.Vector2(o.specTop ?? 0.14, o.specUnder ?? 0.08) },
+  };
+  const mat = proceduralMaterial({
+    name: o.name || 'herb',
+    params: { color: 0xffffff, roughness: 0.75, metalness: 0, side: THREE.DoubleSide, vertexColors: true },
+    uniforms,
+    head: /* glsl */ `
+uniform vec3 uLeafTop; uniform vec3 uLeafUnder; uniform vec3 uLeafTrans;
+uniform float uRoughTop; uniform float uRoughUnder; uniform float uMidrib; uniform float uVeins; uniform vec2 uLeafSpec;
+varying vec2 vLeafUv;
+vec3 cgLeafTrans = vec3(0.0);
+float cgLeafSpec = 1.0;
+`,
+    vertexHead: sway ? SWAY_VERT_HEAD : 'varying vec2 vLeafUv;',
+    vertexPre: sway ? SWAY_VERT : 'vLeafUv = uv;',
+    color: /* glsl */ `
+      vec3 vc = vColor.rgb * 2.0;
+      float across = abs(vLeafUv.x - 0.5) * 2.0;
+      vec3 c = (gl_FrontFacing ? uLeafTop : uLeafUnder) * vc;
+      c *= 1.0 + uMidrib * 0.4 * (1.0 - smoothstep(0.0, 0.15, across));
+      // 平行弧形叶脉（玉簪一类）：沿叶长的凹槽暗线，叶尖收拢；叶缘略暗
+      float vein = smoothstep(0.55, 1.0, abs(sin(across * mix(7.0, 3.0, vLeafUv.y * vLeafUv.y) * 3.14159)));
+      c *= 1.0 - uVeins * (0.16 * vein + 0.12 * smoothstep(0.75, 1.0, across));
+      diffuseColor.rgb = c;
+      cgLeafTrans = uLeafTrans * vc;
+    `,
+    roughness: /* glsl */ `roughnessFactor = gl_FrontFacing ? uRoughTop : uRoughUnder; cgLeafSpec = gl_FrontFacing ? uLeafSpec.x : uLeafSpec.y;`,
+    ao: 'cgAO = vColor.a;',
+  });
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (shader, renderer) {
+    prev.call(this, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${TRANSLUCENT_GLSL}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${SPEC_GLSL}`);
+  };
+  mat.userData.shaderKey += ':herbT' + hashString(TRANSLUCENT_GLSL + SPEC_GLSL + (sway ? 'sw' : '')).toString(36);
+  mat.userData.isFoliage = true;
+  return mat;
+}

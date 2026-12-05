@@ -10,12 +10,12 @@ export const FPS = 30;
 export const XFADE = 0.8;      // seconds of cross-dissolve between consecutive segments
 export const SHUTTER = 0.5;    // 180° shutter: motion blur over half the frame interval
 
-// 成片 v4（director r7；r8 改了 17、19 的机位与 19 的运镜，段数、时长不变，见 docs/COMPOSITION.md §10）：开场全园鸟瞰，之后远景与第 7 轮人眼高度近景（12–19）交替，见 docs/COMPOSITION.md §9.3。
-// 17 段：远景 9 段（去掉 5 方壶胜境、10 远瀛观）+ 近景 8 段；合计 102.5 s − 16 × 0.8 s 交叉溶解 = 89.7 s（total）。
+// 成片 v4（director r7；r8 改了 17、19 的机位与 19 的运镜，见 docs/COMPOSITION.md §10；r9 在 12 之后加第 20 号「院外古松」一段，18 段、94.9 s，见 §11）：开场全园鸟瞰，之后远景与第 7 轮人眼高度近景（12–19）交替，见 docs/COMPOSITION.md §9.3。
+// 18 段（r9）：远景 9 段（去掉 5 方壶胜境、10 远瀛观）+ 近景 9 段；合计 108.5 s − 17 × 0.8 s 交叉溶解 = 94.9 s（total）。（r7/r8 为 17 段、89.7 s）
 // 远景沿用 v3 的运镜（每段中点 = 定稿构图）；近景幅度 0.5–3 m，以横移、推近、轻微升降为主，让前景近物与中景主体拉开视差。
 // 近景机位离前景物件只有 2–8 m，相机近裁面 0.5 m：每段首尾帧都用 render-video --frames 核对过不穿模、不出画。
 // v3（11 段、58 s）的机位与运镜见 git 170f25b。
-// 渲染量：3075 帧；按 perf r5 的 4K high spp16 实测 5.2 s/帧 + 1.5 s 帧间休息估算约 5.7 h（--rest 0 约 4.4 h），PNG 约 60 GB。
+// 渲染量：3255 帧（r9 加第 20 号一段 +180 帧）；按 perf r5 的 4K high spp16 实测 5.2 s/帧 + 1.5 s 帧间休息估算约 6.1 h（--rest 0 约 4.7 h），PNG 约 64 GB。
 export const SEQUENCE = [
   { shot: 11, dur: 7.0, time: 0, move: { dolly: 70, crane: -18, pan: -2 }, ease: 'inout' }, // 开场：东北高空缓推下降，三园同框
   { shot: 13, dur: 6.0, time: 0, move: { dolly: 2.5 }, ease: 'linear' },                    // 近：从天上落进游廊，沿一点透视缓推，柱列依次掠过
@@ -23,6 +23,7 @@ export const SEQUENCE = [
   { shot: 15, dur: 6.0, time: 0, move: { truck: 1.5, crane: 0.3 }, ease: 'linear' },         // 近：月台上自左向右横移，铜鹤、铜鼎与前檐斗拱错动
   { shot: 2, dur: 6.0, time: 0, move: { truck: 16, tilt: 0.5 }, ease: 'linear' },            // 远：前湖上空自左向右横移，远山浮现
   { shot: 12, dur: 6.0, time: 0, move: { truck: -2.0, crane: 0.3 }, ease: 'linear' },        // 近：贴水面在荷丛间向左横移、微升，立叶荷滑过九州南岸
+  { shot: 20, dur: 6.0, time: 0, move: { orbit: -10, crane: 0.4 }, ease: 'linear' },        // 近（r9 新增）：绕古松自左向右小幅环绕、微升，树干钉在左三分线，身后院门与林向右滑开，枝冠在天空前转过
   { shot: 3, dur: 6.0, time: 0, move: { dolly: 10, crane: -3 }, ease: 'linear' },            // 远：向上下天光缓推微降，楼后土山视差
   { shot: 14, dur: 6.0, time: 0, move: { dolly: 1.5, truck: -0.8 }, ease: 'linear' },        // 近：贴水推向拱桥，左前景叠石与桥洞倒影拉开
   // director r6：东岛已贴右缘，向东环绕 + 横移抵消推近外扩（见 v3 注释）

@@ -211,6 +211,14 @@ export const LOOKS = {
   // 19 万花阵（朝北）：下午 4 点的低光（250°/32°）从左后方来，迷宫矮墙在甬路上投下长影，墙顶与墙面分出明暗。
   //    前景修剪树和远处林带原来读成黑团：绿色相带不再压暗；天空同 16
   19: CLOSE({ sky: cloudsAt(-4, 2, { uSkyFalloff: 2.6 }), envIntensity: 1.2, sun: sunRel(19, -110, 32, { color: SUN_PM }), grade: { ...XY_GRADE, ...BLUE_SKY(XY_GRADE), ...GREEN_FG(XY_GRADE) } }, 50, 0.004),
+  // 20 院外古松（r9，director 新增；朝北偏东约 32°，仰看 13 m 外的油松）：上午 9 点的光（105°/40°，北京 5 月下旬真实成对），
+  //    光从右侧偏前（相对朝向 +73°）：树干右侧受光、深纵裂有明暗，冠顶透光。试过 director 建议的 85°/32°（3/4 逆光，松冠背光面
+  //    整片发暗、槐冠旁有一团亮雾）、132°/55°（顺侧光，树干变平）。扫描：out/jpg/lookdev/r9s20a/b/c、r9t20*
+  //    CLOSE() 给出近景阴影级联（默认级联在仰拍时第一级宽约 440 m，树干与地面阴影发软）。焦点落在树干（13 m）
+  //    叶色：以天空为背景、顺着阳光看的槐冠在 AgX 下读成荧光青柠（叶像素 OkLCh 中档 C 0.079、亮档 0.087，athenaion 约 0.05，
+  //    12/14 号 0.05–0.06）。黄绿 / 绿色相带饱和 ×0.76 → 中档约 0.06、亮档约 0.066；×0.68 已偏灰橄榄。扫描：out/jpg/lookdev/r9u20o/a/b
+  20: CLOSE({ sun: { azimuth: 105, elevation: 40, color: SUN_WARM }, sky: { uCloudOffset: [5, -2] },
+    grade: { ...CN_CLOSE, uHueSat: CN_CLOSE.uHueSat.map((v, i) => (i === 3 || i === 4 ? v * 0.76 : v)) } }, 13, 0.004),
 };
 
 // 开发用：URL 参数 lookN=<JSON> 临时覆盖镜头 N 的观感（与 LOOKS[N] 逐键合并），一次构建试多组参数。

@@ -147,3 +147,71 @@ export class TiledSurface {
   }
   obj(x, z) { const t = this._get(x, z); return t ? t.obj(x, z) : null; }
 }
+
+const DEPTH_FRAG = /* glsl */ `
+varying float vY;
+varying vec3 vWp;
+uniform vec3 uCam;
+void main() { gl_FragColor = vec4(length(vWp - uCam), vY, 0.0, 1.0); }`;
+const DEPTH_VERT = VERT.replace('varying float vY;', 'varying float vY;\nvarying vec3 vWp;').replace('vY = wp.y;', 'vY = wp.y; vWp = wp.xyz;');
+
+/**
+ * 第 9 轮（understory）：从镜头机位渲染一张"到最近不透明受光表面的距离"图（与 surfaceMap 相同的对象筛选），
+ * 供近景地被判断地面点是否被墙、廊顶、台基、建筑挡住。返回 { dist(p:Vector3) → 该方向可见表面的距离（无则 Infinity） }。
+ * shot：{ pos, target, fov }；aspect 画幅宽高比；w 图宽（像素）。
+ */
+export function shotDepthMap(engine, shot, { aspect = 16 / 9, w = 640, exclude = [] } = {}) {
+  const { renderer, scene } = engine;
+  if (!renderer) return null;
+  const h = Math.round(w / aspect);
+  const excluded = new Set();
+  for (const e of exclude) if (e) e.traverse((c) => excluded.add(c));
+  const tagged = [];
+  scene.traverse((obj) => {
+    if (!(obj.isMesh || obj.isInstancedMesh || obj.isBatchedMesh)) return;
+    if (excluded.has(obj) || !obj.visible) return;
+    const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+    if (!m || m.transparent || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
+    if (m.alphaTest > 0 || m.userData?.isFoliage) return;
+    if (/leaf|leaves|foliage|cypress|tree|ivy|grass|water/i.test(obj.name || '')) return;
+    obj.layers.enable(LAYER);
+    tagged.push(obj);
+  });
+  const cam = new THREE.PerspectiveCamera(shot.fov ?? 45, aspect, 0.3, 3000);
+  cam.position.set(...shot.pos); cam.up.set(0, 1, 0); cam.lookAt(...shot.target);
+  cam.layers.set(LAYER);
+  cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+  const mat = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERT, fragmentShader: DEPTH_FRAG, side: THREE.DoubleSide, uniforms: { uCam: { value: cam.position.clone() } } });
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const prevOverride = scene.overrideMaterial, prevBg = scene.background, prevRT = renderer.getRenderTarget();
+  const prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
+  scene.overrideMaterial = mat; scene.background = null;
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear(true, true, false);
+  renderer.render(scene, cam);
+  const buf = new Float32Array(w * h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+  renderer.setRenderTarget(prevRT);
+  renderer.setClearColor(prevClear, prevAlpha);
+  scene.overrideMaterial = prevOverride; scene.background = prevBg;
+  for (const t of tagged) t.layers.disable(LAYER);
+  rt.dispose(); mat.dispose();
+  const D = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) D[i] = buf[i * 4 + 3] > 0.5 && buf[i * 4] > 0 ? buf[i * 4] : Infinity;
+  const v = new THREE.Vector3();
+  /** p 方向上可见表面的距离；p 出画返回 -1。r：取 (2r+1)² 邻域里的最大值（容忍细柱、栏杆） */
+  const dist = (p, r = 0) => {
+    v.copy(p).project(cam);
+    if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return -1;
+    const px = Math.min(w - 1, Math.floor((v.x * 0.5 + 0.5) * w)), py = Math.min(h - 1, Math.floor((v.y * 0.5 + 0.5) * h));
+    let m = 0;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = px + dx, y = py + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      m = Math.max(m, D[y * w + x]);
+    }
+    return m;
+  };
+  return { dist, w, h, camera: cam };
+}

@@ -62,6 +62,7 @@ export function buildLibrary(sys, engine) {
         shadowLod: sp === 'shrub' || sp === 'thicket' || sp === 'peach' ? 1 : 2,
         materials,
         nearBuild: t.buildNear,   // 第 7 轮：近景镜头的精模（目前只有垂柳）
+        nearPxK: t.nearPxK,       // 第 9 轮：精模门槛按树种放宽（树种 build 返回；缺省 = 画高 × 0.32）
       }));
     }
   }

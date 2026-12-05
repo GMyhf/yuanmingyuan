@@ -1,7 +1,7 @@
 // 竹丛生成器（北京园林常见的早园竹/刚竹一类：秆高 4–7 m、径 2–4 cm，丛植于院角、粉墙前、山石旁）。
 //   buildBamboo(seed) → { H, R, lods: [{bark, blob, card}, ...] }
 // 一丛 = 若干根微弯外倾的竹秆（树皮材质 'bamboo'，带竹节）+ 上部 55% 的竹叶小枝卡片（向外下垂）。
-//   LOD0：全部竹秆 + 每秆 8–14 张叶卡     LOD1：一半竹秆 + 每秆 4–6 张大卡 + 一个细长叶团
+//   LOD0：全部竹秆 + 每秆 8–14 张叶卡（r9：无叶团）    LOD1：一半竹秆 + 每秆 4–6 张大卡 + 一个细长叶团
 //   LOD2：几根秆 + 竖长凹凸叶团 + 少量卡  LOD3：竖长叶团（更远由 library 换成 billboard）
 import { GeoBuilder, v3, perp, rotAxis, clamp, lerp, smoothstep, cellRect, addBlob, addCard, addTube } from './util.js';
 import { LEAF, GRID } from './atlas.js';
@@ -86,9 +86,10 @@ export function buildBamboo(seed) {
   }
 
   const lods = [];
-  { const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder(); const rS = new RNG('b0' + seed);
-    emitCulms(bark, 1, 6, rS); emitMass(blob, [6, 5], 0.5, rS); emitLeaves(card, 22, 1, 1, rS);
-    lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles }); }
+  { const bark = new GeoBuilder(), card = new GeoBuilder(); const rS = new RNG('b0' + seed);
+    // r9：LOD0 不要叶团——近看（仰视）时是丛顶一只只暗色多面球。仍照原样生成一遍（丢弃），随机流不变、叶卡逐位不变
+    emitCulms(bark, 1, 6, rS); emitMass(new GeoBuilder(), [6, 5], 0.5, rS); emitLeaves(card, 22, 1, 1, rS);
+    lods.push({ bark: bark.build(), blob: null, card: card.build(), tris: bark.triangles + card.triangles }); }
   { const bark = new GeoBuilder(), blob = new GeoBuilder(), card = new GeoBuilder(); const rS = new RNG('b1' + seed);
     emitCulms(bark, 0.55, 3, rS); emitMass(blob, [6, 5], 0.75, rS); emitLeaves(card, 9, 1.4, 1, rS);
     lods.push({ bark: bark.build(), blob: blob.build(), card: card.build(), tris: bark.triangles + blob.triangles + card.triangles }); }

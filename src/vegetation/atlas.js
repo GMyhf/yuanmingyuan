@@ -20,7 +20,8 @@ export const ATLAS_SIZE = 2048;
 export const GRID = 4;
 const CELL = ATLAS_SIZE / GRID;
 
-export const CON = { bai: [0, 1, 2, 3, 4, 5, 6, 7], baiPatch: [8, 9], baiDark: 10, pine: [11, 12, 13], pinePatch: 14, baipiPatch: 15 };
+// r9（conifer）：格 13 改画单根松梢（近景精模的瓶刷状针簇，见 drawPineShoot）；油松 / 白皮松的枝梢卡改用 11、12 两格
+export const CON = { bai: [0, 1, 2, 3, 4, 5, 6, 7], baiPatch: [8, 9], baiDark: 10, pine: [11, 12], pineShoot: 13, pinePatch: 14, baipiPatch: 15 };
 export const LEAF = {
   huai: [0, 1], elm: [2], ginkgo: [3], wutong: [4], peach: [5, 6], bamboo: [7, 8], shrub: [9],
   peachPatch: 10, huaiPatch: 11, ginkgoPatch: 12, wutongPatch: 13, bambooPatch: 14, shrubPatch: 15,
@@ -111,13 +112,14 @@ function leafPath(ctx, L, Wd, shape) {
   ctx.closePath();
 }
 
-function drawLeaf(ctx, x, y, ang, L, Wd, top, bot, under, shape, rng) {
+// lum（可选，r9）：整片叶的明暗偏移（−0.5 = 暗一半），叶团内外/上下的层次画进图集；不给时与原来逐位相同
+function drawLeaf(ctx, x, y, ang, L, Wd, top, bot, under, shape, rng, lum) {
   ctx.save();
   ctx.translate(x, y); ctx.rotate(ang);
   leafPath(ctx, L, Wd, shape);
   const c = under ? bot : top;
   const g = ctx.createLinearGradient(0, 0, 0, -L);
-  const j = (rng.random() - 0.5) * 0.5;
+  const j = lum === undefined ? (rng.random() - 0.5) * 0.5 : lum + (rng.random() - 0.5) * 0.16;
   g.addColorStop(0, mixHex(c[0], c[1], 0.0, j - 0.06));
   g.addColorStop(0.55, mixHex(c[0], c[1], 0.55, j));
   g.addColorStop(1, mixHex(c[0], c[1], 1.0, j + 0.04));
@@ -125,7 +127,9 @@ function drawLeaf(ctx, x, y, ang, L, Wd, top, bot, under, shape, rng) {
   // 主脉 + 半边暗部（叶片对折感）
   ctx.strokeStyle = under ? 'rgba(235,238,220,0.35)' : 'rgba(20,24,10,0.35)';
   ctx.lineWidth = Math.max(0.8, Wd * 0.12);
-  if (shape === 'fan') {
+  if (lum !== undefined && L < 14) {
+    // r9：小叶（< 14 px）不画叶脉（画了就是一道深线压住整片叶），只留对折暗部
+  } else if (shape === 'fan') {
     for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(0, -L * 0.2); ctx.lineTo(k * Wd * 0.4, -L * 0.92); ctx.stroke(); }
   } else if (shape === 'palm') {
     for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) { ctx.beginPath(); ctx.moveTo(0, -L * 0.1); ctx.lineTo(Math.sin(a) * L * 0.8, -Math.cos(a) * L * 0.8); ctx.stroke(); }
@@ -145,137 +149,201 @@ function drawBlossom(ctx, x, y, r, c0, c1, rng) {
     ctx.fillStyle = mixHex(c0, c1, rng.random(), (rng.random() - 0.5) * 0.1);
     ctx.beginPath(); ctx.ellipse(0, -r * 0.55, r * 0.42, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.fillStyle = '#c99a3a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
-  // 花瓣基部一圈深粉（桃花花心红），近看有层次
-  ctx.fillStyle = 'rgba(190,60,110,0.35)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2); ctx.fill();
+  // r9：花心一圈偏冷的玫红（原来金黄花蕊 + 暖粉在材质的梢色下读成橙粉），中间一点淡黄花药
+  ctx.fillStyle = 'rgba(178,52,128,0.42)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d9cf96'; ctx.beginPath(); ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
-// 各树种小枝参数：叶长（像素）、叶宽比、形状、正/背面色、背面比例、枝色、叶距、叶夹角、分枝深度、对生
+// r9：叶卡图集按物理尺度画。一格 = SPRAY_M 见方的一段枝梢（trees.js 近景精模的叶卡约 0.8–1.3 m；L0 的叶卡约 1.5–2.3 m，叶片略放大）：
+// 一根小枝分出十几到几十根细梢，每梢挂十几片真实大小的叶。叶长、叶距、复叶叶轴都以米计：
+// 槐小叶 2.6–4.2 cm（羽状复叶 12–19 cm）、榆 4–6.5 cm、银杏 4.5–6.5 cm、梧桐 11–17 cm、桃 7–10 cm、灌木 2.2–3.6 cm。
+export const SPRAY_M = 1.15;
+const PXM = CELL / SPRAY_M;
+// 各树种：叶长 L（m）、叶宽比、形状、正/背面色、背面比例、枝色、叶距（m）、叶夹角、分枝级数、一级侧枝数、对生、
+//         compound = 复叶叶轴长（m）、spur = 银杏短枝、petiole = 叶柄（叶长的倍数）
 const TWIG = {
-  huai: { L: [26, 36], W: 0.42, shape: 'ovate', top: ['#24391a', '#58772f'], bot: ['#5d6d48', '#8f9d74'], underP: 0.2, wood: '#3e3a2c', gap: [10, 13], ang: [1.0, 1.35], depth: 2, pairs: true, compound: true },
-  elm: { L: [30, 44], W: 0.4, shape: 'ovate', top: ['#22341a', '#4f6a2c'], bot: ['#5a6a46', '#87956c'], underP: 0.22, wood: '#45392c', gap: [9, 13], ang: [0.5, 1.0], depth: 3, pairs: false },
-  ginkgo: { L: [40, 56], W: 0.62, shape: 'fan', top: ['#3a5a1c', '#86a43e'], bot: ['#6e8a48', '#a9bc76'], underP: 0.2, wood: '#5a4f40', gap: [16, 24], ang: [0.2, 0.9], depth: 2, pairs: false, spur: true },
-  wutong: { L: [80, 110], W: 0.62, shape: 'palm', top: ['#2b4a1c', '#6a8c38'], bot: ['#5e7448', '#93a676'], underP: 0.2, wood: '#5a6248', gap: [28, 40], ang: [0.5, 1.0], depth: 2, pairs: false },
-  peach: { L: [40, 58], W: 0.17, shape: 'lance', top: ['#2d4a1c', '#6a8e36'], bot: ['#61774a', '#94a876'], underP: 0.2, wood: '#4a2f28', gap: [9, 13], ang: [0.4, 0.8], depth: 3, pairs: false },
-  shrub: { L: [18, 28], W: 0.4, shape: 'ovate', top: ['#22341a', '#4f6a2c'], bot: ['#56624a', '#7e8a6c'], underP: 0.25, wood: '#4a3f30', gap: [5, 8], ang: [0.4, 1.1], depth: 4, pairs: true },
+  huai: { L: [0.026, 0.042], W: 0.46, shape: 'ovate', top: ['#24391a', '#5d7c31'], bot: ['#5d6d48', '#8f9d74'], underP: 0.16, wood: '#3e3a2c', gap: [0.036, 0.052], ang: [1.0, 1.35], depth: 2, kids: [7, 9], pairs: true, compound: [0.12, 0.19] },
+  elm: { L: [0.04, 0.065], W: 0.5, shape: 'ovate', top: ['#22341a', '#54702e'], bot: ['#5a6a46', '#87956c'], underP: 0.18, wood: '#45392c', gap: [0.014, 0.02], ang: [0.6, 1.05], depth: 3, kids: [7, 9], pairs: false },
+  ginkgo: { L: [0.045, 0.065], W: 0.62, shape: 'fan', top: ['#3a5a1c', '#89a640'], bot: ['#6e8a48', '#a9bc76'], underP: 0.18, wood: '#5a4f40', gap: [0.034, 0.05], ang: [0.2, 0.9], depth: 2, kids: [7, 9], pairs: false, spur: true },
+  wutong: { L: [0.11, 0.17], W: 0.62, shape: 'palm', top: ['#2b4a1c', '#6d903a'], bot: ['#5e7448', '#93a676'], underP: 0.16, wood: '#5a6248', gap: [0.055, 0.08], ang: [0.5, 1.0], depth: 2, kids: [6, 7], pairs: false, petiole: 0.55 },
+  peach: { L: [0.07, 0.1], W: 0.21, shape: 'lance', top: ['#2d4a1c', '#6a8e36'], bot: ['#61774a', '#94a876'], underP: 0.18, wood: '#4a2f28', gap: [0.01, 0.015], ang: [0.4, 0.8], depth: 3, kids: [7, 9], pairs: false },
+  shrub: { L: [0.032, 0.048], W: 0.5, shape: 'ovate', top: ['#22341a', '#4f6a2c'], bot: ['#56624a', '#7e8a6c'], underP: 0.22, wood: '#4a3f30', gap: [0.011, 0.016], ang: [0.5, 1.1], depth: 3, kids: [7, 9], pairs: true },
 };
 
-// r6：各树种叶片尺寸缩放（见 drawTwig）
-const LEAF_K = { huai: 0.55, elm: 0.55, ginkgo: 0.55, wutong: 0.62, peach: 0.72, shrub: 0.8 };
-
-/** 带叶小枝。kind 见 TWIG；blossom 0..1 = 花量 */
+/**
+ * 带叶小枝（r9 重画）。kind 见 TWIG；blossom 0..1 = 花量。
+ * 第 8 轮的格里只有几簇大叶（槐小叶约 10 cm、复叶约 40 cm），60–80 m 处 mip 之后一簇读成 20–40 cm 的平涂"拼图块"；
+ * 叶片画出格边、被格界切成直线，卡片边缘成了锐利的多边形折线。现在：
+ *  - 叶片按真实大小（见 TWIG），一格里是 1 根小枝 → 6~8 根侧枝 → 各 2~3 根细梢（榆、灌木再分一级），叶数百片；
+ *  - 所有枝、叶都收在格内的椭圆安全区（离格边 ≥ 22 px），超出的叶先缩短、再不画——轮廓只由叶片参差决定；
+ *  - 明暗画进图集：每根细梢有自己的受光（离小枝中心越远、越靠上越亮，偶有整梢落在阴影里），
+ *    叶按明暗从暗到亮叠画（亮叶在前），mip 之后仍有梢与梢之间的明暗层次，不是一块同色面。
+ */
 function drawTwig(ctx, cell, rng, kind, blossom = 0) {
   const [ox, oy] = cellXY(cell);
-  // r6：叶片按 LEAF_K 缩小、叶距同比加密。原叶长约为 2 m 叶卡的 1/15（≈ 12–40 cm），
-  // 比真实叶片大 3 倍，4K 近景树冠读成一笔笔放射状的大笔触；缩小后每张卡是一团细碎的叶
-  // r8：原来小枝分到 3~4 级、叶片铺满整根枝，一张卡是一团圆滚滚的实心叶球（树冠"生菜"感的来源）。
-  // 改成"主枝 + 4~6 根张开的侧枝（各带 1~3 根小枝）"，叶只长在每根枝的外侧一半、梢头成簇：
-  // 卡的轮廓是几簇参差的叶丛，簇与簇之间透空、露出枝条，叶丛边缘有探出的单片叶
-  const B = TWIG[kind], lk = LEAF_K[kind] ?? 1;
-  const P = { ...B, L: B.L.map((x) => x * lk), gap: B.gap.map((x) => x * lk) };
+  const B = TWIG[kind];
+  const M = 22;
+  const cx = ox + CELL * 0.5, cy = oy + CELL * 0.5, rx = CELL * 0.5 - M, ry = CELL * 0.5 - M;
+  const ell = (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
   const twigs = [];
+  // 结构（扇形）：短柄（depth 0）→ 顶端 3~4 根张开的主梢（1）→ 主梢两侧互生侧梢（2）→ 细梢（3，榆、桃、灌木）
+  const maxD = B.depth + 1;
   const grow = (x, y, ang, len, th, depth) => {
-    const steps = Math.max(3, Math.ceil(len / 10));
+    const steps = Math.max(3, Math.ceil(len / 7));
     const pts = [[x, y]]; let a = ang;
-    const bendK = (rng.random() - 0.5) * 0.05;
+    // 弯曲按整根枝计（与分段数无关）：整根最多偏 ±0.3 rad
+    const bendK = (rng.random() - 0.5) * 0.6 / steps, jit = 0.14 * Math.sqrt(8 / steps);
+    // 每根枝有自己的止点（安全区内随机半径）：梢头停在不同远近，轮廓是一簇簇参差的叶丛，不是贴着安全区的弧
+    const eLim = depth <= 1 ? 0.86 : Math.pow(0.5 + 0.42 * rng.random(), 2);
     for (let i = 0; i < steps; i++) {
-      a += (rng.random() - 0.5) * 0.16 + bendK; a *= 0.985;
-      x += Math.sin(a) * len / steps; y -= Math.cos(a) * len / steps;
-      x = Math.max(ox + 26, Math.min(ox + CELL - 26, x)); y = Math.max(oy + 28, Math.min(oy + CELL - 4, y));
-      pts.push([x, y]);
+      a += (rng.random() - 0.5) * jit + bendK;
+      const nx = x + Math.sin(a) * len / steps, ny = y - Math.cos(a) * len / steps;
+      if (ell(nx, ny) > eLim && i > 0) break;
+      x = nx; y = ny; pts.push([x, y]);
     }
-    twigs.push({ pts, th, depth, a });
-    if (depth >= 2) return;
-    const nk = depth === 0 ? 4 + rng.int(0, 2) : 1 + rng.int(0, 2);
+    if (pts.length < 2) return;
+    const tw = { pts, th, depth, a, tone: 0 };
+    twigs.push(tw);
+    if (depth >= maxD) return;
+    if (depth === 0) {
+      const n0 = 3 + rng.int(0, 1);
+      for (let k = 0; k < n0; k++) {
+        const ca = a + (-0.8 + 1.6 * (k + 0.5) / n0) + (rng.random() - 0.5) * 0.3;
+        const cl = CELL * (0.46 + rng.random() * 0.14) * (1 - 0.25 * Math.abs(ca - a));
+        grow(x, y, ca, cl, th * 0.72, 1);
+      }
+      return;
+    }
+    const nk = depth === 1 ? rng.int(B.kids[0] - 3, B.kids[1] - 3) : depth === 2 ? rng.int(2, 3) : rng.int(1, 2);
+    let side = rng.chance(0.5) ? 1 : -1;
     for (let k = 0; k < nk; k++) {
-      const t = depth === 0 ? 0.16 + 0.7 * (k + rng.random() * 0.6) / nk : 0.3 + 0.55 * (k + rng.random() * 0.6) / nk;
+      const t = 0.18 + 0.7 * (k + rng.random() * 0.6) / nk;
       const idx = Math.max(1, Math.floor(t * (pts.length - 1)));
-      const side = (k + (depth === 0 ? 0 : rng.int(0, 1))) % 2 ? 1 : -1;
-      const ca = a + side * (depth === 0 ? 0.6 + rng.random() * 0.55 : 0.45 + rng.random() * 0.45);
-      const cl = depth === 0 ? CELL * (0.46 - 0.2 * t) * (0.8 + rng.random() * 0.4) : len * (0.42 + rng.random() * 0.22);
-      grow(pts[idx][0], pts[idx][1], ca, cl, th * (depth === 0 ? 0.55 : 0.6), depth + 1);
+      side = -side;
+      const ca = a + side * (0.5 + rng.random() * 0.5);
+      const cl = len * (depth === 1 ? 0.55 - 0.3 * t : 0.5) * (0.75 + rng.random() * 0.45);
+      grow(pts[idx][0], pts[idx][1], ca, cl, th * 0.6, depth + 1);
     }
   };
-  grow(ox + CELL * (0.46 + rng.random() * 0.08), oy + CELL - 6, (rng.random() - 0.5) * 0.3, CELL * 0.8, kind === 'shrub' ? 5 : 6, 0);
+  grow(cx + (rng.random() - 0.5) * CELL * 0.06, oy + CELL - M - 1, (rng.random() - 0.5) * 0.2, CELL * (0.2 + rng.random() * 0.06), kind === 'shrub' ? 4 : 5, 0);
+  // 每根细梢的受光：离小枝中心越远、越靠上越亮；约 1/5 的梢整根落在别的梢的阴影里
+  for (const t of twigs) {
+    const e = t.pts[t.pts.length - 1];
+    const out = Math.sqrt(Math.min(1, ell(e[0], e[1])));
+    const up = 1 - (e[1] - oy) / CELL;
+    t.tone = -0.3 + 0.42 * out + 0.18 * up + (rng.random() - 0.5) * 0.22 - (rng.chance(0.2) ? 0.2 : 0);
+  }
   ctx.lineCap = 'round';
   for (const t of twigs) {
-    ctx.strokeStyle = mixHex(P.wood, '#8a7d6c', t.depth * 0.15, 0); ctx.lineWidth = Math.max(1, t.th);
+    ctx.strokeStyle = mixHex(B.wood, '#8a7d6c', t.depth * 0.12, Math.min(0, t.tone)); ctx.lineWidth = Math.max(0.9, t.th);
     ctx.beginPath(); ctx.moveTo(t.pts[0][0], t.pts[0][1]);
     for (const p of t.pts) ctx.lineTo(p[0], p[1]);
     ctx.stroke();
   }
+  // 叶是否整片落在安全区里（叶尖 + 两侧最宽处）
+  const fits = (x, y, a, L, W) => {
+    const s = Math.sin(a), c = Math.cos(a);
+    const tx = x + s * L, ty = y - c * L, mx = x + s * L * 0.5, my = y - c * L * 0.5;
+    return ell(tx, ty) < 0.97 && ell(mx + c * W, my + s * W) < 0.97 && ell(mx - c * W, my - s * W) < 0.97;
+  };
   const leaves = [], flowers = [];
+  const addLeaf = (x, y, a, L, W, under, tone) => {
+    if (!fits(x, y, a, L, W * 1.15)) { L *= 0.7; W *= 0.7; if (!fits(x, y, a, L, W * 1.15)) return false; }
+    leaves.push({ x, y, a, L, W, under, z: tone });
+    return true;
+  };
+  const Lpx = () => (B.L[0] + rng.random() * (B.L[1] - B.L[0])) * PXM;
   for (const t of twigs) {
-    // 叶只长在枝的外侧：主枝上部 40%、侧枝与小枝外侧 55%；越近梢头越密
-    // 灌木（丁香/黄杨类）的叶卡仍要密实：叶从枝的下部就开始长；桃杏叶小枝密，也多长一些
-    const t0 = (t.depth === 0 ? 0.6 : t.depth === 1 ? 0.45 : 0.25) * (kind === 'shrub' ? 0.35 : kind === 'peach' ? 0.55 : 1);
-    let acc = 0, tot = 0;
+    // 叶只长在枝的外段：小枝主轴上部 1/4、侧枝外侧 60%、细梢几乎全长；越近梢头越密
+    const t0 = t.depth === 0 ? 1.01 : t.depth === 1 ? 0.62 : t.depth === 2 ? 0.22 : 0.1;
+    let tot = 0;
     for (let i = 1; i < t.pts.length; i++) tot += Math.hypot(t.pts[i][0] - t.pts[i - 1][0], t.pts[i][1] - t.pts[i - 1][1]);
-    let run = 0;
+    let run = 0, acc = 0, alt = rng.chance(0.5) ? 1 : -1;
     for (let i = 1; i < t.pts.length; i++) {
       const [x0, y0] = t.pts[i - 1], [x1, y1] = t.pts[i];
       const sl = Math.hypot(x1 - x0, y1 - y0); const a = Math.atan2(x1 - x0, -(y1 - y0));
       run += sl;
       if (run / tot < t0) continue;
       acc += sl;
-      const tipK = 0.75 + 0.5 * (run / tot);
-      const gap = (P.gap[0] + rng.random() * (P.gap[1] - P.gap[0])) / tipK;
+      const tipK = 0.8 + 0.45 * (run / tot);
+      const gap = (B.gap[0] + rng.random() * (B.gap[1] - B.gap[0])) * PXM / tipK;
       while (acc > gap) {
         acc -= gap;
         const f = 1 - acc / sl; const x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f;
-        if (blossom > 0 && rng.chance(blossom * 0.5)) { flowers.push({ x, y, r: 9 + rng.random() * 5 }); continue; }
-        const L = (P.L[0] + rng.random() * (P.L[1] - P.L[0])) * (0.8 + 0.25 * (run / tot));
-        if (P.compound) {
-          // 槐：一片羽状复叶 = 叶轴 + 7~13 枚对生小叶
-          const side = rng.random() < 0.5 ? -1 : 1;
-          const ra = a + side * (0.6 + rng.random() * 0.5);
-          const rl = L * (2.4 + rng.random() * 0.8);
-          const nPair = 3 + rng.int(0, 2);
-          ctx.strokeStyle = '#4f5f2e'; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(ra) * rl, y - Math.cos(ra) * rl); ctx.stroke();
+        const tone = t.tone + 0.12 * (run / tot) + (rng.random() - 0.5) * 0.3 + (rng.chance(0.12) ? 0.18 : 0);   // 少数叶正对太阳，亮一档
+        if (blossom > 0 && rng.chance(blossom * 0.5)) { flowers.push({ x, y, r: (0.012 + rng.random() * 0.005) * PXM, z: tone }); continue; }
+        const L = Lpx() * (0.85 + 0.2 * (run / tot));
+        alt = -alt;
+        if (B.compound) {
+          // 槐：羽状复叶 = 叶轴 + 4~6 对对生小叶 + 顶生小叶
+          const ra = a + alt * (0.55 + rng.random() * 0.5);
+          let rl = (B.compound[0] + rng.random() * (B.compound[1] - B.compound[0])) * PXM;
+          const s = Math.sin(ra), c = Math.cos(ra);
+          while (rl > 8 && ell(x + s * rl, y - c * rl) > 0.9) rl *= 0.8;
+          if (rl <= 8) continue;
+          const nPair = 4 + rng.int(0, 2);
+          leaves.push({ rachis: [x, y, x + s * rl, y - c * rl], z: tone - 0.01 });
           for (let k = 1; k <= nPair; k++) {
-            const tt = k / (nPair + 0.6);
-            const lx = x + Math.sin(ra) * rl * tt, ly = y - Math.cos(ra) * rl * tt;
-            for (const s of [-1, 1]) leaves.push({ x: lx, y: ly, a: ra + s * (P.ang[0] + rng.random() * 0.3), L, W: L * P.W, under: rng.random() < P.underP, z: rng.random() });
+            const tt = k / (nPair + 0.5);
+            const lx = x + s * rl * tt, ly = y - c * rl * tt;
+            for (const sd of [-1, 1]) addLeaf(lx, ly, ra + sd * (B.ang[0] + rng.random() * 0.3), L, L * B.W, rng.random() < B.underP, tone + (rng.random() - 0.5) * 0.1);
           }
-          leaves.push({ x: x + Math.sin(ra) * rl * 0.98, y: y - Math.cos(ra) * rl * 0.98, a: ra, L, W: L * P.W, under: false, z: rng.random() });
+          addLeaf(x + s * rl * 0.97, y - c * rl * 0.97, ra, L, L * B.W, false, tone + 0.05);
           continue;
         }
-        if (P.spur) {
-          // 银杏：短枝上 3~5 片簇生扇叶
+        if (B.spur) {
+          // 银杏：短枝上 3~5 片簇生扇叶（长叶柄）
           const n = 3 + rng.int(0, 2);
           for (let k = 0; k < n; k++) {
-            const la = a + (k - (n - 1) / 2) * 0.55 + (rng.random() - 0.5) * 0.3;
-            const pl = L * 0.6;
-            ctx.strokeStyle = '#4e5a2a'; ctx.lineWidth = 1.2;
-            const ex = x + Math.sin(la) * pl, ey = y - Math.cos(la) * pl;
-            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
-            leaves.push({ x: ex, y: ey, a: la, L, W: L * P.W, under: rng.random() < P.underP, z: rng.random() });
+            const la = a + alt * 0.4 + (k - (n - 1) / 2) * 0.55 + (rng.random() - 0.5) * 0.3;
+            const pl = L * 0.7, ex = x + Math.sin(la) * pl, ey = y - Math.cos(la) * pl;
+            if (addLeaf(ex, ey, la, L, L * B.W, rng.random() < B.underP, tone + (rng.random() - 0.5) * 0.12)) leaves.push({ rachis: [x, y, ex, ey], z: tone - 0.01 });
           }
           continue;
         }
-        const sides = P.pairs ? [-1, 1] : [rng.random() < 0.5 ? -1 : 1];
-        for (const s of sides) {
-          const la = a + s * (P.ang[0] + rng.random() * (P.ang[1] - P.ang[0]));
-          let lx = x, ly = y;
-          if (kind === 'wutong') { // 长叶柄
-            const pl = L * 0.5; ctx.strokeStyle = '#56663a'; ctx.lineWidth = 2;
-            const ex = x + Math.sin(la) * pl, ey = y - Math.cos(la) * pl;
-            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke(); lx = ex; ly = ey;
-          }
-          leaves.push({ x: lx, y: ly, a: la, L, W: L * P.W * (0.85 + rng.random() * 0.3), under: rng.random() < P.underP, z: rng.random() });
+        const sides = B.pairs ? [-1, 1] : [alt];
+        for (const sd of sides) {
+          const la = a + sd * (B.ang[0] + rng.random() * (B.ang[1] - B.ang[0]));
+          const W = L * B.W * (0.85 + rng.random() * 0.3) * (rng.chance(0.15) ? 0.45 : 1);   // 少数叶侧对视线，读成窄条
+          if (B.petiole) {
+            const pl = L * B.petiole, ex = x + Math.sin(la) * pl, ey = y - Math.cos(la) * pl;
+            if (addLeaf(ex, ey, la, L, W, rng.random() < B.underP, tone)) leaves.push({ rachis: [x, y, ex, ey], z: tone - 0.01 });
+          } else addLeaf(x, y, la, L, W, rng.random() < B.underP, tone);
         }
       }
     }
-    const e = t.pts[t.pts.length - 1];
-    if (!P.compound && !P.spur) leaves.push({ x: e[0], y: e[1], a: t.a + (rng.random() - 0.5) * 0.3, L: P.L[1] * 0.85, W: P.L[1] * 0.85 * P.W, under: false, z: 1 });
-    if (blossom > 0) for (let k = 0; k < 2; k++) flowers.push({ x: e[0] + (rng.random() - 0.5) * 20, y: e[1] + rng.random() * 16, r: 10 + rng.random() * 5 });
+    if (t.depth >= 1 && !B.compound && !B.spur) {
+      const e = t.pts[t.pts.length - 1];
+      const L = Lpx() * 0.9;
+      if (B.petiole) {
+        const pl = L * B.petiole, ex = e[0] + Math.sin(t.a) * pl, ey = e[1] - Math.cos(t.a) * pl;
+        if (addLeaf(ex, ey, t.a, L, L * B.W, false, t.tone + 0.15)) leaves.push({ rachis: [e[0], e[1], ex, ey], z: t.tone });
+      } else addLeaf(e[0], e[1], t.a + (rng.random() - 0.5) * 0.3, L, L * B.W, false, t.tone + 0.15);
+    }
+    if (blossom > 0 && t.depth >= 1) {
+      const e = t.pts[t.pts.length - 1];
+      for (let k = 0; k < 2; k++) {
+        const fx = e[0] + (rng.random() - 0.5) * 12, fy = e[1] + rng.random() * 10;
+        if (ell(fx, fy) < 0.9) flowers.push({ x: fx, y: fy, r: (0.013 + rng.random() * 0.005) * PXM, z: t.tone + 0.2 });
+      }
+    }
   }
-  leaves.sort((a, b) => a.z - b.z);
-  for (const l of leaves) drawLeaf(ctx, l.x, l.y, l.a, l.L, l.W, P.top, P.bot, l.under, P.shape, rng);
-  // r8：花色偏冷一点（叶片材质的梢色、干色偏黄，原色在 4K 下读成橙粉）
-  for (const f of flowers) drawBlossom(ctx, f.x, f.y, f.r, '#f7d4e4', '#dc7ca8', rng);
+  // 暗的先画、亮的后画（亮叶在前）
+  leaves.sort((p, q) => p.z - q.z);
+  ctx.lineWidth = 1.1;
+  for (const l of leaves) {
+    if (l.rachis) {
+      ctx.strokeStyle = mixHex('#4f5f2e', '#6e7e44', 0.3, Math.max(-0.5, l.z * 0.8));
+      ctx.beginPath(); ctx.moveTo(l.rachis[0], l.rachis[1]); ctx.lineTo(l.rachis[2], l.rachis[3]); ctx.stroke();
+      ctx.lineWidth = 1.1;
+      continue;
+    }
+    drawLeaf(ctx, l.x, l.y, l.a, l.L, l.W, B.top, B.bot, l.under, B.shape, rng, Math.max(-0.6, Math.min(0.4, l.z)));
+  }
+  // 桃花：冷粉到白粉（材质的梢色偏黄，原色读成橙粉）
+  flowers.sort((p, q) => p.z - q.z);
+  for (const f of flowers) drawBlossom(ctx, f.x, f.y, f.r, '#f6dcec', '#e08fbd', rng);
 }
 
 /** 竹叶小枝：细枝上成扇形下垂的披针形长叶 */
@@ -351,8 +419,10 @@ function drawPineTuft(ctx, cell, rng, cols) {
   for (const sh of shoots) {
     for (let k = 0; k < sh.pts.length - 1; k++) {
       const t = k / (sh.pts.length - 1);
-      ctx.strokeStyle = mixHex('#4a3a2c', '#7a6448', t * 0.7);
-      ctx.lineWidth = sh.w0 * (1 - 0.6 * t);
+      // r9：再细、再浅（偏黄绿褐）：卡片近乎侧对视线时，针叶在各向异性 / 高级 mip 里先淡掉，连续不透明的梢轴
+      // 会单独剩成一道水平的深色短划（镜头 12 冠顶的"深色小楔形"）
+      ctx.strokeStyle = mixHex('#5e5638', '#7e7650', t * 0.7);
+      ctx.lineWidth = sh.w0 * 0.55 * (1 - 0.6 * t);
       ctx.beginPath(); ctx.moveTo(sh.pts[k][0], sh.pts[k][1]); ctx.lineTo(sh.pts[k + 1][0], sh.pts[k + 1][1]); ctx.stroke();
     }
   }
@@ -401,6 +471,86 @@ function drawPineTuft(ctx, cell, rng, cols) {
     ctx.fillStyle = mixHex('#7a6448', '#a08866', rng.random());
     ctx.beginPath(); ctx.ellipse(e[0], e[1], 3.2, 7, sh.a, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+/**
+ * r9：单根松梢（近景精模用）：格底中央一小段细梢，沿梢二针一束的针叶斜向前伸、越近梢头越前倾，梢头有顶芽。
+ * 卡片绕梢轴三张星形排布（pine.js buildNear），合起来是瓶刷状的针簇——仰视、平视都读成一簇放射的细针，
+ * 而不是一片扁平的"蕨叶"。物理尺度：卡高约 0.32–0.45 m，格 512 px → 1 px ≈ 0.8 mm，针长 9–14 cm、宽约 2 px。
+ * 四周留 ≥ 24 px 透明边（针尖出安全区就缩短，不钳坐标）。
+ */
+function drawPineShoot(ctx, cell, rng, cols) {
+  const [ox, oy] = cellXY(cell);
+  ctx.clearRect(ox, oy, CELL, CELL);
+  const M = 24;
+  const inside = (x, y) => x > ox + M && x < ox + CELL - M && y > oy + M && y < oy + CELL - 6;
+  const bx = ox + CELL * 0.5, by = oy + CELL - 8;
+  // 梢：从格底向上约 0.62 格，微弯
+  const pts = [[bx, by]];
+  let a = (rng.random() - 0.5) * 0.12, x = bx, y = by;
+  const L = CELL * 0.5;
+  for (let k = 0; k < 10; k++) { a += (rng.random() - 0.5) * 0.06; x += Math.sin(a) * L / 10; y -= Math.cos(a) * L / 10; pts.push([x, y]); }
+  const at = (t) => {
+    const f = t * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), u = f - i;
+    return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u, Math.atan2(pts[i + 1][0] - pts[i][0], -(pts[i + 1][1] - pts[i][1]))];
+  };
+  ctx.lineCap = 'round';
+  const needles = [];
+  // 针叶：三维瓶刷投影到卡面——每束针在梢上 t 处着生，与梢轴夹角 θ（后段 45–85°，梢头 15–40°，前倾成笔头），
+  // 绕轴方位 φ 均匀随机；投影后横向长度 ∝ sinθ·cosφ（有的针朝前 / 朝后被透视缩短），z = sinθ·sinφ 决定前后与明暗。
+  // 这样卡面上是放射、长短参差的一簇针，而不是左右对称的"蕨叶"。二针一束（同 φ、θ 略差）
+  const addN = (t, th, L, nb) => {
+    const [sx, sy, da] = at(t);
+    const phi = rng.random() * Math.PI * 2;
+    for (let f = 0; f < nb; f++) {
+      const thf = th + (f ? 0.12 : 0) + (rng.random() - 0.5) * 0.08;
+      const lat = Math.sin(thf) * Math.cos(phi + f * 0.15), ax = Math.cos(thf);
+      const pl = Math.hypot(lat, ax);
+      if (pl < 0.2) continue;
+      const na = da + Math.atan2(lat, ax);
+      let l = L * pl * (f ? 0.94 : 1);
+      // 针尖出安全区就缩短（不钳坐标）
+      for (let k = 0; k < 8 && !inside(sx + Math.sin(na) * l, sy - Math.cos(na) * l); k++) l *= 0.85;
+      if (l < 12 || !inside(sx + Math.sin(na) * l, sy - Math.cos(na) * l)) continue;
+      needles.push({ sx, sy, na, L: l, z: 0.5 + 0.5 * Math.sin(thf) * Math.sin(phi), bend: Math.sign(lat) * 0.12 * (0.4 + rng.random()) });
+    }
+  };
+  const N = 78;
+  for (let i = 0; i < N; i++) {
+    const t = 0.2 + 0.8 * Math.pow(rng.random(), 0.75);
+    const th = (1.0 - 0.7 * Math.pow(t, 1.5)) + (rng.random() - 0.5) * 0.5;
+    addN(t, th, CELL * (0.26 + 0.1 * rng.random()), 2);
+  }
+  // 梢头前倾的一小撮
+  for (let i = 0; i < 10; i++) addN(0.96 + rng.random() * 0.04, 0.12 + rng.random() * 0.3, CELL * (0.18 + 0.08 * rng.random()), 2);
+  // 背面的针（z 小）先画、偏深；梢（细、浅褐）夹在中间
+  needles.sort((p, q) => p.z - q.z);
+  const drawNeedle = (nd) => {
+    const j = (rng.random() - 0.5) * 0.12;
+    // 针向梢轴方向微弯（两段折线近似弧）
+    const mx = nd.sx + Math.sin(nd.na) * nd.L * 0.5, my = nd.sy - Math.cos(nd.na) * nd.L * 0.5;
+    const ea = nd.na - nd.bend;
+    const ex = mx + Math.sin(ea) * nd.L * 0.5, ey = my - Math.cos(ea) * nd.L * 0.5;
+    ctx.lineWidth = 2.0 + rng.random() * 0.6;
+    ctx.strokeStyle = mixHex(cols[0], cols[1], 0.3 + 0.55 * nd.z, j);
+    ctx.beginPath(); ctx.moveTo(nd.sx, nd.sy); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.lineWidth = 1.7 + rng.random() * 0.5;
+    ctx.strokeStyle = mixHex(cols[1], cols[2], Math.max(0, nd.z * 1.1 - 0.2), j);
+    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+  };
+  let k = 0;
+  for (; k < needles.length && needles[k].z < 0.5; k++) drawNeedle(needles[k]);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const t = i / (pts.length - 1);
+    ctx.strokeStyle = mixHex('#5a4632', '#8a7052', t);
+    ctx.lineWidth = 5 - 2.6 * t;
+    ctx.beginPath(); ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i + 1][0], pts[i + 1][1]); ctx.stroke();
+  }
+  for (; k < needles.length; k++) drawNeedle(needles[k]);
+  // 顶芽
+  const e = pts[pts.length - 1];
+  ctx.fillStyle = mixHex('#8a7052', '#a88e6a', rng.random());
+  ctx.beginPath(); ctx.ellipse(e[0], e[1] - 4, 3.4, 8, a, 0, Math.PI * 2); ctx.fill();
 }
 
 // ===================================================================== mip + 纹理
@@ -551,19 +701,23 @@ function drawSubSpray(ctx, x, y, w, h, ang, rng, L) {
   ctx.restore();
 }
 
+const smoothstep01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 /** 柏叶簇卡片（一格）：火焰形、边缘参差，由 26~40 束鳞叶组成 */
 function drawTuft(ctx, ox, oy, W, H, rng, o = {}) {
   const cx = ox + W / 2, base = oy + H * 0.99, top = oy + H * 0.015;
   const wide = o.wide || 0.4;
   const lean = (rng.random() - 0.5) * 0.12;
+  // r9：火焰形包络的根部收窄（原来根部宽而平，正好贴着格底：卡片下缘是一条直边，近看是一块块直边的暗色梯形），
+  // 包络底色由近黑（0.03）提到暗绿（0.1），只在包络中段铺（根部 12% 不铺）——近景不再是"黑帘子 + 亮笔触"
   const env = (t) => W * wide * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.16)), 0.6) * (1 - 0.3 * t);
   const X = (t, k) => cx + lean * t * W * 0.5 + k * env(t);
+  const XF = (t, k) => cx + lean * t * W * 0.5 + k * env(t) * smoothstep01(t / 0.3);
   const Y = (t) => base - t * (base - top);
-  ctx.fillStyle = rampCol(0.03);
+  ctx.fillStyle = rampCol(0.1);
   ctx.beginPath();
   const N = 24;
-  for (let i = 0; i <= N; i++) { const t = i / N * 0.93; ctx.lineTo(X(t, -0.72 - 0.15 * rng.random()), Y(t)); }
-  for (let i = N; i >= 0; i--) { const t = i / N * 0.93; ctx.lineTo(X(t, 0.72 + 0.15 * rng.random()), Y(t)); }
+  for (let i = 0; i <= N; i++) { const t = 0.12 + i / N * 0.78; ctx.lineTo(XF(t, -0.62 - 0.15 * rng.random()), Y(t)); }
+  for (let i = N; i >= 0; i--) { const t = 0.12 + i / N * 0.78; ctx.lineTo(XF(t, 0.62 + 0.15 * rng.random()), Y(t)); }
   ctx.fill();
   const subs = [];
   const n = o.n || 32;
@@ -575,13 +729,19 @@ function drawTuft(ctx, ox, oy, W, H, rng, o = {}) {
   }
   subs.push({ t: 0.66, k: 0, w: W * 0.09, h: H * 0.34, a: lean, z: 1 });
   subs.sort((p, q) => (p.z - p.t * 0.3) - (q.z - q.t * 0.3));
+  let si = 0;
   for (const s of subs) {
     const centre = 1 - Math.abs(s.k);
+    const stag = ((si++ * 0.6180339) % 1) * H * 0.1;   // 根部错落（不取随机数，随机流不变）
     const L = Math.max(0.1, Math.min(1, 0.22 + 0.32 * s.t + 0.25 * centre * s.z + 0.3 * s.z));
-    const x = X(s.t, s.k), y = Y(s.t) + s.h * 0.55;
-    ctx.globalAlpha = 0.55; ctx.fillStyle = rampCol(0.02);
+    // r9：小枝的根不越过格底（原来最低一圈小枝画出格外，被卡片 uv 边截成一条直边，或落进下一格的上缘，成为卡片顶上的直边暗块）
+    const x = X(s.t, s.k), y = Math.min(Y(s.t) + s.h * 0.55, base - 3 - stag);
+    // r9：小枝间的暗影只压暗已画的部分（source-atop），不在透明处凭空加一块半透明的暗椭圆（alpha 0.55 会过测试阈值）
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = 0.5; ctx.fillStyle = rampCol(0.02);
     ctx.beginPath(); ctx.ellipse(x, y - s.h * 0.45, s.w * 1.25, s.h * 0.55, s.a, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     drawSubSpray(ctx, x, y, s.w, s.h, s.a, rng, L);
   }
 }
@@ -615,11 +775,14 @@ export function coniferAtlas() {
   drawBaiPatch(ctx, CON.baiPatch[1], rng, { count: 380, size: 0.12, lo: 0.16, hi: 0.66 });
   drawBaiPatch(ctx, CON.baiDark, rng, { count: 260, size: 0.14, lo: 0.08, hi: 0.4, bg: 0.02 });
   // 油松：深绿偏蓝；针叶颜色（深处 → 中间 → 向阳针尖）。r8：针尖提亮一档（原 #4d6630 近看发黑）
-  for (const c of CON.pine) drawPineTuft(ctx, c, rng, ['#1a2c12', '#38541f', '#66823a']);
+  // r9：仍按第 8 轮在 11、12、13 三格画枝梢、按三格拓印密实面（随机流与两张密实面逐位不变），拓印完再把 13 格换成单根松梢
+  const PINE_COLS = ['#1a2c12', '#38541f', '#66823a'];
+  for (const c of [11, 12, 13]) drawPineTuft(ctx, c, rng, PINE_COLS);
   const src = makeCanvas(ATLAS_SIZE, ATLAS_SIZE);
   src.getContext('2d').drawImage(cv, 0, 0);
-  stampPatch(ctx, src, CON.pinePatch, CON.pine, rng, { bg: '#0c140a', count: 90, scale: 0.55, rot: 1.6 });
-  stampPatch(ctx, src, CON.baipiPatch, CON.pine, rng, { bg: '#14200f', count: 70, scale: 0.5, rot: 2.0 });
+  stampPatch(ctx, src, CON.pinePatch, [11, 12, 13], rng, { bg: '#0c140a', count: 90, scale: 0.55, rot: 1.6 });
+  stampPatch(ctx, src, CON.baipiPatch, [11, 12, 13], rng, { bg: '#14200f', count: 70, scale: 0.5, rot: 2.0 });
+  drawPineShoot(ctx, CON.pineShoot, new RNG('ymy-pine-shoot-v1'), PINE_COLS);
   const opaque = [...CON.baiPatch, CON.baiDark, CON.pinePatch, CON.baipiPatch];
   _con = buildTexture(cv, 0.5, opaque);
   // r8：密实面格（叶团 / billboard 用）各级 mip 的 alpha 清零。这几格的 alpha 没人用：叶团材质不做 alpha 测试，
@@ -646,14 +809,16 @@ export function leafAtlas() {
   const cv = makeCanvas(ATLAS_SIZE, ATLAS_SIZE);
   const ctx = cv.getContext('2d');
   const rng = new RNG('ymy-leaf-atlas-v1');
-  for (const c of LEAF.huai) drawTwig(ctx, c, rng, 'huai');
-  for (const c of LEAF.elm) drawTwig(ctx, c, rng, 'elm');
-  for (const c of LEAF.ginkgo) drawTwig(ctx, c, rng, 'ginkgo');
-  for (const c of LEAF.wutong) drawTwig(ctx, c, rng, 'wutong');
-  drawTwig(ctx, LEAF.peach[0], rng, 'peach', 0.16);
-  drawTwig(ctx, LEAF.peach[1], rng, 'peach', 0);
+  // r9：阔叶小枝用自己的随机序列（改小枝不再连带改变竹叶小枝与密实面的随机样本）
+  const rngT = new RNG('ymy-leaf-twig-r9');
+  for (const c of LEAF.huai) drawTwig(ctx, c, rngT, 'huai');
+  for (const c of LEAF.elm) drawTwig(ctx, c, rngT, 'elm');
+  for (const c of LEAF.ginkgo) drawTwig(ctx, c, rngT, 'ginkgo');
+  for (const c of LEAF.wutong) drawTwig(ctx, c, rngT, 'wutong');
+  drawTwig(ctx, LEAF.peach[0], rngT, 'peach', 0.16);
+  drawTwig(ctx, LEAF.peach[1], rngT, 'peach', 0);
   for (const c of LEAF.bamboo) drawBambooSpray(ctx, c, rng);
-  for (const c of LEAF.shrub) drawTwig(ctx, c, rng, 'shrub');
+  for (const c of LEAF.shrub) drawTwig(ctx, c, rngT, 'shrub');
   const src = makeCanvas(ATLAS_SIZE, ATLAS_SIZE);
   src.getContext('2d').drawImage(cv, 0, 0);
   stampPatch(ctx, src, LEAF.peachPatch, [LEAF.peach[1]], rng, { bg: '#1a2410', count: 70, scale: 0.5, rot: 2.5 });
@@ -663,7 +828,28 @@ export function leafAtlas() {
   stampPatch(ctx, src, LEAF.bambooPatch, LEAF.bamboo, rng, { bg: '#132010', count: 70, scale: 0.55, rot: 1.2 });
   stampPatch(ctx, src, LEAF.shrubPatch, LEAF.shrub, rng, { bg: '#121a0c', count: 70, scale: 0.5, rot: 2.5 });
   _leaf = buildTexture(cv, 0.5, [LEAF.peachPatch, LEAF.huaiPatch, LEAF.ginkgoPatch, LEAF.wutongPatch, LEAF.bambooPatch, LEAF.shrubPatch]);
+  // r9：同 coniferAtlas——密实面格（叶团 / billboard 用，不做 alpha 测试）各级 mip 的 alpha 清零，
+  // 叶卡边缘越界采样（MSAA 外推、各向异性、高级 mip）采到邻格时被 alpha 测试剔掉，不留直边
+  const opaqueL = [LEAF.peachPatch, LEAF.huaiPatch, LEAF.ginkgoPatch, LEAF.wutongPatch, LEAF.bambooPatch, LEAF.shrubPatch];
+  for (const mp of _leaf.mipmaps) {
+    const cs = mp.width / GRID;
+    if (cs < 1) break;
+    for (const c of opaqueL) {
+      const x0 = (c % GRID) * cs, y0 = Math.floor(c / GRID) * cs;
+      for (let y = y0; y < y0 + cs; y++) for (let x = x0; x < x0 + cs; x++) mp.data[(y * mp.width + x) * 4 + 3] = 0;
+    }
+  }
   _leaf.name = 'leafAtlas';
+  // r9：各小枝格的 alpha 覆盖率（> 0.5 的像素占比）打到日志里，供 trees.js 调叶卡密度
+  {
+    const id = _leaf.mipmaps[0].data;
+    const cov = [...LEAF.huai, ...LEAF.elm, ...LEAF.ginkgo, ...LEAF.wutong, ...LEAF.peach, ...LEAF.shrub].map((c) => {
+      const [ox, oy] = cellXY(c); let n = 0, k = 0;
+      for (let y = oy; y < oy + CELL; y += 4) for (let x = ox; x < ox + CELL; x += 4, k++) if (id[(y * ATLAS_SIZE + x) * 4 + 3] > 128) n++;
+      return `${c}:${(n / k).toFixed(2)}`;
+    });
+    console.log(`[vegetation] leaf atlas coverage ${cov.join(' ')}`);
+  }
   console.log(`[vegetation] leaf atlas ${Math.round(performance.now() - t0)} ms`);
   return _leaf;
 }
@@ -671,9 +857,10 @@ export function leafAtlas() {
 /**
  * 垂柳图集（第 8 轮重画）：第 0..2 列各是一片 0.75 m 宽、6 m 长的“柳丝幕”（按物理尺度画：横向 1.46 mm/px，
  * 纵向 2.93 mm/px，纵向压缩 0.5，几何按同一比例取 uv —— 见 willow.js 的 COL_W / COL_H）。
- * 每列 10–18 根细柳枝，成 3–4 束、束间留空；起点错落（有的从顶端垂下，有的是半路分出的侧枝），长短差 3 倍，
+ * r9：每列分 3 个 0.25 m 的槽，每槽一束 4–6 根细柳枝（按槽裁切、束间留空，卡片按槽取整束）；起点错落（有的从顶端垂下，有的是半路分出的侧枝），长短差 3 倍，
  * 末梢自然收细。枝上每 1.6–2.6 cm 互生一片狭披针形柳叶（长 6–13 cm、宽 1–1.8 cm），叶尖斜向下外，
- * 初夏黄绿到嫩绿：向阳面黄绿，背面灰白绿，嫩梢偏黄。第 3 列为不透明柳叶密实面（远景叶团 / billboard / 近景精模取色）。
+ * 初夏黄绿到嫩绿：向阳面黄绿，背面灰白绿，嫩梢偏黄。第 3 列为不透明柳叶密实面（远景叶团 / billboard），
+ * 其底部 v 0.968–0.998 是 8 格单叶色板（近景精模的叶片，见 willow.js LEAF_SW）。
  */
 export function willowAtlas() {
   if (_wil) return _wil;
@@ -681,7 +868,7 @@ export function willowAtlas() {
   const S = ATLAS_SIZE, W = CELL;
   const cv = makeCanvas(S, S);
   const ctx = cv.getContext('2d');
-  const rng = new RNG('ymy-willow-atlas-v3');
+  const rng = new RNG('ymy-willow-atlas-v4');
   const MPX = 0.75 / W;          // 每 x 像素的米数（列宽 0.75 m）
   const KY = (0.75 / W) / (6.0 / S); // 纵向压缩：画在“横向像素”单位里，再按 KY 压到图集
   const px = (m) => m / MPX;
@@ -734,25 +921,26 @@ export function willowAtlas() {
     }
     ctx.restore();
   };
+  // r9：每列分 3 个槽（各 0.25 m 宽，willow.js 的 SLOT_W），每槽一束 4–6 根柳枝，按槽裁切、束间留空；
+  // 卡片按槽取 1–2 束，卡缘落在空隙里，不会从叶片中间竖切出直边
   for (const col of WILLOW.strands) {
     const ox = col * W;
-    ctx.save(); ctx.beginPath(); ctx.rect(ox, 0, W, S); ctx.clip();
-    // 3–4 束，束内 3–5 根，束间留空（透光）
-    const nb = 3 + (col % 2);
-    const list = [];
-    for (let b = 0; b < nb; b++) {
-      const cx = ox + W * (0.12 + 0.76 * (b + rng.range(0.15, 0.85)) / nb);
-      const nk = rng.int(3, 5);
+    for (let b = 0; b < 3; b++) {
+      const sx = ox + b * W / 3;
+      ctx.save(); ctx.beginPath(); ctx.rect(sx + 1, 0, W / 3 - 2, S); ctx.clip();
+      const cx = sx + W / 6;
+      const nk = rng.int(4, 6);
+      const list = [];
       for (let k = 0; k < nk; k++) {
-        const main = k === 0 || rng.chance(0.55);
-        const y0 = main ? rng.range(0.0, 0.25) : rng.range(0.4, 1.6);      // 主枝从顶端垂下；侧枝半路分出
+        const main = k < 2 || rng.chance(0.5);
+        const y0 = main ? rng.range(0.0, 0.2) : rng.range(0.3, 1.4);      // 主枝从顶端垂下；侧枝半路分出
         const len = Math.min(5.95 - y0, main ? rng.range(2.2, 5.9) : rng.range(1.2, 3.2));
-        list.push({ x: cx + px(rng.range(-0.07, 0.07)), y0, len, sway: rng.range(0.015, 0.05), k0: rng.random() * 6, lean: rng.range(-0.05, 0.05), z: rng.random() });
+        list.push({ x: cx + px((k / Math.max(1, nk - 1) - 0.5) * 0.11 + rng.range(-0.012, 0.012)), y0, len, sway: rng.range(0.01, 0.025), k0: rng.random() * 6, lean: rng.range(-0.025, 0.025), z: rng.random() });
       }
+      list.sort((p, q) => p.z - q.z);   // 先画后排（暗）再画前排（亮）
+      for (const s of list) strand(s.x, s.y0, s.len, s.sway, s.k0, s.z, s.lean);
+      ctx.restore();
     }
-    list.sort((p, q) => p.z - q.z);   // 先画后排（暗）再画前排（亮）
-    for (const s of list) strand(s.x, s.y0, s.len, s.sway, s.k0, s.z, s.lean);
-    ctx.restore();
   }
   // 不透明密实面：竖向的柳丝层层叠叠（底色为冠内的暗黄绿）
   {
@@ -768,6 +956,25 @@ export function willowAtlas() {
       ctx.drawImage(src, c * W, 0, W, S, ox + rng.random() * W - w / 2, rng.random() * S * 0.9 - h * 0.3, w, h);
     }
     ctx.filter = 'none';
+    // r9：底部 v 0.968–0.998 一条 8 格的单叶色板（willow.js 的 LEAF_SW：近景精模的每片叶按叶宽 / 叶长贴满一格）。
+    // 每格：叶基 → 叶尖渐变，中脉一道细亮线，两缘略暗（叶面微凹），叶尖偏黄；0–2 向阳黄绿、3–4 中绿、5 嫩黄梢、6–7 叶背灰绿
+    const SW = [['#62883e', '#88a85a'], ['#5a8038', '#7fa050'], ['#6a8c40', '#90ae5c'], ['#4f7434', '#729448'], ['#4a6c32', '#6a8c44'],
+      ['#7c9e48', '#a2b866'], ['#8a9c78', '#a8b490'], ['#7e9270', '#9cab88']];
+    const y0 = Math.round(S * 0.968), y1 = Math.round(S * 0.998), bw = W / SW.length;
+    for (let i = 0; i < SW.length; i++) {
+      const x0 = ox + i * bw;
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, mixToHex(SW[i][0], '#4a5a2a', 0.25)); g.addColorStop(0.45, SW[i][0]); g.addColorStop(1, SW[i][1]);
+      ctx.fillStyle = g; ctx.fillRect(x0, y0 - 2, bw, y1 - y0 + 4);
+      // 两缘暗、中间亮（横向）
+      const gx = ctx.createLinearGradient(x0, 0, x0 + bw, 0);
+      gx.addColorStop(0, 'rgba(20,30,8,0.32)'); gx.addColorStop(0.3, 'rgba(20,30,8,0.0)');
+      gx.addColorStop(0.7, 'rgba(20,30,8,0.0)'); gx.addColorStop(1, 'rgba(20,30,8,0.32)');
+      ctx.fillStyle = gx; ctx.fillRect(x0, y0 - 2, bw, y1 - y0 + 4);
+      // 中脉
+      ctx.fillStyle = i >= 6 ? 'rgba(235,240,215,0.45)' : 'rgba(215,225,150,0.35)';
+      ctx.fillRect(x0 + bw * 0.47, y0, bw * 0.06, y1 - y0);
+    }
     ctx.restore();
   }
   _wil = buildTexture(cv, 0.5, [3, 7, 11, 15]);

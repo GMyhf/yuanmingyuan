@@ -1,0 +1,28 @@
+[
+  {
+    "id": "haiyue-study",
+    "url": "https://www.yuanmingyuanpark.cn/xs/ktsb/202406/t20240627_4658366.html",
+    "sha256": "f7c712b0e0c034eca76a899998f447d7d569e8660ef4a6267e40c8fca9e7bee8",
+    "bytes": 115269
+  },
+  {
+    "id": "zhengjue-history",
+    "url": "https://img.dpm.org.cn/Uploads/File/2022/03/09/u6228283859ac9.pdf",
+    "sha256": "b572e12ff628dde03d3f86dd5aa8b10be53a5deed006acb11ec023dc884f47ab",
+    "bytes": 6030508
+  },
+  {
+    "id": "qichun-gate",
+    "url": "https://www.yuanmingyuanpark.cn/cgll/zyjd/qcy/201101/t20110105_231486.html",
+    "retrieval": "检索索引可读；当前直连404，未声称已下载原网页",
+    "corroboration": "https://wwj.beijing.gov.cn/bjww/resource/cms/article/bjww_362762/10869859/2020092815400122305.pdf#page=84",
+    "fact": "官方页面及文物局收录内务府档案均记1809添建宫门。"
+  },
+  {
+    "id": "qichun-gate-primary-corroboration",
+    "url": "https://wwj.beijing.gov.cn/bjww/resource/cms/article/bjww_362762/10869859/2020092815400122305.pdf",
+    "sha256": "990b9bdb4521a4bcac107b96e4090c74a7f353f45add286f4225c45c54a0b4e5",
+    "page": 84,
+    "fact": "内务府档案注释记1809添建宫门、勤政殿、烟雨楼、涵秋馆等。"
+  }
+]

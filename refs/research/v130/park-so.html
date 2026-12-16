@@ -1,0 +1,181 @@
+
+
+
+
+
+
+
+
+
+
+
+
+ <script>
+    var chatPath = 'https://chatapi.so-gov.cn/'
+ </script><!DOCTYPE html>
+<html>
+<head>
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <title>圆明园遗址公园智能云搜索</title>
+    
+    <link rel="stylesheet" href="https://p.so-gov.cn/pc/css/base.css">
+    <link rel="stylesheet" href="https://p.so-gov.cn/skin/index?siteCode=bjymyyz">
+    <link rel="stylesheet" href="https://p.so-gov.cn/pc/css/index.css">
+<style>
+
+</style>
+
+</head>
+<body>
+<style>
+    .table, .table * {
+        margin: 0 auto;
+        font-size: 14px;
+    }
+
+    .table {
+        display: table;
+        border-collapse: collapse;
+    }
+
+    .table-tr {
+        display: table-row;
+        height: 30px;
+    }
+
+    .table-th {
+        display: table-cell;
+        height: 100%;
+        text-align: center;
+        vertical-align: middle;
+    }
+</style>
+<div class="hd-sbox w100h100 posa">
+    <div class="help posa">
+    </div>
+    <div class="hd-content w100">
+        <div class="logo textC">
+            <a target="_blank" href="http://www.yuanmingyuanpark.cn/" class="disib">
+                    <img src="https://file.so-gov.cn/cps/pro/bjymyyz/searchConf/143857d54327ca961efe0e40107945a9.png" alt="logo" class="disb">
+            </a>
+        </div>
+        <div class="search-part">
+            <form id="queryForm" name="queryForm" method="get" action="s" class="fm posr">
+                <input type="hidden" name="tab" value="all">
+                    <input type="hidden" name="sitePath" value="true">
+                <input type="hidden" name="siteCode" value="bjymyyz">
+                <span class="s-b-left posr disib">
+                        <input type="text" name="qt" id="qt" maxlength="38" value="" autocomplete="off">
+				</span>
+                <input type="button" name="btn" value="搜    索" class="posa" id="ch-search-b" onclick="gosearch()">
+                <div class="ch-search-sel">
+                    <ul id="ch-search-sel-ul">
+                    </ul>
+                </div>
+            </form>
+
+                <div class="hot-search font12 clearfix">
+                    <div class='hot-start fl'>热搜词：</div>
+                    <div class='clearfix hot-word fl'>
+                            <a href='javascript:void(0);' onclick="hot('圆明园')" class='fl'>圆明园</a>
+                            <a href='javascript:void(0);' onclick="hot('踏青节')" class='fl'>踏青节</a>
+                            <a href='javascript:void(0);' onclick="hot('遗址')" class='fl'>遗址</a>
+                            <a href='javascript:void(0);' onclick="hot('园林')" class='fl'>园林</a>
+                    </div>
+                </div>
+        </div>
+            <div class="footer w100 posa textC"  >
+
+                    <span class="hp-footer-txt" style="line-height: 20px;margin-top: 15px;">
+                        圆明园官方微信公众账号：圆明园遗址公园服务热线：010-62628501</a><br/>地址：北京市海淀区清华西路28号邮编：100084</a><br/>本网站版权归圆明园管理处所有，任何人任何单位不得以任何方式随意使用本网站内容</a><br/>京ICP备06005609号
+                    </span>
+
+
+            </div>
+
+    </div>
+</div>
+
+<script src="https://p.so-gov.cn/pc/js/jquery.min.3.js"></script>
+<script>
+    function tabclick(db) {
+        var url = "index?tab=" + db + "&siteCode=bjymyyz";
+        location.href = url;
+    }
+
+    function gosearch() {
+        var qt = document.getElementById("qt").value;
+        if (qt == null || qt == "") {
+            alert("请输入搜索条件");
+        } else {
+            $("#queryForm").submit();
+        }
+    }
+
+    function hot(word) {
+        var url = "s?tab=all&siteCode=bjymyyz&qt=" + encodeURIComponent(word);
+        window.open(getDomainPath() + url, "_self")
+    }
+
+    function getDomainPath() {
+        var href = location.href;
+        if (href.indexOf('?') != -1) {
+            href = href.substring(0, href.lastIndexOf('?'))
+        }
+        if (!href.endsWith('/')) {
+            href += '/'
+        }
+        return href;
+    }
+
+
+    $(function () {
+        if (typeof String.prototype.startsWith !== 'function') {
+            String.prototype.startsWith = function (prefix) {
+                return this.slice(0, prefix.length) === prefix;
+            };
+        }
+
+        if (typeof String.prototype.endsWith !== 'function') {
+            String.prototype.endsWith = function (suffix) {
+                return this.indexOf(suffix, this.length - suffix.length) !== -1;
+            };
+        }
+    })
+
+</script>
+<script>
+    function Link(site_code) {
+        if (site_code) {
+            //获取该站点需要纠错页面的url地址
+            var url = getCurrUrl();
+            //跳转至纠错系统填写页面
+            //20190701测试修改  window.open("http://121.43.68.40/exposure/jiucuo.html?site_code=" + site_code + "&url=" + encodeURIComponent(url));
+            window.open("https://zfwzgl.www.gov.cn/exposure/jiucuo.html?site_code=" + site_code + "&url=" + encodeURIComponent(url));
+        }
+    }
+
+    //获取该站点需要纠错页面的url地址
+    function getCurrUrl() {
+        var url = "";
+        if (parent !== window) {
+            try {
+                url = window.top.location.href;
+            } catch (e) {
+                url = window.top.document.referrer;
+            }
+        }
+        if (url.length == 0)
+            url = document.location.href;
+
+        return url;
+    }
+
+</script>
+
+<div style="position: absolute;bottom: 0;width: 100%;">
+    
+</div>
+</body>
+</html>

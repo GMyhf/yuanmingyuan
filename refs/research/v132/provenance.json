@@ -1,0 +1,29 @@
+{
+  "sources": [
+    {
+      "url": "https://www.yuanmingyuanpark.cn/xs/ktsb/202406/t20240627_4658366.html",
+      "local_text": "haiyue-text.txt",
+      "basis": "研究转引与复原假设，非原档原件"
+    },
+    {
+      "url": "https://img.dpm.org.cn/Uploads/File/2022/03/09/u6228283859ac9.pdf",
+      "local_previous": "out/v131/research/zhengjue-history.pdf",
+      "basis": "寺在园墙外"
+    }
+  ],
+  "image_hashes": {
+    "figure-02.jpg": "546f55be289ce90d60d178257ce661c06fee7ac48583ccb1be6abaece8f62846",
+    "figure-03.jpg": "ffac33d8586c140eb89407cf3599fc4532600b779e2d8b66ac1ad0e7db81d597",
+    "figure-14.jpg": "86f85065f193ad68aa119956951b0940392bf7cd6c876fa4b0c7e4918e2672fd",
+    "figure-04.jpg": "82266fbe545e850f0256ee8a0dc48e3f020e4f5850785f960c94f594e9fc8bdf",
+    "figure-10.jpg": "289ba22260c67e26dbc2a7b4baf53fa36883fd4a35d6be2a076968ad74c32c44",
+    "figure-11.jpg": "12dd0cfbc054a07df61a0f660987377913527f45174214699d78f1f224b800f1",
+    "figure-05.jpg": "1f16d1c869074dac1b3148d6598948ebb365e2df67db47cf95c29a58d1c9c065",
+    "figure-13.jpg": "5bc655fc9c93191f70257e04fcf75b78e0b1ca4509b9981314ec10551aa8991f",
+    "figure-07.jpg": "86951fb207a64889271b77059f99cf7e297d1826df84bf3d8dba0afd421f84ac",
+    "figure-12.jpg": "cc5ccd67b994aef86570c7866a4491336e22384fa3bc5e44f8a2ba4482c2f295",
+    "figure-08.jpg": "2a82294079e222db1246c8014d3b3f9f650aa17dfe1dfa937623933bdd63d5d9",
+    "figure-09.jpg": "ad71e875478b07196c80627ed279b4028b61e5b597e10b70fde106a928fd85da"
+  },
+  "excluded_source": "拟查的北京文博PDF直连404，未纳入引用依据"
+}

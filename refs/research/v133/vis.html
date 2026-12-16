@@ -1,0 +1,1618 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<title>MIT Visualizing Cultures</title>
+<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"/>
+
+
+<style type="text/css">
+<!--
+
+.backg {
+	position:absolute;
+	left:0px;
+	top:20px;
+	z-index: 1;
+/*background-image:url(../gt_japan_people/image/essay_bck.gif);*/
+}
+.flashy {
+	position:absolute;
+	left:467px;
+	top:42px;
+	z-index: 3;
+}
+.slug {        position:absolute;
+        left:20px;
+        top:475px;
+        width:467px;
+		z-index:2;
+		text-align:left;
+}
+.navbox {
+		position: fixed;
+        left:10px;
+        top:0px;
+		z-index: 5;
+		visibility:hidden;
+}
+.unitsnavbox01 {
+        position:fixed;
+        left:200px;
+        top:0px;
+		z-index:5;
+}
+.xnavbox {
+        position:fixed;
+        left:271px;
+        top:0px;
+		z-index:6;
+}
+.unitnavbox {
+        position:fixed;
+        left:519px;
+        top:0px;
+		z-index:6;
+}
+.navboxu {
+		position: fixed;
+        left:200px;
+        top:0px;
+		z-index: 5;
+		visibility:hidden;	 
+}
+.navboxx {
+		position: fixed;
+        left:271px;
+        top:0px;
+		z-index: 6;
+		visibility:hidden;	 
+}
+.navboxv {
+		position: fixed;
+        left:519px;
+        top:0px;
+		z-index: 8;
+		visibility:hidden;	 
+}
+.box14 {
+        position:fixed;
+        left:0px;
+        top:0px;
+		z-index:5;
+		background-color:#222222;
+		width:100%
+}
+.box15 {
+        position:fixed;
+        left:0px;
+        top:0px;
+		z-index:4;
+	    width: 100%;
+		background-color:#504B48
+}
+.box16 {        position:absolute;
+        left:740px;
+        top:24px;
+		z-index:4;
+	width: 200px;
+	text-align:right;
+}
+.box17 {        position:absolute;
+        left:740px;
+        top:50px;
+		z-index:4;
+	width: 200px;
+	visibility:hidden;
+	text-align:right;
+	
+}
+.boxessay {        position:absolute;
+        left:624px;
+        top:124px;
+		z-index:4;
+}
+.boxvisnav {        position:absolute;
+        left:624px;
+        top:200px;
+		z-index:4;
+}
+.boxpdf {        position:absolute;
+        left:624px;
+        top:208px;
+		z-index:4;
+}
+
+.box01 { 
+		position: static;
+		top: 20%;
+		left: 20%;
+}
+#horizon        
+	{
+	
+	text-align: center;
+	position: absolute;
+	top: 0px;
+	left: 0px;
+	width: 100%;
+	height: 1px;
+	overflow: visible;
+	visibility: visible;
+	display: block
+	}
+
+#content    
+	{
+	
+	margin-left: -485px;
+	position: absolute;
+	top: 0px;
+	left: 50%;
+	height: 70px;
+	visibility: visible;
+
+	}
+.essaynavbottom {
+	position:absolute;
+	left:0px;
+	z-index: 3;
+}
+.essaynavtop {
+	position:absolute;
+	left:0px;
+	top:142px;
+	z-index: 3;
+}
+.top {
+	position:absolute;
+	left:0px;
+	top:45px;
+	z-index: 2;
+}
+.bottom {
+	position:absolute;
+	left:0px;
+	z-index: 2;
+}
+.boxmono {        position:absolute;
+        left:624px;
+		z-index:4;
+}
+.pic {        position:absolute;
+        left:0px;
+		z-index:4;
+}
+.bottibody {color: #ffffff; font-size: 13px; line-height: 20px; font-family: Verdana, Arial, Helvetica, sans-serif
+	}
+.bottibody2 {color: #ffffff; font-size: 11px; line-height: 18px; font-family: Verdana, Arial, Helvetica, sans-serif; font-style:normal;   }
+
+.bottismall {
+	color: #ffffff;
+	font-size: 9px;
+	line-height: 12px;
+	font-family: Verdana, Arial, Helvetica, sans-serif;
+	font-style: normal;
+	}
+.head { color: #ffffff; font-size: 17px; line-height: 19px; font-family: Verdana, Arial, Helvetica, sans-serif
+	}
+.bottiblock {
+	color: #2D2D2D;
+	font-size: 15px;
+	line-height: 19px;
+	font-family: Times New Roman, Times, serif;
+	font-style: italic;
+	}
+.bottiblockplain {
+	color: #2D2D2D;
+	font-size: 15px;
+	line-height: 19px;
+	font-family:   Times New Roman, Times, serif;
+	font-style: normal;
+	}
+.bottiblock2 {
+	color: #2D2D2D;
+	font-size: 17px;
+	line-height: 21px;
+	font-family: Times New Roman, Times, serif;
+	font-style: italic;
+	}
+.bottiblockplain2 {
+	color: #2D2D2D;
+	font-size: 17px;
+	line-height: 21px;
+	font-family:   Times New Roman, Times, serif;
+	font-style: normal;
+	}
+.bottiblockhead {
+	color: #2D2D2D;
+	font-size: 22px;
+	line-height: 21px;
+	font-family: Times New Roman, Times, serif;
+	font-style: italic;
+	}
+.halfer { color: #ffffff; font-size: 6px; line-height: 6px; font-family: Verdana, Arial, Helvetica, sans-serif
+	}
+a:link {
+        color:#ffffff;
+        text-decoration:none;
+    }
+ a:active { 
+		color:#ffffff;
+        text-decoration:none;
+	}
+a:visited {
+		color:#ffffff;
+        text-decoration:none;
+	}
+a:hover {
+		color:#95ACCF;
+        text-decoration:none;
+	}
+.bottibody2 a:link {
+        color:#aaaaaa;
+        text-decoration:none;
+    }
+ .bottibody2 a:active { 
+		color:#aaaaaa;
+        text-decoration:none;
+	}
+.bottibody2 a:visited {
+		color:#aaaaaa;
+        text-decoration:none;
+	}
+.bottibody2 a:hover {
+		color:#aaaaaa;
+        text-decoration:none;
+	}
+.bottibody1 {color: #111111; font-size: 13px; line-height: 19px; font-family: Verdana, Arial, Helvetica, sans-serif
+}
+.pop {position:absolute;
+        left:622px;
+		z-index:3;
+}
+.low {position:absolute;
+        left:0px;
+		z-index:4;
+		visibility:hidden;
+}
+.low2 {position:absolute;
+        left:0px;
+		z-index:4;
+		visibility:hidden;
+}
+.twit {
+		position: fixed;
+        top: 2px;
+        left: 810px;
+		z-index: 7;
+		
+}
+.emil{
+		position: fixed;
+        top: 4px;
+        left: 876px;
+		z-index: 7;
+		
+}
+.fbok{
+		position: fixed;
+        top: 2px;
+        left: 916px;
+		z-index: 7;
+		width: 48px;
+		overflow:hidden;
+}
+.boxsc1 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc2 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc3 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc4 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc5 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc6 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc7 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc8 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc9 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc10 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc11 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc12 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc13 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc14 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc15 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc16 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc17 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc18 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc19 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc20 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc21 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc22 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc23 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc24 {
+        position:absolute;
+        left:460px;
+        top:100px;
+		z-index:5;
+		visibility:hidden;
+}
+
+.boxsc25 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+
+.boxsc26 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+
+.boxsc27 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+
+.boxsc28 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+
+.boxsc29 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+
+.boxsc30 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc31 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc32 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc33 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc34 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc35 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc36 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc37 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc38 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc39 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+.boxsc40 {
+        position:absolute;
+        left:-46px;
+        top:67px;
+		z-index:5;
+		visibility:hidden;
+}
+
+
+
+
+
+-->
+</style>
+
+
+<script language="JavaScript" type="text/JavaScript">
+<!--
+//rollovers for menus
+function overlay() {
+        el = document.getElementById("hideme");
+        el.style.visibility ="visible";
+		noverlayu();
+		noverlayv();
+}
+
+function noverlay() {
+        el = document.getElementById("hideme");
+        el.style.visibility ="hidden";
+}
+
+
+function overlayu() {
+        el = document.getElementById("hidemeu");
+        el.style.visibility ="visible";
+		noverlay();
+		noverlayv();
+}
+function noverlayu() {
+        el = document.getElementById("hidemeu");
+        el.style.visibility ="hidden";
+}
+
+
+function overlayv() {
+        el = document.getElementById("hidemev");
+        el.style.visibility ="visible";
+		noverlay();
+		noverlayu();
+}
+
+
+function noverlayv() {
+        el = document.getElementById("hidemev");
+        el.style.visibility ="hidden";
+}
+function overlayx() {
+        el = document.getElementById("hidemex");
+        el.style.visibility ="visible";
+		noverlay();
+		noverlayu();
+		noverlayv();
+}
+function noverlayx() {
+        el = document.getElementById("hidemex");
+        el.style.visibility ="hidden";
+}
+
+
+
+
+function sesame() {
+window.moveTo(0,0);        
+window.resizeTo(1350,screen.height);
+}
+
+
+
+function loverlay() {
+        el = document.getElementById("low");
+        el.style.visibility ="visible";
+}
+function lunderlay() {
+        el = document.getElementById("low");
+        el.style.visibility ="hidden";
+}
+function loverlaytwo() {
+        el = document.getElementById("low2");
+        el.style.visibility ="visible";
+}
+function lunderlaytwo() {
+        el = document.getElementById("low2");
+        el.style.visibility ="hidden";
+}
+
+
+window.onload=function()
+{
+	//sesame();
+	noverlay();
+	noverlayu();
+	MM_preloadImages('../home/image/vc_home_nav_02.png','../home/image/vc_home_nav_03.png','../home/image/vc_home_nav_04.png','../home/image/vc_home_nav_05.png','../home/image/vc_home_nav_06.png','../home/image/vc_home_nav_07.png','../home/image/vc_home_nav_08.png','../home/image/vc_home_nav_09.png','../home/image/vc_home_nav_10.png','../home/image/vc_units_nav_01.png','../home/image/vc_units_nav_02.png','../home/image/essay_icon_li02.png','image/ymy1_nav_01.png','image/ymy1_nav_02.png','image/ymy1_nav_03.png','image/ymy1_nav_04.png','image/ymy1_nav_i_01.png','image/ymy1_nav_i_02.png','image/ymy1_nav_i_03.png','image/ymy1_nav_i_04.png','image/ymy1_nav_i_05.png','image/ymy1_nav_ii_01.png','image/ymy1_nav_ii_02.png','image/ymy1_nav_ii_03.png','image/ymy1_nav_ii_04.png','image/ymy1_nav_iii_01.png','image/ymy1_nav_iv_01.png','image/ymy1_nav_iv_02.png','image/ymy1_nav_iv_03.png','image/ymy1_nav_iv_04.png','image/ymy1_nav_v_01.png','image/ymy1_essay_nav_01.gif','image/ymy1_essay_nav_02.gif','image/ymy1_essay_nav_03.gif','image/ymy1_essay_nav_04.gif','image/ymy1_essay_nav_05.gif','image/ymy1_vis_b.gif','image/ymy1_gal_b.gif','image/essay_top.gif','image/40map01.gif','../home/image/vistop.gif','image/scene_17.png','image/scene_18.png','image/scene_19.png','image/scene_20.png','image/scene_21.png','image/scene_22.png','image/scene_23.png','image/scene_24.png','image/scene_25.png','image/scene_26.png','image/scene_27.png','image/scene_28.png','image/scene_29.png','image/scene_30.png');
+}
+var newwindow = '';
+
+function imalert(url)
+{
+	if (!newwindow.closed && newwindow.location)
+	{
+		newwindow.location.href = url;
+	}
+	else
+	{
+		newwindow=window.open(url,'windowtwo','height=360,width=586, toolbar=no,  resizable=yes, status=no, scrollbars=yes');
+		if (!newwindow.opener) newwindow.opener = self;
+	}
+	if (window.focus) {newwindow.focus()}
+}
+
+function MM_swapImgRestore() { //v3.0
+  var i,x,a=document.MM_sr; for(i=0;a&&i<a.length&&(x=a[i])&&x.oSrc;i++) x.src=x.oSrc;
+}
+
+function MM_preloadImages() { //v3.0
+  var d=document; if(d.images){ if(!d.MM_p) d.MM_p=new Array();
+    var i,j=d.MM_p.length,a=MM_preloadImages.arguments; for(i=0; i<a.length; i++)
+    if (a[i].indexOf("#")!=0){ d.MM_p[j]=new Image; d.MM_p[j++].src=a[i];}}
+}
+
+function MM_findObj(n, d) { //v4.01
+  var p,i,x;  if(!d) d=document; if((p=n.indexOf("?"))>0&&parent.frames.length) {
+    d=parent.frames[n.substring(p+1)].document; n=n.substring(0,p);}
+  if(!(x=d[n])&&d.all) x=d.all[n]; for (i=0;!x&&i<d.forms.length;i++) x=d.forms[i][n];
+  for(i=0;!x&&d.layers&&i<d.layers.length;i++) x=MM_findObj(n,d.layers[i].document);
+  if(!x && d.getElementById) x=d.getElementById(n); return x;
+}
+
+//
+var vcidwindow = '';
+
+function openvcidwindow(url)
+{
+	if (!vcidwindow.closed && vcidwindow.location)
+	{
+		vcidwindow.location.href = url;
+	}
+	else
+	{
+		vcidwindow=window.open(url,'vcid','height=950,width=1000, toolbar=yes, scrollbars=yes, resizable=yes, location=yes');
+		if (!vcidwindow.opener) vcidwindow.opener = self;
+	}
+	if (window.focus) {vcidwindow.focus()
+	}
+	} 
+
+
+
+ var curwindow = '';
+
+function opencurwindow(url)
+{
+	if (!curwindow.closed && curwindow.location)
+	{
+		curwindow.location.href = url;
+	}
+	else
+	{
+		curwindow=window.open(url,'curriculum','height=800,width=720, toolbar=yes, scrollbars=yes, resizable=yes,  location=yes');
+		if (!curwindow.opener) curwindow.opener = self;
+	}
+	if (window.focus) {curwindow.focus()
+	}
+	} 
+	
+
+
+function sone() {
+        el = document.getElementById("s01");
+        el.style.visibility ="visible";
+		}
+function nosone() {
+        el = document.getElementById("s01");
+        el.style.visibility ="hidden";
+		}
+	
+
+
+function stwo() {
+        el = document.getElementById("s02");
+        el.style.visibility ="visible";
+		}
+function nostwo() {
+        el = document.getElementById("s02");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s3() {
+        el = document.getElementById("sc03");
+        el.style.visibility ="visible";
+		}
+function nos3() {
+        el = document.getElementById("sc03");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s4() {
+        el = document.getElementById("sc04");
+        el.style.visibility ="visible";
+		}
+function nos4() {
+        el = document.getElementById("sc04");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s5() {
+        el = document.getElementById("sc05");
+        el.style.visibility ="visible";
+		}
+function nos5() {
+        el = document.getElementById("sc05");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s6() {
+        el = document.getElementById("sc06");
+        el.style.visibility ="visible";
+		}
+function nos6() {
+        el = document.getElementById("sc06");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s7() {
+        el = document.getElementById("sc07");
+        el.style.visibility ="visible";
+		}
+function nos7() {
+        el = document.getElementById("sc07");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s8() {
+        el = document.getElementById("sc08");
+        el.style.visibility ="visible";
+		}
+function nos8() {
+        el = document.getElementById("sc08");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s9() {
+        el = document.getElementById("sc09");
+        el.style.visibility ="visible";
+		}
+function nos9() {
+        el = document.getElementById("sc09");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s10() {
+        el = document.getElementById("sc10");
+        el.style.visibility ="visible";
+		}
+function nos10() {
+        el = document.getElementById("sc10");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s11() {
+        el = document.getElementById("sc11");
+        el.style.visibility ="visible";
+		}
+function nos11() {
+        el = document.getElementById("sc11");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s12() {
+        el = document.getElementById("sc12");
+        el.style.visibility ="visible";
+		}
+function nos12() {
+        el = document.getElementById("sc12");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s13() {
+        el = document.getElementById("sc13");
+        el.style.visibility ="visible";
+		}
+function nos13() {
+        el = document.getElementById("sc13");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s14() {
+        el = document.getElementById("sc14");
+        el.style.visibility ="visible";
+		}
+function nos14() {
+        el = document.getElementById("sc14");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s15() {
+        el = document.getElementById("sc15");
+        el.style.visibility ="visible";
+		}
+function nos15() {
+        el = document.getElementById("sc15");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s16() {
+        el = document.getElementById("sc16");
+        el.style.visibility ="visible";
+		}
+function nos16() {
+        el = document.getElementById("sc16");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s17() {
+        el = document.getElementById("sc17");
+        el.style.visibility ="visible";
+		}
+function nos17() {
+        el = document.getElementById("sc17");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s18() {
+        el = document.getElementById("sc18");
+        el.style.visibility ="visible";
+		}
+function nos18() {
+        el = document.getElementById("sc18");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s19() {
+        el = document.getElementById("sc19");
+        el.style.visibility ="visible";
+		}
+function nos19() {
+        el = document.getElementById("sc19");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s20() {
+        el = document.getElementById("sc20");
+        el.style.visibility ="visible";
+		}
+function nos20() {
+        el = document.getElementById("sc20");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s21() {
+        el = document.getElementById("sc21");
+        el.style.visibility ="visible";
+		}
+function nos21() {
+        el = document.getElementById("sc21");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s22() {
+        el = document.getElementById("sc22");
+        el.style.visibility ="visible";
+		}
+function nos22() {
+        el = document.getElementById("sc22");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s23() {
+        el = document.getElementById("sc23");
+        el.style.visibility ="visible";
+		}
+function nos23() {
+        el = document.getElementById("sc23");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s24() {
+        el = document.getElementById("sc24");
+        el.style.visibility ="visible";
+		}
+function nos24() {
+        el = document.getElementById("sc24");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s25() {
+        el = document.getElementById("sc25");
+        el.style.visibility ="visible";
+		}
+function nos25() {
+        el = document.getElementById("sc25");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s26() {
+        el = document.getElementById("sc26");
+        el.style.visibility ="visible";
+		}
+function nos26() {
+        el = document.getElementById("sc26");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s27() {
+        el = document.getElementById("sc27");
+        el.style.visibility ="visible";
+		}
+function nos27() {
+        el = document.getElementById("sc27");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s28() {
+        el = document.getElementById("sc28");
+        el.style.visibility ="visible";
+		}
+function nos28() {
+        el = document.getElementById("sc28");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s29() {
+        el = document.getElementById("sc29");
+        el.style.visibility ="visible";
+		}
+function nos29() {
+        el = document.getElementById("sc29");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s30() {
+        el = document.getElementById("sc30");
+        el.style.visibility ="visible";
+		}
+function nos30() {
+        el = document.getElementById("sc30");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s31() {
+        el = document.getElementById("sc31");
+        el.style.visibility ="visible";
+		}
+function nos31() {
+        el = document.getElementById("sc31");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s32() {
+        el = document.getElementById("sc32");
+        el.style.visibility ="visible";
+		}
+function nos32() {
+        el = document.getElementById("sc32");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s33() {
+        el = document.getElementById("sc33");
+        el.style.visibility ="visible";
+		}
+function nos33() {
+        el = document.getElementById("sc33");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s34() {
+        el = document.getElementById("sc34");
+        el.style.visibility ="visible";
+		}
+function nos34() {
+        el = document.getElementById("sc34");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s35() {
+        el = document.getElementById("sc35");
+        el.style.visibility ="visible";
+		}
+function nos35() {
+        el = document.getElementById("sc35");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s36() {
+        el = document.getElementById("sc36");
+        el.style.visibility ="visible";
+		}
+function nos36() {
+        el = document.getElementById("sc36");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s37() {
+        el = document.getElementById("sc37");
+        el.style.visibility ="visible";
+		}
+function nos37() {
+        el = document.getElementById("sc37");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s38() {
+        el = document.getElementById("sc38");
+        el.style.visibility ="visible";
+		}
+function nos38() {
+        el = document.getElementById("sc38");
+        el.style.visibility ="hidden";
+		}
+
+
+
+function s39() {
+        el = document.getElementById("sc39");
+        el.style.visibility ="visible";
+		}
+function nos39() {
+        el = document.getElementById("sc39");
+        el.style.visibility ="hidden";
+		}
+
+function sforty() {
+        el = document.getElementById("s40");
+        el.style.visibility ="visible";
+		}
+function nosforty() {
+        el = document.getElementById("s40");
+        el.style.visibility ="hidden";
+		}
+
+function tog() {
+        el = document.getElementById("box16");
+        el.style.visibility ="hidden";
+        el = document.getElementById("box17");
+        el.style.visibility ="visible";
+		}
+function togtog() {
+        el = document.getElementById("box16");
+        el.style.visibility ="visible";
+        el = document.getElementById("box17");
+        el.style.visibility ="hidden";
+		}
+//-->
+</script>
+<script type="text/javascript">
+<!--
+var gaJsHost = (("https:" == document.location.protocol) ? "https://ssl." :
+"http://www.");
+document.write(unescape("%3Cscript src='" + gaJsHost +
+"google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E"));
+//-->
+</script>
+<script type="text/javascript">
+<!--
+try {
+var pageTracker = _gat._getTracker("UA-12446158-1");
+pageTracker._trackPageview();
+} catch(err) {}
+
+function MM_swapImage() { //v3.0
+  var i,j=0,x,a=MM_swapImage.arguments; document.MM_sr=new Array; for(i=0;i<(a.length-2);i+=3)
+   if ((x=MM_findObj(a[i]))!=null){document.MM_sr[j++]=x; if(!x.oSrc) x.oSrc=x.src; x.src=a[i+2];}
+}
+//-->
+</script></head>
+<body bgcolor="#252422" onload="MM_preloadImages('../home/image/vc_home_nav_02.png','../home/image/vc_home_nav_03.png','../home/image/vc_home_nav_04.png','../home/image/vc_home_nav_05.png','../home/image/vc_home_nav_06.png','../home/image/vc_home_nav_07.png','../home/image/vc_home_nav_08.png','../home/image/vc_home_nav_09.png','../home/image/vc_units_nav_01.png','../home/image/vc_units_nav_02.png','image/kk_nav_path2_01.png','image/kk_i_nav_01.png','image/kk_i_nav_02.png')">
+<div  id="horizon">
+
+<div  id="content">
+<div class="backg" align="left">
+<table width="970" border="0" cellspacing="0" cellpadding="0"  bgcolor="#0F161C">
+  <tr>
+  <td>
+ <table width="970" border="0" cellspacing="0" cellpadding="0"  >
+   <tr >
+     <td width="30" align="center" class="bottiblock">&nbsp;</td>
+     <td width="720" align="left" valign="top" class="bottibody"><span class="halfer"><br />
+<br />
+<br /><br />
+
+     </span>
+       <strong>40 Scenes of the Yuanmingyuan:</strong> roll over the map.</td>
+     <td width="220" valign="bottom" class="bottibody"></td>
+   </tr>
+      </table>
+	  <div class="box16" id="box16" ><span class="bottibody"><!--<a href="javascript:tog();MM_swapImage('ymymap','','image/40map01b.gif',1)">Numbers </a>|  --><a href="javascript:opencurwindow('legend.html');">View legend </a></span></div>
+	  
+	  <div class="box17" id="box17" ><span class="bottibody"><a href="javascript:togtog();MM_swapImage('ymymap','','image/40map01.gif',1)">Numbers</a> | <a href="javascript:opencurwindow('legend.html');">Legend </a></span></div>
+	  <table width="970" border="0" cellspacing="0" cellpadding="0" >
+  <tr>
+     <td align="center" valign="top"  class="bottibody"><span class="bottismall"><br />
+</span>
+       <img  src="image/40map01.gif" alt="MIT Visualizing Cultures" width="922" height="734" border="0" usemap="#Map2" title="" id="ymymap" name="ymymap"/></td>
+     </tr>
+</table>
+
+ 
+  
+	  
+	  
+	  
+	  
+	  
+	  
+	  
+
+ 
+  <table width="970" border="0" cellspacing="0" cellpadding="0" >
+   <tr >
+     <td width="30" align="center" class="bottiblock">&nbsp;</td>
+     <td width="910" align="left" valign="top" class="bottibody"><table width="910" border="0" cellspacing="0" cellpadding="0">
+ 
+   <tr><td  class="bottismall"  width="540" ><span class="bottibody">The &#8220;40 Scenes of the Yuanmingyuan,&#8221; commissioned by the Qianlong emperor in 1744, were created by two court
+       artists, Shen  Yuan and Tangdai, and calligrapher 
+Wang  Youdun. Poems by the emperor accompanied each scene, but are not reproduced here.<br />
+<br />
+<br />
+       </span>
+       <table width="540" border="0" cellspacing="0" cellpadding="0">
+         <tr>
+           <td width="190" class="bottibody2">&nbsp;Yuanmingyuan &#22291;&#26126;&#22290;<br />
+       (Garden of Perfect Brightness)</td>
+           <td width="170" class="bottibody2">Changchunyuan &#38263;&#26149;&#22290;<br />
+(Garden of Eternal Spring)</td>
+           <td width="180" class="bottibody2">&nbsp;Qichunyuan &#32186;&#26149;&#22290;<br />
+(Garden of Elegant Spring)</td>
+         </tr>
+       </table>       
+      <span class="bottibody"><img  src="image/yuan.gif" alt="MIT Visualizing Cultures" width="400" height="251" border="0" align="top"  title="" /><br />
+<br />
+<br />
+<br />
+<br />
+       </span><a href="javascript:imalert('../home/about.html')"><em>On viewing images of a potentially disturbing nature: click here.</em></a><br />
+<br /></td>
+     <td width="370" align="right" valign="top" class="bottismall" ><br />       </td>
+   </tr></table>
+   
+   <table width="910" border="0" cellspacing="0" cellpadding="0">
+ 
+   <tr>
+  <td  width="510" align="left" valign="middle" class="bottismall" >Massachusetts Institute of Technology &#169; 2012 Visualizing Cultures                </td> 
+  <td width="400"  align="right" valign="middle" class="bottismall" > &nbsp;<a href="http://creativecommons.org/licenses/by-nc-sa/3.0/us/" target="_blank">Creative Commons License</a>&nbsp;&nbsp;<a rel="license"
+ href="http://creativecommons.org/licenses/by-nc-sa/3.0/us/" target="_blank" ><img src="http://visualizingcultures.mit.edu/home/image/cc.png" alt="Creative Commons - some rights reserved" width="80" height="15" border="0" /></a></td>
+   </tr></table>
+ <br />
+<br /></td></tr></table></td>
+     <td width="30" align="center" class="bottiblock">&nbsp;</td>
+   </tr>
+      </table>
+	  
+
+
+ 
+
+
+		 <table border="0" cellspacing="0" cellpadding="0" align="left" width="970">
+
+          
+
+
+
+
+ <tr>
+          <td align="left" valign="top"><div class="bottom"><img src="../tokyo_modern_01/image/visbot.gif"  alt="MIT Visualizing Cultures" width="970" height="101" border="0" align="left" title=""/></div>
+
+  </td></tr>
+ </table>
+</div>
+
+<div class="boxsc1" id="s01"><img  src="image/scene_01.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc2" id="s02"><img  src="image/scene_02.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc3" id="sc03"><img  src="image/scene_03.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc4" id="sc04"><img  src="image/scene_04.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc5" id="sc05"><img  src="image/scene_05.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc6" id="sc06"><img  src="image/scene_06.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc7" id="sc07"><img  src="image/scene_07.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc8" id="sc08"><img  src="image/scene_08.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc9" id="sc09"><img  src="image/scene_09.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc10" id="sc10"><img  src="image/scene_10.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc11" id="sc11"><img  src="image/scene_11.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc12" id="sc12"><img  src="image/scene_12.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc13" id="sc13"><img  src="image/scene_13.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc14" id="sc14"><img  src="image/scene_14.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc15" id="sc15"><img  src="image/scene_15.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc16" id="sc16"><img  src="image/scene_16.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc17" id="sc17"><img  src="image/scene_17.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc18" id="sc18"><img  src="image/scene_18.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc19" id="sc19"><img  src="image/scene_19.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc20" id="sc20"><img  src="image/scene_20.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc21" id="sc21"><img  src="image/scene_21.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc22" id="sc22"><img  src="image/scene_22.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc23" id="sc23"><img  src="image/scene_23.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc24" id="sc24"><img  src="image/scene_24.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc25" id="sc25"><img  src="image/scene_25.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc26" id="sc26"><img  src="image/scene_26.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc27" id="sc27"><img  src="image/scene_27.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc28" id="sc28"><img  src="image/scene_28.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc29" id="sc29"><img  src="image/scene_29.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc30" id="sc30"><img  src="image/scene_30.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc31" id="sc31"><img  src="image/scene_31.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc32" id="sc32"><img  src="image/scene_32.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc33" id="sc33"><img  src="image/scene_33.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc34" id="sc34"><img  src="image/scene_34.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc35" id="sc35"><img  src="image/scene_35.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc36" id="sc36"><img  src="image/scene_36.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc37" id="sc37"><img  src="image/scene_37.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc38" id="sc38"><img  src="image/scene_38.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc39" id="sc39"><img  src="image/scene_39.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+
+<div class="boxsc40" id="s40"><img  src="image/scene_40.png" alt="MIT Visualizing Cultures" width="570" height="616" border="0"  title=""/></div>
+<!--end background elements -->
+<!-- essay nav -->
+<!-- end essay nav -->
+<!-- right-hand buttons -->
+<!--end  right-hand buttons -->
+</div>
+</div>
+
+
+
+
+
+
+<!--top bar nav elements -->
+<div class="box14" id="box14" ><table  width="100%" border="0" cellspacing="0" cellpadding="0">
+  <tr>
+    <td><img src="../home/image/spacer.gif" width="10" height="26"  alt="MIT Visualizing Cultures"/><img src="../home/image/hometopnav01.gif"  alt="Menu" width="227" height="26" border="0" usemap="#topmap"/></td>
+  </tr>
+</table>
+</div>
+
+<div class="box15" id="box15" ><table  width="100%" border="0" cellspacing="0" cellpadding="0">
+  <tr>
+
+    <td><img src="../home/image/spacer.gif" width="10" height="27"  alt="MIT Visualizing Cultures"/></td>
+  </tr>
+</table>
+</div>
+
+<div class="navbox" id="hideme"><a  onmouseout="javascript:noverlay();" onmouseover="javascript:overlay();"><img src="../home/image/vc_home_nav.png" alt="MIT Visualizing Cultures" width="202" height="300" border="0" usemap="#Map"  id="Image5"  name="Image5" title="" /></a></div> 
+
+<div class="twit">
+<a href="https://twitter.com/share" class="twitter-share-button" data-count="none">Tweet</a>
+<script>!function(d,s,id){var js,fjs=d.getElementsByTagName(s)[0];if(!d.getElementById(id)){js=d.createElement(s);js.id=id;js.src="//platform.twitter.com/widgets.js";fjs.parentNode.insertBefore(js,fjs);}}(document,"script","twitter-wjs");</script></div>
+
+<div class="emil"><!--email-->
+<script type="text/javascript"><!--
+
+var SubjectLine='MIT Visualizing Cultures'; 
+var BodyText='You can see this page at: '+top.location.href;
+
+var Message='<A CLASS=contact HREF="mailto:?SUBJECT='+escape(SubjectLine)+'&BODY='+escape(BodyText)+'" OnMouseOver="status=\'Envoyer cette page à vos amis\'; return true;" ><img src="../home/image/email2.gif" alt="Email" name="Image321"   border="0" id="Image321"  title=""/><\/A>';
+
+var MessageIE='<A CLASS=contact HREF="mailto:?SUBJECT='+(SubjectLine)+'&BODY='+(BodyText)+'" OnMouseOver="status=\'Envoyer cette page à vos amis\'; return true;" ><img src="../home/image/email2.gif" alt="Email" name="Image321"   border="0" id="Image321"  title=""/><\/A>';
+
+if(document.all) { document.write(MessageIE); }
+
+else { document.write(Message); }
+
+// http://javascriptsource.com "The JavaScript Source"
+//--></script></div>
+
+
+
+<!--facebook--><div class="fbok">
+<div id="fb-root"></div>
+<script>(function(d, s, id) {
+  var js, fjs = d.getElementsByTagName(s)[0];
+  if (d.getElementById(id)) return;
+  js = d.createElement(s); js.id = id;
+  js.src = "//connect.facebook.net/en_US/all.js#xfbml=1";
+  fjs.parentNode.insertBefore(js, fjs);
+}(document, 'script', 'facebook-jssdk'));</script>
+<div class="fb-like" data-send="false" data-layout="button_count" data-width="450" data-show-faces="false" data-colorscheme="light" data-font="verdana"></div>
+
+</div>
+
+<div class="xnavbox" id="xnavbox" ><a  onmouseout="javascript:noverlayx();" onmouseover="javascript:overlayx();"><img src="image/topnav.gif"  alt="Tokyo Modern I" width="326" height="26" border="0"  title="" /></a></div> 
+
+<div class="navboxx" id="hidemex"><a  onmouseout="javascript:noverlayx();" onmouseover="javascript:overlayx();"><img src="image/ymy1_nav_ii.png" alt="The Garden of Perfect BrightnessI"  name="Image8" width="280" height="185" border="0" usemap="#Image8Map"   id="Image8" title="" /></a></div>
+
+
+<div class="unitsnavbox01" id="unitsnavbox01" ><a  onmouseout="javascript:noverlayu();" onmouseover="javascript:overlayu();"><img src="../home/image/unitstopnav01.gif"  alt="Units" width="227" height="26" border="0"/></a></div>
+ 
+<div class="navboxu" id="hidemeu"><a href="#" onmouseout="javascript:noverlayu();" onmouseover="javascript:overlayu();"><img src="../home/image/vc_units_cur_nav.png" alt="MIT Visualizing Cultures" width="179" height="148" border="0" usemap="#Map3"  id="Image6"  name="Image6" title=""/></a></div> 
+
+<div class="unitnavbox" id="unitnavbox" ><a  onmouseout="javascript:noverlayv();" onmouseover="javascript:overlayv();"><img src="../home/image/vistop.gif"  alt="Visual Narratives" width="227" height="26" border="0" title="" /></a></div>
+ 
+<div class="navboxv" id="hidemev"><a  onmouseout="javascript:noverlayv();" onmouseover="javascript:overlayv();"><img src="image/ymy1_nav_iii.png" alt="Visual Narratives"  name="Image7" width="250" height="108" border="0" usemap="#Image7Map"   id="Image7" title=""/></a></div>
+
+<!--end top bar nav elements -->
+
+
+
+<!--image maps --> <map name="topmap" id="topmap">
+     <area shape="rect" coords="0,0,180,47" href="#" onmouseover="overlay();"  alt="MIT Visualizing Cultures" />
+      <area shape="rect" coords="194,0,300,47" href="#" onmouseover="overlayu();"  alt="VC Units" /> 
+  </map>
+    
+
+<map name="Map" id="Map">
+      <area shape="rect" coords="0,0,211,39" href="../home/index.html" onmouseover="overlay()" alt="MIT Visualizing Cultures"/>
+      <area shape="rect" coords="0,39,211,66" href="../home/vc01_about.html" target="_top"  alt="About VC" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_02.png',1)"/>      
+      <area shape="rect" coords="0,66,211,96" href="../home/vc02_schol.html" target="_top"  alt="VC Scholars" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_03.png',1)" />
+  <area shape="rect" coords="0,96,211,124" href="../home/vc03_partner.html" target="_top"  alt="Partner Institutions" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_04.png',1)" />
+
+  <area shape="rect" coords="0,124,211,147" href="../home/vc05_outreach.html" target="_top"  alt="Outreach" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_05.png',1)" />
+  <area shape="rect" coords="3,147,211,181" href="../home/vc06_event.html" target="_top"  alt="Conferences &amp; Events" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_06.png',1)" />
+  <area shape="rect" coords="3,181,211,214" href="mailto:visualizingcultures@mit.edu" target="_top"  alt="Contact" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_07.png',1)" />
+ <area shape="rect" coords="1,214,212,240" href="http://www.facebook.com/home.php#!/group.php?gid=261831254970&amp;ref=ts" target="_blank"  alt="Join Us" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_08.png',1)" />
+  <area shape="rect" coords="0,240,211,266" href="http://twitter.com/Visualizing_Cul" target="_blank"  alt="Follow Us" onmouseout="noverlay();MM_swapImgRestore()" onmouseover="overlay();MM_swapImage('Image5','','../home/image/vc_home_nav_09.png',1)" />
+</map>
+
+<!--<!----> --><map name="Map3" id="Map3">
+  
+<area shape="rect" coords="0,2,312,30" href="../home/vis_menu.html" target="_top" alt="Units" onmouseout="noverlayu();MM_swapImgRestore()" onmouseover="overlayu();" />
+
+<area shape="rect" coords="2,38,314,68" href="../home/vis_menu.html" target="_top" alt="Icon View" onmouseout="noverlayu();MM_swapImgRestore()" onmouseover="overlayu();MM_swapImage('Image6','','../home/image/vc_units_cur_nav_01.png',1)" />
+
+<area shape="rect" coords="0,67,312,95" href="../home/vis_menu_02b.html" target="_top" alt="Text View" onmouseout="noverlayu();MM_swapImgRestore()" onmouseover="overlayu();MM_swapImage('Image6','','../home/image/vc_units_cur_nav_02.png',1)" />
+
+<area shape="rect" coords="1,94,313,122" href="../home/vis_menu_03.html" target="_top" alt="Curriculae" onmouseout="noverlayu();MM_swapImgRestore()" onmouseover="overlayu();MM_swapImage('Image6','','../home/image/vc_units_cur_nav_03.png',1)" /></map>
+<map name="Image7Map" id="Image7Map">  
+    <area shape="rect" coords="1,1,213,29"  target="_top" alt="Visual Narratives" onmouseout="noverlayv();MM_swapImgRestore()" onmouseover="overlayv();" href="ymy1_visnav05.html" />
+      
+	  <area shape="rect" coords="2,39,291,72" href="ymy1_visnav01.html" target="_top" alt="The complete 40 Scenes" onmouseout="noverlayv();MM_swapImgRestore()" onmouseover="overlayv();MM_swapImage('Image7','','image/ymy1_nav_iii_01.png',1)" />
+	  
+	  
+</map>
+<map name="Map6" id="Map6"><area shape="rect" coords="0,0,206,385" href="javascript:openvcidwindow(',,/tokyo_modern_04/gallery_commodities/pages/cwO_1780c_E80322_Tureen.htm');" alt="MIT Visualizing Cultures" />
+<area shape="rect" coords="206,0,414,385" href="javascript:openvcidwindow(',,/tokyo_modern_04/gallery_commodities/pages/cwO_E7097_E7098_Figures.htm');" alt="MIT Visualizing Cultures" />
+<area shape="rect" coords="414,0,620,385" href="javascript:openvcidwindow(',,/tokyo_modern_04/gallery_commodities/pages/cwO_1830-40_E82997c_TableM.htm');" alt="MIT Visualizing Cultures" />
+</map>
+<map name="Map7" id="Map7">
+<area shape="poly" coords="9,47,558,10,587,438,5,488" href="javascript:openvcidwindow(',,/tokyo_modern_04/gallery_places/pages/cwC_Allom_1110097_yba.htm');" alt="MIT Visualizing Cultures" />
+<area shape="poly" coords="590,302,625,305,617,767,11,769,11,491,595,444" href="javascript:openvcidwindow(',,/tokyo_modern_04/gallery_places/pages/cwC_Allom_1110104_yba.htm');" alt="MIT Visualizing Cultures"/>
+</map>
+
+<map name="Image8Map" id="Image8Map">
+  
+  
+<area shape="rect" coords="0,2,312,30" href="index.html" target="_top" alt="The Garden of Perfect Brightness I" onmouseout="noverlayx();MM_swapImgRestore()" onmouseover="overlayx();" />
+
+<area shape="rect" coords="4,39,316,69" href="index.html" target="_top" alt="Essay" onmouseout="noverlayx();MM_swapImgRestore()" onmouseover="overlayx();MM_swapImage('Image8','','image/ymy1_nav_ii_01.png',1)" />
+
+<area shape="rect" coords="0,69,312,97" href="ymy1_gallery_1.html" target="_top" alt="Image Gallery" onmouseout="noverlayx();MM_swapImgRestore()" onmouseover="overlayx();MM_swapImage('Image8','','image/ymy1_nav_ii_02.png',1)" />
+
+<area shape="rect" coords="0,97,312,127" href="../garden_perfect_brightness_02/index.html" target="_top" alt="The Garden of Perfect Brightness II" onmouseout="noverlayx();MM_swapImgRestore()" onmouseover="overlayx();MM_swapImage('Image8','','image/ymy1_nav_ii_03.png',1)" />
+
+<!--<area shape="rect" coords="0,127,312,160" href="../garden_perfect_brightness_03/index.html" target="_top" alt="The Garden of Perfect Brightness III" onmouseout="noverlayx();MM_swapImgRestore()" onmouseover="overlayx();MM_swapImage('Image8','','image/ymy1_nav_04.png',1)" /> -->
+
+<area shape="rect" coords="0,127,312,160" href="../garden_perfect_brightness_03/index.html" target="_top" alt="The Garden of Perfect Brightness III" onmouseout="noverlayx();MM_swapImgRestore()" onmouseover="overlayx();MM_swapImage('Image8','','image/ymy1_nav_ii_04.png',1)" />
+
+</map>
+
+<map name="Map2" id="Map2">
+  <area shape="rect" coords="315,631,381,693"  onmouseover="sone();" onmouseout="nosone();" alt="MIT Visualizing Cultures" />
+
+<area shape="rect" coords="389,596,427,659"  onmouseover="stwo();" onmouseout="nostwo();" alt="MIT Visualizing Cultures" />
+
+<area shape="rect" coords="323,537,376,611" onmouseover="s3();" onmouseout="nos3();" alt="MIT Visualizing Cultures" />
+
+<area shape="rect" coords="399,509,433,567"  onmouseover="s4();" onmouseout="nos4();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="399,445,433,504"  onmouseover="s5();" onmouseout="nos5();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="392,371,434,431"  onmouseover="s6();" onmouseout="nos6();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="348,376,381,435"  onmouseover="s7();" onmouseout="nos7();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="299,395,346,446"  onmouseover="s8();" onmouseout="nos8();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="236,412,295,460"  onmouseover="s9();" onmouseout="nos9();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="218,476,307,518"  onmouseover="s10();" onmouseout="nos10();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="217,527,282,576"  onmouseover="s11();" onmouseout="nos11();" alt="MIT Visualizing Cultures" />
+  
+  <area shape="rect" coords="233,600,289,663"  onmouseover="s12();" onmouseout="nos12();" alt="MIT Visualizing Cultures" />
+  
+<area shape="rect" coords="184,366,222,414" onmouseover="s13();" onmouseout="nos13();" alt="MIT Visualizing Cultures" />
+
+  <area shape="rect" coords="187,256,235,336"  onmouseover="s14();" onmouseout="nos14();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="120,490,208,548"  onmouseover="s15();" onmouseout="nos15();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="59,307,142,381"  onmouseover="s16();" onmouseout="nos16();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="33,91,147,162"  onmouseover="s17();" onmouseout="nos17();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="159,75,231,121"  onmouseover="s18();" onmouseout="nos18();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="137,179,207,243"  onmouseover="s19();" onmouseout="nos19();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="373,271,429,311"  onmouseover="s20();" onmouseout="nos20();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="308,260,363,296"  onmouseover="s21();" onmouseout="nos21();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="346,206,404,252"  onmouseover="s22();" onmouseout="nos22();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="257,162,325,210"  onmouseover="s23();" onmouseout="nos23();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="267,31,335,79"  onmouseover="s24();" onmouseout="nos24();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="499,29,535,75"  onmouseover="s25();" onmouseout="nos25();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="547,25,600,76"  onmouseover="s26();" onmouseout="nos26();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="499,107,529,158"  onmouseover="s27();" onmouseout="nos27();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="547,102,616,144"  onmouseover="s28();" onmouseout="nos28();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="835,81,895,153"  onmouseover="s29();" onmouseout="nos29();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="562,376,606,441"  onmouseover="s30();" onmouseout="nos30();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="597,163,635,208"  onmouseover="s31();" onmouseout="nos31();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="695,285,772,354"  onmouseover="s32();" onmouseout="nos32();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="838,330,894,393"  onmouseover="s33();" onmouseout="nos33();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="806,445,863,505"  onmouseover="s34();" onmouseout="nos34();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="693,441,749,504"  onmouseover="s35();" onmouseout="nos35();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="840,205,896,268"  onmouseover="s36();" onmouseout="nos36();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="545,157,584,205"  onmouseover="s37();" onmouseout="nos37();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="499,240,537,289"  onmouseover="s38();" onmouseout="nos38();" alt="MIT Visualizing Cultures" />
+  <area shape="rect" coords="499,361,534,424"  onmouseover="s39();" onmouseout="nos39();" alt="MIT Visualizing Cultures" />
+
+<area shape="rect" coords="496,600,552,663"  onmouseover="sforty();" onmouseout="nosforty();" alt="MIT Visualizing Cultures" />
+</map>
+</body>
+</html>

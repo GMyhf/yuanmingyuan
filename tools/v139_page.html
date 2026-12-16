@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>西洋楼一致性审查与线法山植被侵入修正 · V13.9</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,48px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:5px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 乾隆晚期工作模型　/　V13.9</header>
+<h1>西洋楼整体一致性审查：谐奇趣、海晏堂、远瀛观与园路联系</h1>
+<p>二十组同机位对照 · 点击图像查看原图。布局按平面图工作假设，本轮只做一致性核对；模型改动仅线法山门楼与盘山道的树干剔除（东门洞内桃树、实墙灌木、西门松，以及站在盘山道上的树干）。</p>
+<nav></nav>
+<section><figure><figcaption>修订前 · V13.8</figcaption><a><img alt="修订前"></a></figure>
+<figure><figcaption>修订后 · V13.9</figcaption><a><img alt="修订后"></a></figure></section>
+<p id="note"></p>
+<p><a href="details.jpg">原像素局部对照</a>（左为修订前，右为修订后，依次为 01、03、05、09、12、16、17、18、19、20）</p>
+<a href="checks.jpg">9 个导览回归</a>　<a href="compare.jpg">全部对照</a>　<a href="check.json">校验结果</a>　<a href="xyang.json">几何与修复记录</a>　<a href="sources.md">取证与边界</a>　<a href="validation.json">渲染记录</a>
+<script>
+const views=__JOBS__;
+const notes=[
+'谐奇趣南面近景：主楼、弧形双跑台阶、海棠池与南湖码头。',
+'谐奇趣西南斜俯视：场院、南湖岸与远处海晏堂的相对位置。',
+'谐奇趣北侧：背立面与北侧草坪；北面 92.5 m 外是黄花阵。',
+'湖面望谐奇趣：码头半圆台与前沿栏杆。',
+'海晏堂西面近景：生肖池、十二兽首与弧形台阶。',
+'海晏堂生肖池近景：池心喷泉台与两侧兽首。',
+'海晏堂东侧蓄水楼：工字形蓄水楼与顶部锡海。',
+'海晏堂北侧：主楼背立面与东侧蓄水楼。',
+'远瀛观正面近景：葡萄藤柱、两侧方楼与高台。',
+'远瀛观东侧全景：高台、东立面与远处海晏堂。',
+'远瀛观背立面：高台北立面与背墙。',
+'观水法望大水法：宝座台前望石龛、绣花花坛与伞形高树。',
+'养雀笼西向：三券门楼。',
+'方外观南面：高台双跑台阶与圆池。',
+'黄花阵南门：铁门、台阶与中心八角亭。',
+'线法山东门：三券穿堂门楼。修订前中央拱洞内立着一株桃树、拱间实墙里藏着灌木；修订后门洞通透。',
+'线法山西门：修订前门楼中有一株松（树干落在门楼平面内）；修订后门洞与前后立面无遮挡。',
+'线法山盘山道：修订前多株树干站在螺旋路面上；修订后路面贯通，树冠仍可从路侧探出。',
+'方河与线法画：方河东端透视画墙；方河无桥，东西两岸靠绕行。',
+'西洋楼主带俯视：谐奇趣（左）、海晏堂（中）、大水法/远瀛观、线法山与方河（右）的整体关系。'];
+const nav=document.querySelector('nav');
+views.forEach(({name,id},i)=>{
+ const b=document.createElement('button');b.textContent=id+" "+name;nav.append(b);
+ b.onclick=()=>{
+  for(const item of nav.children)item.setAttribute('aria-pressed',item===b);
+  document.querySelectorAll('figure a').forEach((a,j)=>{
+   const stage=j?'after':'before';
+   a.href=a.firstChild.src=stage+(id?'/frames/'+id:'')+'.png';
+  });
+  document.querySelector('#note').textContent=notes[i];
+ };
+});
+nav.firstChild.click();
+</script></html>

@@ -286,6 +286,15 @@ export async function build(engine) {
     const c = X.xianfashan.center;
     place(engine, buildXianfashan({ detail: d, center: c, gateW: -62, gateE: 52 }), '线法山', [c[0], 0, c[1]], 180, stats, { footprint: false });
     engine.footprints?.addCircle?.(c[0], c[1], 5, 'xiyanglou');
+    // V13.9：线法山此前只有山顶 r=5 圆占地，散布树落进东西门楼（东门中央拱一株桃、拱间实墙一株灌木、西门一株松），
+    // 树干也站在盘山道上。不登记 footprints（会让植被散布随机流整体重排），由 vegetation 模块在 scatter 之后
+    // 按位置剔除这些树干：门楼矩形（台基局部 x ±9.4、z ±3.9）与盘山道中线 1.05 m 内（路宽 2.2 m，同 buildXianfashan 螺旋式）
+    {
+      const rects = [-62, 52].map((gx) => [c[0] + gx, c[1], 4.1, 9.7]);
+      const path = [];
+      for (let i = 0; i <= 144; i++) { const t = i / 144, a = t * 3.2 * Math.PI * 2 + Math.PI, r = 30 + (4.6 - 30) * t; path.push([c[0] + Math.sin(a) * r, c[1] - Math.cos(a) * r]); }
+      (engine.registry.xiyangVegCull ||= {}).xianfashan = { rects, path, pathR: 1.05 };
+    }
   }
   // 方河：条石驳岸（水面由 terrain/water 按 fanghe.center/size 挖出）
   {

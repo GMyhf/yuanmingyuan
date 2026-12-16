@@ -37,6 +37,30 @@ export async function build(engine) {
   const lib = buildLibrary(sys, engine);
   const { scatterWorld } = await import('../vegetation/scatter.js');
   const st = scatterWorld(engine, sys, lib);
+  // V13.9：西洋楼线法山门楼与盘山道的树干剔除。scatter 之后按位置过滤（不进入散布随机序列）：
+  // 其余树的位置与散布随机流不变，只去掉落在门楼矩形或盘山道中线 1.05 m 内的实例
+  {
+    const cull = engine.registry.xiyangVegCull?.xianfashan;
+    if (cull) {
+      const hitRect = (x, z) => cull.rects.some(([cx, cz, hw, hd]) => Math.abs(x - cx) < hw && Math.abs(z - cz) < hd);
+      const hitPath = (x, z) => {
+        const P = cull.path;
+        for (let i = 0; i < P.length - 1; i++) {
+          const [ax, az] = P[i], [bx, bz] = P[i + 1], ex = bx - ax, ez = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
+          if (Math.hypot(x - ax - ex * t, z - az - ez * t) < cull.pathR) return true;
+        }
+        return false;
+      };
+      let removed = 0;
+      for (const v of sys.variants) {
+        if (!v.inst.length) continue;
+        v.inst = v.inst.filter((it) => { if (hitRect(it.x, it.z) || hitPath(it.x, it.z)) { removed++; return false; } return true; });
+      }
+      st.cull = removed;
+      console.log(`[vegetation] xiyang xianfashan cull: ${removed} instances (gates / hill path)`);
+    }
+  }
   // 第 8 轮：近景镜头 12、16 的压顶岸柳（scatter 之后追加，不进入散布随机序列；只在对应近景机位附近画）
   const { addOverhangs } = await import('../vegetation/overhang.js');
   st.overhang = addOverhangs(sys, engine, sys.speciesDefs.willow.materials, sys.speciesDefs.willow.px);

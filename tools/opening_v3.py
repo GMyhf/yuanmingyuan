@@ -191,6 +191,7 @@ def fountain(study=False):
     radii = rng.uniform(.005,.023,len(idx))
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1)
     obj = bpy.context.object
+    if os.getenv('YMY_V1216'):obj.hide_render=True
     mesh = obj.data
     verts = np.array([v.co[:] for v in mesh.vertices])
     faces = np.array([p.vertices[:] for p in mesh.polygons])

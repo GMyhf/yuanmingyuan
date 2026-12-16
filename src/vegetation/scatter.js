@@ -1,3 +1,4 @@
+import { bankHabitat } from '../world/bankHabitat.js';
 // 全园植被散布。确定性、地形感知（heightAt / waterSDF / hillsAt / padSD）、占地感知（engine.footprints），
 // 并保护已知镜头的画面中心（人眼高度镜头的视线走廊里不种树）。结构参考 athenaion scatter.js（MIT），按圆明园重写。
 //   1. 挂点：engine.slots.specimen_tree（以及任意 slots 中 tag 为 'specimen_tree' 的挂点）→ 院中对植/孤植
@@ -322,15 +323,34 @@ export function scatterWorld(engine, sys, lib) {
     const l = Math.hypot(gx, gz) || 1;
     return [gx / l, gz / l]; // 指向陆地
   };
-  const shoreTree = (x, z) => {
-    if (HF.gardenSD(x, z) > 0) return;
-    const [nx, nz] = gradW(x, z);
-    const off = R.range(2.2, 5.0);
-    const px = x + nx * off, pz = z + nz * off;
-    const yaw = Math.atan2(nz, -nx); // 局部 +X（倾斜方向）朝向水面
-    const r = R.random();
-    const sp = r < 0.78 ? 'willow' : r < 0.88 ? 'peach' : 'huai';
-    if (plant(sp, px, pz, sizeOf(sp), { yaw: sp === 'willow' ? yaw + R.range(-0.5, 0.5) : undefined, crownK: 0.55, occK: 0.85 })) tag.shore++;
+  const bankStats = engine.registry.bankReview ||= {};
+  bankStats.trees = bankStats.shrubs = 0;
+  const shoreTree = (x,z) => {
+    if (HF.gardenSD(x,z)>-5) return;
+    const [nx,nz] = gradW(x,z);
+    const {canopy,stone} = bankHabitat(x,z,nx,nz);
+    const formal = HF.revetAt(x,z)>.6;
+    const yaw = Math.atan2(nz,-nx);
+    // 主柳、后排杂木、矮丛分层；高树留出桥头和开敞石岸。
+    const side = R.sign();
+    const place = (sp,along,off,size) => {
+      const px=x+nx*off+nz*along, pz=z+nz*off-nx*along;
+      if (HF.gardenSD(px,pz)>-2 || HF.slopeAt(px,pz)>.16) return;
+      const shrub = sp==='shrub';
+      if (!shrub && fp.query(px,pz,5.5).some(f=>f.tag.includes('bridge'))) return;
+      if (!plant(sp,px,pz,size,{yaw:sp==='willow'?yaw+R.range(-.55,.55):undefined,
+            crownK:.55,occK:shrub ? .68 : .85})) return;
+      bankStats[shrub?'shrubs':'trees']++;
+      tag.shore++;
+    };
+    if (R.chance(.16+.8*canopy)) {
+      place(R.chance(.76)?'willow':'peach',0,R.range(2.3,5.5),R.range(.72,1.18));
+      if (canopy>.6) place(R.pick(['elm','huai','peach']),side*R.range(4,8),R.range(6,10),R.range(.62,.95));
+    }
+    if (!formal && R.chance(.45+.4*stone)) {
+      const count=R.int(3,7);
+      for (let i=0;i<count;i++) place('shrub',side*(i*1.2-2),R.range(2.1,5.7),R.range(.48,1.05));
+    }
   };
   if (shores && shores.length) {
     for (const sh of shores) {
@@ -346,7 +366,7 @@ export function scatterWorld(engine, sys, lib) {
           const x = ax + (bx - ax) * f, z = az + (bz - az) * f;
           // 柳带成段出现：噪声决定这一段岸是柳荫还是开敞
           const grp = noiseB.noise2(x / 70, z / 70);
-          if (grp > -0.35 && R.chance(0.85)) shoreTree(x, z);
+          if (grp > -.55) shoreTree(x, z);
           acc = R.range(8, 15) / Math.sqrt(D) * (grp > 0.2 ? 0.8 : 1.2);
         }
         acc -= l - t;
@@ -459,6 +479,11 @@ export function scatterWorld(engine, sys, lib) {
         // r6（director r6 §8 镜头 2：中景是一整块均质树毯）：约每 150–200 m 一处林窗 / 草坡（低频噪声的高处清空）
         const glade = noiseA.fbm2(x / 170 - 9.3, z / 170 + 4.7, 2) + 0.25 * clump;
         dens *= 1 - 0.9 * smoothstep(0.32, 0.5, glade);
+      }
+      if (w<12 && (zone==='wet' || zone==='rim')) {
+        const [nx,nz] = gradW(x,z);
+        const {canopy} = bankHabitat(x,z,nx,nz);
+        dens *= .18+.82*canopy;
       }
       if (!R.chance(clamp(dens, 0, 1))) continue;
       const wz = zone === 'hill' ? W.hill : zone === 'rim' ? (w < 14 ? W.wet : W.rim) : zone === 'court' ? (COURT_W[padName(x, z)] || W.court) : zone === 'wet' ? W.wet : W.grove;
@@ -692,6 +717,24 @@ export function scatterWorld(engine, sys, lib) {
       for (const sd of [-7, 7]) lineTrees(1, kk, sd, canalSp);
     }
     tag.roadBelt = nBelt;
+  }
+  // 转弯外侧补矮丛。用独立随机流，保留前景与村落已经确定的散布。
+  bankStats.verge = 0;
+  for (const {name,points,width} of engine.registry.approaches || []) {
+    withRng(new RNG('verge:'+name),()=>{
+      for (let i=1;i<points.length-1;i++) {
+        const [x,z]=points[i], [a,b]=points[i-1], [c,d]=points[i+1];
+        const turn=(x-a)*(d-z)-(z-b)*(c-x);
+        if (Math.abs(turn)<.1 || R.chance(.38)) continue;
+        const scale=Math.sign(turn)/(Math.hypot(c-a,d-b)||1);
+        for (let j=0;j<6;j++) {
+          const offset=width/2+R.range(1.8,3.6);
+          const u=x+(d-b)*scale*offset+R.range(-1.5,1.5);
+          const v=z-(c-a)*scale*offset+R.range(-1.5,1.5);
+          if (plant('shrub',u,v,R.range(.48,.9),{occK:.7})) bankStats.verge++;
+        }
+      }
+    });
   }
   const tFar = performance.now();
   console.log(`[vegetation] scatter: slots ${Math.round(tSlots - t0)} ms, shore ${Math.round(tShore - tSlots)} ms, garden ${Math.round(tGarden - tShore)} ms, under ${Math.round(tUnder - tGarden)} ms, far ${Math.round(tFar - tUnder)} ms; ` +

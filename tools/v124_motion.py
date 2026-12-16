@@ -49,7 +49,17 @@ def setup_motion(scene,cam,sun):
     lines=list(bpy.data.objects['Broken streams'].data.splines)[:30]
     anchors=[np.array([tuple(k.co)[:3] for k in line.points]) for line in lines]
     assert len(mouths)==10
-    if os.getenv("YMY_V1215"):
+    hound_update=None
+    if os.getenv("YMY_V1218"):
+        from v1218_water import setup
+        hound_update=setup(anchors,mouths)
+    elif os.getenv("YMY_V1217"):
+        from v1217_water import setup
+        hound_update=setup(anchors,mouths)
+    elif os.getenv("YMY_V1216"):
+        from v1216_hounds import setup
+        hound_update=setup(anchors,mouths)
+    elif os.getenv("YMY_V1215"):
         from v1215_face import throat
         throat(mouths)
     high=list(bpy.data.objects['High plume'].data.splines)
@@ -66,7 +76,10 @@ def setup_motion(scene,cam,sun):
         target=Vector((.5-.5*u,43-1.4*u,-4.1-.82*u))
         cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
         cam.data.lens=33
-        if os.getenv("YMY_V1215") and f in (344,345):
+        if os.getenv("YMY_V1217"):
+            from v1215_face import portrait
+            portrait(cam,345)
+        elif os.getenv("YMY_V1215") and f in (344,345):
             import v1215_face
             v1215_face.portrait(cam,f)
         elif os.getenv("YMY_V1214") and f==346:v1214_cast.portrait(cam)
@@ -75,6 +88,9 @@ def setup_motion(scene,cam,sun):
         groups=[]
         for i,line in enumerate(lines+high):
             plume=i>=30
+            if hound_update and not plume:
+                line.points.foreach_set("radius",np.zeros(len(line.points),"f"))
+                continue
             x=np.linspace(0,1,len(line.points))
             if plume:
                 # FLIP updater restores fresh plume curves before each invocation.
@@ -120,6 +136,7 @@ def setup_motion(scene,cam,sun):
                 hit=p[-1]+age*vel-age**2*[0,0,4.905]
                 size=(.003+.01*rng.random(255)**2)*smooth((hit[:,2]+8.23)/.12)*np.sin(np.pi*age[:,0]/.84)**.45
                 groups.append(hit[:,None,:]+size[:,None,None]*unit*[1,1,1.45])
+        if hound_update:hound_update(f)
         xyz=np.vstack(groups).reshape(-1,3).astype('f')
         assert np.isfinite(xyz).all()
         if drops is None:

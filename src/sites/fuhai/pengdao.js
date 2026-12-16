@@ -99,14 +99,14 @@ export function buildPengdao(engine, kit) {
   const GX = -11;                // 宫门、码头中线（ref4 踏跺在前排偏左）
 
   // ---------------- 前排：宫门 + 配房 + 转角房
-  S.hall(GX, YC, 29, 180, { name: '蓬岛瑶台', w: 13, d: 7.5, bays: 5, roof: 'xieshan', ...GREEN, plinth: 0.55, front: 'lattice', back: 'lattice', side: 'wall', colH: 3.6, beasts: 3, lanterns: true });
+  S.hall(GX, YC, 29, 180, { name: '蓬岛瑶台', w: 13, d: 7.5, bays: 3, roof: 'xieshan', ...GREEN, plinth: 0.55, front: 'lattice', back: 'lattice', side: 'wall', colH: 3.6, beasts: 3, lanterns: true });
   S.hall(-25.5, YC, 29.5, 180, { w: 16, d: 6.5, bays: 5, roof: 'juanpeng', ...GREEN2, plinth: 0.4, steps: false, front: 'window', back: 'window', side: 'wall', colH: 3.1, plaque: false });
   S.hall(-37.25, YC, 27.5, 180, { w: 7.5, d: 10, bays: 3, roof: 'xieshan', ...GREEN2, plinth: 0.45, steps: false, front: 'window', back: 'wall', side: 'window', colH: 3.2, plaque: false });
   S.hall(2.75, YC, 29.5, 180, { w: 14.5, d: 6.5, bays: 5, roof: 'juanpeng', ...GREEN2, plinth: 0.4, steps: false, front: 'window', back: 'window', side: 'wall', colH: 3.1, plaque: false });
   // ---------------- 正殿（七间，前廊）
-  S.hall(GX, YC, -5, 180, { name: '镜中阁', w: 20, d: 12, bays: 7, roof: 'xieshan', ...GREEN, plinth: 1.1, porch: true, front: 'lattice', back: 'window', side: 'wall', colH: 4.1, beasts: 5, lanterns: true });
+  S.hall(GX, YC, -5, 180, { name: '蓬岛正殿', plaque: false, w: 20, d: 12, bays: 7, roof: 'xieshan', ...GREEN, plinth: 1.1, porch: true, front: 'lattice', back: 'window', side: 'wall', colH: 4.1, beasts: 5, lanterns: true });
   // 后殿（卷棚）与后院西厢
-  S.hall(GX, YC, -26, 180, { w: 22, d: 8, bays: 7, roof: 'juanpeng', ...GREY, plinth: 0.5, front: 'window', back: 'wall', side: 'wall', colH: 3.3 });
+  S.hall(GX, YC, -26, 180, { w: 22, d: 8, bays: 7, plaque: false, roof: 'juanpeng', ...GREY, plinth: 0.5, front: 'window', back: 'wall', side: 'wall', colH: 3.3 });
   S.hall(-35.5, YC, -24, 90, { w: 9, d: 6.5, bays: 3, roof: 'juanpeng', ...GREY, plinth: 0.4, front: 'window', back: 'wall', side: 'wall', colH: 3.0, plaque: false });
   // ---------------- 东配楼（二层，面西；东面临柳园）
   S.hall(5, YC, 9.5, 270, { name: '畅襟楼', w: 15, d: 8.5, bays: 5, stories: 2, roof: 'xieshan', ...GREEN, plinth: 0.5, front: 'lattice', back: 'window', side: 'wall', wall: WALL.brick, colH: 3.3, setback: 0.5 });
@@ -119,7 +119,7 @@ export function buildPengdao(engine, kit) {
   const terW = S.wp([[-40.7, -12.7], [-29.3, -12.7], [-29.3, 0.5], [-29.3, 4.5], [-29.3, 18.7], [-40.7, 18.7]]);
   balustrade(kit, [...terW], YT, { closed: true, wood: true, h: 0.95, skipSeg: (i) => i === 2 });
   stairs(kit, ...S.w(-29, 2.5), Math.PI / 2, 3.6, YT, YC, { cheeks: true });
-  S.hall(-35, YT, 8, 180, { name: '自得亭', w: 5, d: 5, bays: 1, roof: 'cuanjian', sides: 4, ...GREEN, plinth: 0.3, front: 'open', back: 'open', side: 'open', rail: true, colH: 3.0, steps: false, plaque: false });
+  S.hall(-35, YT, 8, 180, { name: '西台方亭', w: 5, d: 5, bays: 1, roof: 'cuanjian', sides: 4, ...GREEN, plinth: 0.3, front: 'open', back: 'open', side: 'open', rail: true, colH: 3.0, steps: false, plaque: false });
   // ---------------- 抄手游廊（宫门两侧 → 正殿两侧）
   S.gallery([-21.6, 24.6], [-21.6, 3.6], YC, { ...GREY });
   S.gallery([-2.2, 24.6], [-2.2, 3.6], YC, { ...GREY });

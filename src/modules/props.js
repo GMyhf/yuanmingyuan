@@ -388,7 +388,7 @@ export async function build(engine) {
   for (const [k, set] of Object.entries(sets)) stats[k] = set.count;
   stats.plaque = plaques.count;
   const ms = Math.round(performance.now() - t0);
-  engine.registry.props = { stats, sets, plaques: plaques.texts, buildMs: ms };
+  engine.registry.props = { stats, sets, plaques: plaques.texts, plaqueAtlas: { pages: plaques.pages.length, assignments: plaques.assignments }, buildMs: ms };
   let tris = plaques.tris + reliefs.reduce((a, m) => a + (m.visible ? m.userData.tris : 0), 0);
   for (const set of Object.values(sets)) tris += set.tris();
   console.log(`[props] built in ${ms} ms (${q.name}); ${JSON.stringify(stats)}; shot tris ${(tris / 1e3).toFixed(0)}k`);

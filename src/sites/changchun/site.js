@@ -97,6 +97,8 @@ export class CSite {
     const [x, z] = this.w(lx, lz);
     const y = o.y ?? this.top;
     g.name = o.name || `${this.name}`;
+    // 指定代表建筑具备独立精模，切换仍由距离与相机close标记控制。
+    if (o.near && this.engine.quality.detail >= .7) g.userData.closeRequested = true;
     ARCH.placeOnSite(this.engine, g, [x, y, z], this.head(face), { slots: !!o.slots });
     if (!o.slots) {
       // 非主要建筑：只发布宫灯挂点里的前两个（避免几百盏远处的灯），不发布匾额/石狮
@@ -110,6 +112,7 @@ export class CSite {
       const arr = this.engine.slots.plaque || [];
       for (let i = arr.length - 1; i >= 0 && arr[i].tag === g.name; i--) arr[i].text = o.text;
     }
+    g.userData.reconstruction = { spec: o.spec || null, heading: this.head(face), nearCandidate: !!g.userData.closeRequested };
     this.out.groups.push(g);
     this.out.stats.buildings++;
     this._tri(o.kind || g.userData.kind || 'hall', g);
@@ -124,7 +127,7 @@ export class CSite {
       doors: { front: 'mixed', back: 'windows', sides: 'wall' },
       plaque: !!o.slots, ...s, rng: this.rng('hall'), detail: this.detail, lod: this.lod,
     });
-    return this._place(g, lx, lz, face, { kind: 'hall', ...o });
+    return this._place(g, lx, lz, face, { kind: 'hall', spec: s, ...o });
   }
   tower(lx, lz, face, spec, o = {}) {
     const s = norm(spec);
@@ -133,11 +136,11 @@ export class CSite {
       platform: { height: 0.6, material: 'bluestone', steps: 'front' },
       plaque: !!o.slots, ...s, rng: this.rng('tower'), detail: this.detail, lod: this.lod,
     });
-    return this._place(g, lx, lz, face, { kind: 'tower', ...o });
+    return this._place(g, lx, lz, face, { kind: 'tower', spec: s, ...o });
   }
   pav(lx, lz, face, spec, o = {}) {
     const g = ARCH.buildPavilion({ shape: 'square', size: 5, tiles: 'grey', finial: 'gold', ...spec, rng: this.rng('pav'), detail: this.detail, lod: this.lod });
-    return this._place(g, lx, lz, face, { kind: 'pavilion', ...o, lanterns: false });
+    return this._place(g, lx, lz, face, { kind: 'pavilion', spec, ...o, lanterns: false });
   }
   paifang(lx, lz, face, spec = {}, o = {}) {
     // 远景牌楼：ARCH.buildPaifang 不分 LOD（五踩斗拱逐朵生成，每座约 10 万三角形），这里用简化版
@@ -310,6 +313,10 @@ export function bridgeBetween(engine, out, p0, p1, o = {}) {
     const n = Math.max(2, Math.round(L / 14));
     const pts = [];
     for (let i = 0; i <= n; i++) pts.push([-L / 2 + (i / n) * L, i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * Math.min(5, L * 0.06)]);
+    if (o.straightEnds) {
+      pts.splice(1,0,[-L/2+3,0]);
+      pts.splice(-1,0,[L/2-3,0]);
+    }
     g = ARCH.buildBridge({ type: 'zigzag', points: pts, width: o.width ?? 2.4, deckY: -0.25, rail: o.rail ?? 'wood', railPattern: 'wan', material: 'bluestone', detail: det, lod: 'far', waterY: -y });
   } else if (L < 26) g = ARCH.buildBridge({ type: 'arch1', span: L, width: o.width ?? 4, material: o.material ?? 'marble', detail: Math.min(det, 0.3), lod: 'far', waterY: -y });
   else if (o.type === 'arch3' || (L < 46 && o.type !== 'flat')) g = ARCH.buildBridge({ type: 'arch3', span: L, width: o.width ?? 4.5, material: o.material ?? 'marble', detail: Math.min(det, 0.3), lod: 'far', waterY: -y });

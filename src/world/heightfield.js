@@ -1,3 +1,5 @@
+import { JIUZHOU_BANKS, FUHAI_BANK, QICHUN_BANKS } from './shorelines.js';
+import { OUTLINE } from './boundary.js';
 // 圆明园地形高度场（CPU 解析函数，地形网格、水体、植被散布等模块都依赖它）。
 // 归属：terrain。其他模块只读。
 //
@@ -142,11 +144,7 @@ export const CHANGCHUN = {
     { circle: [1460, 140, 30] },
   ],
 };
-export const QICHUN = {
-  lakes: [[1430, 520, 150, 95], [1790, 470, 190, 110], [1640, 790, 230, 125], [1990, 860, 125, 95], [1360, 900, 90, 70]],
-  islands: [[1450, 525, 45], [1800, 470, 70], [1610, 800, 80], [1990, 860, 40]],
-  links: [[[1560, 510], [1620, 480]], [[1720, 560], [1680, 680]], [[1520, 860], [1440, 880]], [[1860, 820], [1930, 840]], [[1960, 540], [2010, 760]]],
-};
+export const QICHUN = QICHUN_BANKS;
 // 园内其他小池（西部、北部、东南），[cx, cz, rx, rz]
 export const PONDS = [
   [-390, -300, 72, 52], [420, 360, 85, 52], [-120, -520, 80, 46], [300, -470, 70, 45],
@@ -184,7 +182,7 @@ function ringSiteD(i, x, z) {
 }
 const CHANNEL = 12, MOAT = 18;
 /** 九州外环（外河外岸）的轮廓 SDF */
-function ringOuter(x, z) { return sdEllipse(x, z, 0, -12, 287, 270) + 6 * nShore.fbm2(x / 120 + 2.2, z / 120, 2); }
+function ringOuter(x, z) { return sdPolygon(x, z, JIUZHOU_BANKS.outer) + 3 * nShore.fbm2(x / 120 + 2.2, z / 120, 2); }
 function jiuzhouWater(x, z) {
   // 扭曲坐标让水道不成直线
   const wx = x + 6 * nShore.noise2(x / 70 + 4.1, z / 70), wz = z + 6 * nShore.noise2(x / 70, z / 70 - 3.7);
@@ -197,7 +195,7 @@ function jiuzhouWater(x, z) {
   const outer = ringOuter(x, z);
   // 岛 = 外环内缩 MOAT 的范围，减去岛间水道（< 0 为岛）
   const island = Math.max(outer + MOAT, 0.5 * (cw - (d2 - d1)));
-  let lake = sdEllipse(x, z, L.HOUHU.center[0], L.HOUHU.center[1], L.HOUHU.radii[0], L.HOUHU.radii[1]);
+  let lake = sdPolygon(x, z, JIUZHOU_BANKS.rear);
   // 上下天光：湖面北伸到楼前，楼临水
   const st = L.SHANGXIA_TIANGUANG.center;
   lake = smin(lake, sdRoundRect(x, z, st[0], st[1] + 24, 70, 14, 10), 14);
@@ -205,10 +203,7 @@ function jiuzhouWater(x, z) {
 }
 
 function fuhaiWater(x, z) {
-  const F = L.FUHAI;
-  let f = sdRoundRect(x, z, F.center[0], F.center[1], F.half[0], F.half[1], F.corner);
-  // 岸线大湾：低频起伏让方湖不显呆板
-  f += 7 * nShore.fbm2(x / 160 + 3.1, z / 160, 2);
+  let f = sdPolygon(x, z, FUHAI_BANK);
   const P = L.PENGDAO_YAOTAI.islands;
   for (let i = 0; i < P.length; i++) {
     const [ix, iz, r] = P[i];
@@ -234,12 +229,10 @@ function changchunWater(x, z) {
 }
 
 function qichunWater(x, z) {
-  const Q = QICHUN;
   let d = 1e9;
-  for (const [cx, cz, rx, rz] of Q.lakes) d = Math.min(d, sdEllipse(x, z, cx, cz, rx, rz));
-  for (const l of Q.links) d = Math.min(d, distPolyline(x, z, l).d - 8);
-  d += 8 * nShore.fbm2(x / 110 + 1.3, z / 110, 2);
-  for (const [cx, cz, r] of Q.islands) d = Math.max(d, r - Math.hypot(x - cx, z - cz) + 5 * nShore.noise2(x / 35, z / 35));
+  for (const lake of QICHUN.lakes) d = smin(d, sdPolygon(x, z, lake), 12);
+  for (const link of QICHUN.links) d = smin(d, distPolyline(x, z, link).d - 10, 14);
+  for (const island of QICHUN.islands) d = Math.max(d, -sdPolygon(x, z, island));
   return d;
 }
 
@@ -254,7 +247,7 @@ const inBB = (x, z, b) => x > b[0] && x < b[2] && z > b[1] && z < b[3];
 function waterCore(x, z) {
   let d = 1e9;
   if (x > -400 && x < 400 && z > -400 && z < 400) d = Math.min(d, jiuzhouWater(x, z));
-  if (x > -200 && x < 200 && z > 180 && z < 420) d = Math.min(d, sdEllipse(x, z, L.QIANHU.center[0], L.QIANHU.center[1], L.QIANHU.radii[0], L.QIANHU.radii[1]));
+  if (x > -200 && x < 200 && z > 180 && z < 420) d = Math.min(d, sdPolygon(x, z, JIUZHOU_BANKS.front));
   if (x > 520 && x < 1120 && z > -580 && z < 240) d = Math.min(d, fuhaiWater(x, z));
   for (let i = 0; i < L.CANALS.length; i++) {
     if (L.CANALS[i].regular || !inBB(x, z, CANAL_BB[i])) continue;
@@ -265,7 +258,7 @@ function waterCore(x, z) {
     if (Math.abs(x - cx) < rx + 40 && Math.abs(z - cz) < rz + 40) d = Math.min(d, sdEllipse(x, z, cx, cz, rx, rz));
   }
   if (x > 1240 && x < 2120 && z > -440 && z < 250) d = Math.min(d, changchunWater(x, z));
-  if (x > 1180 && x < 2180 && z > 340 && z < 1050) d = Math.min(d, qichunWater(x, z));
+  if (x > 950 && x < 2180 && z > 300 && z < 1120) d = Math.min(d, qichunWater(x, z));
   return d;
 }
 
@@ -408,10 +401,9 @@ function hillsPart(x, z, kind) {
 function smax0(a, b, k) { return -smin(-a, -b, k); }
 
 // ------------------------------------------------------------ 园外远景
-// 园区外轮廓（圆明、长春、绮春三园合成的矩形并集）的有符号距离
+// 仅对外轮廓求距离，避免分区共边出现园外林带。
 export function gardenSD(x, z) {
-  // 长春园北界外扩到 z ≈ -780（terrain r2：西洋楼 r2 校正后黄花阵北缘到 z ≈ -716，园墙与林带要包住它）
-  return Math.min(sdRoundRect(x, z, 275, -25, 925, 675, 40), sdRoundRect(x, z, 1675, 135, 475, 915, 40));
+  return sdPolygon(x, z, OUTLINE);
 }
 
 const nEdge = new Simplex(2107);

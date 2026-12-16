@@ -88,7 +88,7 @@ function hallBody(o) {
     let st = pf.steps;
     const sw = Math.min(b0 + 0.6, W);
     if (typeof st === 'string') st = st === 'none' ? [] : st === 'both' ? [{ side: 'front', width: sw }, { side: 'back', width: sw }] : st === 'all' ? [{ side: 'front', width: sw }, { side: 'back', width: sw }, { side: 'left', width: Math.min(2.4, D * 0.5) }, { side: 'right', width: Math.min(2.4, D * 0.5) }] : [{ side: 'front', width: sw }];
-    platform(kit, { x0: -px, x1: px, z0: -pz, z1: pz, h: yP, material: pf.material, balustrade: pf.balustrade, sumeru: pf.sumeru, steps: st, detail: det, lod });
+    platform(kit, { x0: -px, x1: px, z0: o.attachedRear ? -D / 2 + o.attachedRear : -pz, z1: pz, h: yP, material: pf.material, balustrade: pf.balustrade, sumeru: pf.sumeru, steps: st, detail: det, lod });
   }
   const zF = D / 2, zB = -D / 2;
   const slots = { plaque: [], lion: [], urn: [], lantern: [] };
@@ -100,7 +100,7 @@ function hallBody(o) {
   const inset = tiers === 2 ? (o.porch ?? clamp(D * 0.18, 1.6, 3.2)) : 0;
   const frame1 = buildFrame(kit, {
     xs, zF, zB, yP, H, r, dg, paint, colColor, det, rng, lod,
-    sides: true, b0, W, D,
+    sides: true, b0, W, D, sharedBack: !!o.attachedRear,
   });
   let roofInfo;
   let upper = null; // 两层楼阁的上层信息
@@ -203,7 +203,9 @@ function hallBody(o) {
     fill(xsFac[i], xsFac[i + 1], zFac, kind, isMid, 1);
     let kb = doors.back;
     if (kb === 'mixed') kb = isMid ? 'doors' : 'windows';
-    fill(xsFac[i], xsFac[i + 1], zBac, kb, isMid, -1);
+    // 抱厦接入处保留主殿后檐柱，不再用隔扇封住共享的三间。
+    if (!o.rearOpenBays || Math.abs(i-(xsFac.length-2)/2)>=o.rearOpenBays/2)
+      fill(xsFac[i], xsFac[i + 1], zBac, kb, isMid, -1);
   }
   // 两山
   if (doors.sides !== 'none') {
@@ -287,7 +289,7 @@ export function buildFrame(kit, f) {
   const dk = f.dk ?? (dg === 'sandou' ? clamp(H / 60, 0.06, 0.1) : clamp(Math.max(H / 44, (f.b0 || 0) / 62), 0.075, 0.15));
   // 柱位：前后檐 + 两山
   const ring = [];
-  for (const x of xs) { ring.push([x, zF]); ring.push([x, zB]); }
+  for (const x of xs) { ring.push([x, zF]); if (!f.sharedBack) ring.push([x, zB]); }
   const nz = Math.max(1, Math.round(D / 4.5));
   for (let k = 1; k < nz; k++) { const z = lerp(zF, zB, k / nz); ring.push([xs[0], z]); ring.push([xs[xs.length - 1], z]); }
   if (!f.upperOnly) for (const [x, z] of ring) column(kit, x, z, yP, H, r, { color: colColor, detail: det, base: !f.noBase });

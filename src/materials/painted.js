@@ -960,8 +960,17 @@ const COLOR = /* glsl */ `
 const NORMAL_CLOSE = NORMAL.replace('smoothstep(12.0, 45.0,', 'smoothstep(30.0, 90.0,');
 const COLOR_CLOSE = COLOR + /* glsl */ `
   {
-    float gold = texture2D(roughnessMap, vRoughnessMapUv).b;
+    vec4 pigment = texture2D(roughnessMap, vRoughnessMapUv);
+    float gold = pigment.b;
     float near = 1.0 - smoothstep(8.0, 40.0, length(cameraPosition - cgP));
+    // 只在沥粉线脚的低侧收暗，贴金随凸起提亮；不烘入固定方向的阴影。
+    vec2 texel = 1.0 / vec2(textureSize(roughnessMap, 0));
+    vec2 uv = vRoughnessMapUv;
+    float surround = (texture2D(roughnessMap, uv + texel.xy).r + texture2D(roughnessMap, uv - texel.xy).r
+                    + texture2D(roughnessMap, uv + vec2(texel.x, -texel.y)).r
+                    + texture2D(roughnessMap, uv + vec2(-texel.x, texel.y)).r) * 0.25;
+    float foot = max(0.0, surround - pigment.r);
+    diffuseColor.rgb *= 1.0 + near * (0.12 * gold * pigment.r - 0.52 * foot - 0.09 * max(0.0, -cgN.y));
     vec2 vo = cgVoronoi3(cgP * 55.0);
     float region = smoothstep(0.74, 0.9, cgN4(cgP * 2.3 + 11.0).x);
     float cid = cgHash13(floor(cgP * 27.5) + 0.71);

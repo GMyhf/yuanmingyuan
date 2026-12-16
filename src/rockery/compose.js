@@ -149,7 +149,8 @@ function dressedRevetment(batch, rng, total, len, at, o, fp, bottom, face) {
  */
 export function shoreCluster(batch, rng, x, z, o) {
   const fp = [];
-  const n = rng.int(1, 4);
+  const n = o.fan ? rng.int(3,6) : rng.int(1, 4);
+  const side = o.fan ? rng.sign() : 1;
   const [nx, nz] = o.toWater(x, z);
   const lod = o.lod(x, z);
   for (let i = 0; i < n; i++) {
@@ -159,7 +160,8 @@ export function shoreCluster(batch, rng, x, z, o) {
     const sz = (i === 0 ? rng.range(0.9, 1.7) : rng.range(0.4, 1.0)) * (o.scale ?? 1);
     // r5：点石多偏岸上（off > 0 向水里），只有少数探进浅水；水中的石块坐在湖底、露出水面足够高，
     // 不再是"漂在水面上的一小团"
-    const along = rng.range(-1.6, 1.6), off = rng.range(-1.6, 0.5);
+    const along = o.fan ? side*i*.68+rng.range(-.25,.25) : rng.range(-1.6,1.6);
+    const off = o.fan ? -.95+i*.24+rng.range(-.35,.35) : rng.range(-1.6,.5);
     let px = x + nz * along + nx * off, pz = z - nx * along + nz * off;
     let g = o.ground(px, pz);
     const b = batch.box(set, v);
@@ -170,6 +172,7 @@ export function shoreCluster(batch, rng, x, z, o) {
       for (let t = 0; t < 6 && g < -0.25; t++) { px -= nx * 0.5; pz -= nz * 0.5; g = o.ground(px, pz); }
       if (g < -0.25) continue;
     }
+    if (o.clear && !o.clear(px,pz,sz*.7)) continue;
     // 岸上埋 35–45%（水线附近埋得更深，像从坡里长出来）；水中坐底再埋 20%
     const bury = g >= 0 ? (g < 0.6 ? rng.range(0.4, 0.5) : rng.range(0.3, 0.4)) : 0.2;
     const y = g - bury * h;

@@ -189,5 +189,5 @@ export function closeStats() {
   let tris = 0;
   for (const e of ENTRIES) e.node.traverse((m) => { if (m.isMesh) tris += m.geometry.index ? m.geometry.index.count / 3 : 0; });
   for (const s of SINGLES) s.node.traverse((m) => { if (m.isMesh) tris += m.geometry.index ? m.geometry.index.count / 3 : 0; });
-  return { entries: ENTRIES.length + SINGLES.length, tris };
+  return { entries: ENTRIES.length + SINGLES.length, tris, active: [...ENTRIES, ...SINGLES].filter(e => e.node.visible).length };
 }

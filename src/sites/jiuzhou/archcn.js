@@ -48,7 +48,7 @@ export function hallCN(s, { rng, detail, lod }) {
   if (leafPattern === undefined && !(s.storeys > 1) && rng && typeof rng.random === 'function') leafPattern = [0, 1, 2, 0][Math.floor(rng.random() * 4)];
   const g = ARCH.buildHall({
     name: s.name || 'hall',
-    bays: half,
+    bays: half, rearOpenBays:s.rearOpenBays, attachedRear:s.attachedRear, platformExtra:s.platformExtra,
     depth: s.d,
     columnHeight: s.colH,
     porch: s.porch ?? 0,

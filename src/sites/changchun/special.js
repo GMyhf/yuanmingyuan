@@ -1,6 +1,8 @@
-// 长春园特殊构筑：海岳开襟（湖心圆岛上的两层圆形石台 + 三层楼阁）与法慧寺多宝琉璃塔。
+// 长春园特殊构筑：海岳开襟（两层圆台、四出轩正楼和有证据分层的亭廊方案）与法慧寺多宝琉璃塔。
 // 归属：changchun 代理。几何写入园共享的 ARCH.Kit（按材质合并）；楼阁、牌楼、亭用 arch-cn。
 import * as THREE from 'three';
+import {HAIYUE} from '../../world/calibration.js';
+import {buildHaiyueTower} from './haiyue.js';
 import { box, cylinder, disk } from '../../arch-cn/geom.js';
 import { balustrade } from '../../arch-cn/parts.js';
 
@@ -46,51 +48,37 @@ function roundTerrace(kit, cx, cz, r, y0, y1, o = {}) {
   }
 }
 
-/**
- * 海岳开襟：湖心圆岛，两层圆台（下台 r≈40、上台 r≈26），上台正中三层楼阁（青瑶榭），
- * 下台四向牌楼、四隅配殿，上台四隅六角亭。
- */
+/** V13.2：形制与工作尺寸分层登记，见 world/calibration.js 与 refs/V132.md。 */
 export function haiyueKaijin(S, o = {}) {
-  const kit = S.kit;
-  const [cx, cz] = S.w(0, 0);
-  const g0 = S.y0 - 0.1;
-  const r1 = o.r1 ?? 39, r2 = o.r2 ?? 25;
-  const y1 = g0 + 1.5, y2 = y1 + 1.8;
-  roundTerrace(kit, cx, cz, r1, g0 - 1.8, y1, { detail: S.detail, stepW: 6, ground: g0 });
-  roundTerrace(kit, cx, cz, r2, y1 - 0.4, y2, { detail: S.detail, stepW: 5, wall: 'marble', ground: y1 });
-  S.engine.footprints.addCircle(cx, cz, r1 + 1.5, 'changchun-court');
-  // 上台：三层楼阁
-  S.tower(0, 0, 'S', {
-    storeys: 3, bays: [4.4, 3.8], depth: 12.4, heights: [4.2, 3.4, 3.0], roof: 'xieshan', tiles: 'yellow_green_edge',
-    dougong: 'wucai', painting: 'hexi', lower: 'gallery', gallery: 1.8, setback: [1.2, 0.6],
-    balcony: { style: 'xunzhang', frame: 'red', lattice: 'green' },
-    platform: { height: 0.6, material: 'marble', steps: 'all' },
-  }, { y: y2, slots: true, text: '青瑶榭', name: '海岳开襟' });
-  // 上台四隅六角亭
-  for (let q = 0; q < 4; q++) {
-    const a = Math.PI / 4 + q * Math.PI / 2, rr = r2 - 5.2;
-    S.pav(Math.cos(a) * rr, Math.sin(a) * rr, 'S', { shape: 'hex', size: 4.6, columnHeight: 3.0, tiles: 'yellow_green_edge', painting: 'xuanzi', platform: { height: 0.3, material: 'marble', steps: 1 } }, { y: y2 });
+  const C=HAIYUE,kit=S.kit,[cx,cz]=S.w(0,0),g0=S.y0-.1;
+  const r1=C.lowerRadius,r2=C.upperRadius,y1=g0+C.terraceRises[0],y2=y1+C.terraceRises[1];
+  roundTerrace(kit,cx,cz,r1,g0-1.8,y1,{detail:S.detail,stepW:5,ground:g0,segs:96});
+  roundTerrace(kit,cx,cz,r2,y1-.4,y2,{detail:S.detail,stepW:4,wall:'marble',ground:y1,segs:96});
+  S.engine.footprints.addCircle(cx,cz,r1+1.5,'changchun-court');
+  const main=buildHaiyueTower();
+  S._place(main,0,0,'S',{y:y2,name:'海岳开襟正楼',kind:'cross-tower',near:true,spec:{storeys:3,plan:'四出轩',roof:'十字脊',workingEnvelope:15.4,measured:false}});
+  // 乾隆分期的两座三间重檐穿堂配殿，替换旧四座对角通用配房。
+  for(const sign of [-1,1])S.hall(0,sign*C.annexZ,sign<0?'S':'N',{
+    n:3,bw:3.8,depth:7.6,roof:'xieshan',tiers:2,tiles:'yellow_green_edge',dougong:'sandou',painting:'hexi',
+    doors:{front:'open',back:'open',sides:'windows'},platform:{height:.35,material:'bluestone',steps:'both'}
+  },{y:y2,name:sign<0?'海岳北穿堂':'海岳南穿堂',near:true});
+  const pavilionPoints=[],corridors=[];
+  // 亭的位置属于研究方案推测；每段弧廊按九个柱间离散，保留东西视线缺口。
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    const x=sx*C.corridorRadius*Math.sin(C.pavilionAngle),z=sz*C.corridorRadius*Math.cos(C.pavilionAngle);
+    pavilionPoints.push([x,z]);
+    S.pav(x,z,'S',{shape:'square',size:C.pavilionSize,tiers:2,columnHeight:3,tiles:'yellow_green_edge',painting:'hexi',platform:{height:.3,material:'bluestone',steps:1}}, {y:y2,name:'海岳重檐方亭'});
+    const points=Array.from({length:C.corridorBays+1},(_,i)=>{const a=C.corridorStart+(C.corridorEnd-C.corridorStart)*i/C.corridorBays;return [sx*C.corridorRadius*Math.sin(a),sz*C.corridorRadius*Math.cos(a)];});
+    corridors.push(points);
+    S.corridor(points,{y:y2,width:2.2,height:2.55,bay:2.1,wall:'none',seats:'both',tiles:'yellow_green_edge',painting:'hexi'});
   }
-  // 下台：四向牌楼（面向台外）、四隅配殿（面向台外）
-  const faces = ['S', 'E', 'N', 'W'];
-  const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-  for (let q = 0; q < 4; q++) {
-    const [dx, dz] = dirs[q];
-    S.paifang(dx * (r1 - 6), dz * (r1 - 6), faces[q], { bays: 3, width: 4.4, sideWidth: 3.2, height: 6.6, tiles: 'yellow', painting: 'hexi' }, { y: y1 });
-  }
-  for (let q = 0; q < 4; q++) {
-    const a = Math.PI / 4 + q * Math.PI / 2, rr = (r1 + r2) / 2 + 0.5;
-    const lx = Math.cos(a) * rr, lz = Math.sin(a) * rr;
-    // 朝外：局部方向 (lx, lz) 的罗盘相对角
-    const rel = -(Math.atan2(lx, lz) * 180) / Math.PI;
-    S.hall(lx, lz, rel, { n: 3, bw: 3.4, depth: 6, roof: 'juanpeng_xieshan', tiles: { field: 'green', edge: 'yellow' }, painting: 'xuanzi', doors: { front: 'doors', back: 'windows', sides: 'windows' }, platform: { height: 0.4, material: 'marble', steps: 'front' } }, { y: y1 });
-  }
-  // 岛岸垂柳、台下点石
-  for (let q = 0; q < 6; q++) {
-    const a = 0.4 + q * (Math.PI / 3);
-    S.tree(Math.cos(a) * (r1 + 4), Math.sin(a) * (r1 + 4), q % 2 ? 'willow' : 'pine', q % 2 ? 11 : 9);
-  }
-  return { y1, y2 };
+  const dirs=[[0,1,'S'],[1,0,'E'],[0,-1,'N'],[-1,0,'W']];
+  for(const [dx,dz,face] of dirs)S.paifang(dx*C.paifangRadius,dz*C.paifangRadius,face,{bays:3,width:3.8,sideWidth:3.2,height:6.2,tiles:'yellow',painting:'hexi'},{y:y1,name:'海岳码头牌楼'});
+  // 树位为美术布置，数量仅作为文献描述的工作参考；四向通道留空。
+  for(let q=0;q<24;q++){const a=(q+.5)*Math.PI*2/24;S.tree(Math.cos(a)*43,Math.sin(a)*43,'baipi',8.5);}
+  S.engine.registry.haiyueCalibration={...C,center:[cx,cz],levels:[y1,y2],pavilions:pavilionPoints,corridors,
+    counts:{main:1,annexes:2,pavilions:4,corridors:4,paifang:4},hypothesis:'亭廊位置与细部为标注的研究方案；尺度非1790实测'};
+  return {y1,y2};
 }
 
 /**

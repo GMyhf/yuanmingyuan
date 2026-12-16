@@ -1,3 +1,4 @@
+import { bankHabitat } from '../world/bankHabitat.js';
 // 叠石的全园布置：沿岸线的青石驳岸与湖岸点石、土山上的黄石石面/山洞/蹬道、峰石林、景区推送的孤赏石挂点。
 // 归属：rockery。只读 heightfield / layout / shots；避让 engine.footprints 中别人的占地，并登记自己的占地。
 import * as HF from '../world/heightfield.js';
@@ -176,7 +177,7 @@ export function buildWorldRockery(engine, batch) {
   const lodHi = 170;
   const lod = (x, z) => { const d = camDist(x, 1, z); return d < lodHi ? 0 : d < 480 ? 1 : 2; };
   const ground = (x, z) => heightAt(x, z);
-  const info = { revetLength: 0, clusters: 0, bands: 0, peaks: 0, slots: 0 };
+  const info = { revetLength: 0, clusters: 0, ribs: 0, bands: 0, peaks: 0, slots: 0 };
   const dens = engine.quality.density ?? 1;
 
   // ---------------- 1. 景区推送的孤赏石挂点（先放，优先级最高）
@@ -288,10 +289,31 @@ export function buildWorldRockery(engine, batch) {
       // 自然缓坡岸：疏密有致的点石（建筑附近、镜头近处更密）
       const near = (HF.padSD ? HF.padSD(x, z, 120) : 120) < 70;
       const cd = camDist(x, 1, z);
-      const p = (near ? 0.05 : 0.018) * (cd < 400 ? 1.6 : 1) * dens * (0.5 + r);
-      if (i - lastCluster > 6 && rng.chance(p)) {
-        reg(shoreCluster(batch, rng, x, z, { ground, toWater: toWaterFn, lod, kind: rng.chance(0.65) ? 'taihu' : 'mix' }));
-        lastCluster = i; info.clusters++;
+      if (i-lastCluster < 9) continue;
+      const [nx,nz] = toWaterFn(x,z);
+      const {stone} = bankHabitat(x,z,-nx,-nz);
+      const p = (.011+.078*stone) * (near || cd<400 ? 1.35 : 1) * dens;
+      if (!rng.chance(p)) continue;
+      // 石脊随岸弯折。先检查整段后退范围，给桥、道路和岸边院落留出净空。
+      const rib = [];
+      if (stone>.52) {
+        const count = rng.int(6,13);
+        for (let j=i;j<Math.min(i+count,pts.length);j++) {
+          const [u,v] = pts[j], [a,b] = toWaterFn(u,v);
+          if (revs[j]>.5 || occupied(engine,u-a*1.3,v-b*1.3,2.7)) break;
+          rib.push({x:u,z:v,nx:a,nz:b});
+        }
+      }
+      if (rib.length>=5) {
+        reg(yellowBand(batch,rng,rib,{ground,lod,tiers:stone>.82?2:1,trim:.65,
+          height:[.65,1.35],wide:1.4,sink:.28,setback:(t,r)=>t*.74+r.range(-.55,.05)}),'rockface');
+        info.ribs++;
+        lastCluster=i+rib.length-1;
+      } else lastCluster=i;
+      if (!occupied(engine,x,z,3.6)) {
+        reg(shoreCluster(batch,rng,x,z,{ground,toWater:toWaterFn,lod,kind:stone>.5?'huang':'taihu',
+          scale:rng.range(.8,1.5),fan:true,clear:(u,v,r)=>!occupied(engine,u,v,r)}));
+        info.clusters++;
       }
     }
     flush();
@@ -374,5 +396,6 @@ export function buildWorldRockery(engine, batch) {
       if (ok) reg(steps(batch, rng, path, { ground, lod: () => lodB }), 'rockery');
     }
   });
+  engine.registry.bankReview = {ribs:info.ribs,clusters:info.clusters};
   return info;
 }

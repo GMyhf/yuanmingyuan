@@ -1,7 +1,7 @@
 // 中式木构库：构件层。台基、踏跺垂带、望柱栏板、柱与柱础、彩画梁枋、雀替、斗拱、槅扇门窗、墙。
 // 全部写入 Kit（按材质分桶），局部坐标：y 向上，正面 +Z，单位米。
 import * as THREE from 'three';
-import { box, boxC, cylinder, lathe, extrudeXY, hexa, quadAway, lerp, clamp, MeshBuilder, sweep, surface } from './geom.js';
+import { stoneTread, box, boxC, cylinder, lathe, extrudeXY, hexa, quadAway, lerp, clamp, MeshBuilder, sweep, surface } from './geom.js';
 import { atlasRect, ATLAS } from '../materials/painted.js';
 
 export const PI = Math.PI;
@@ -175,7 +175,7 @@ export function steps(kit, o) {
   st.push(); st.apply(m);
   for (let i = 0; i < n; i++) {
     const y1 = h - i * rise, zf = (i + 1) * tread;
-    box(st, [-w / 2, y1 - rise - 0.02, i * tread - 0.02], [w / 2, y1, zf], { aux: [0.05, 0.9, 0.1, 3.0 + rise / 10], faces: { back: i === 0 ? false : true, bottom: false } });
+    stoneTread(st, w, y1 - rise - 0.02, y1, i * tread - 0.02, zf, i);
   }
   // 垂带：两侧斜石
   const cw = 0.42;

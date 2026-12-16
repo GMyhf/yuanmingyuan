@@ -5,7 +5,7 @@
 // 归属：jiuzhou。
 import * as THREE from 'three';
 import * as ARCH from '../../arch-cn/index.js';
-import { box, cylinder, lathe, extrudeXY, beamBetween } from '../../arch-cn/geom.js';
+import { stoneTread, box, cylinder, lathe, extrudeXY, beamBetween } from '../../arch-cn/geom.js';
 
 const PI = Math.PI;
 const AUX_PAVE = (dirt = 0) => [dirt, 0.2, 0.1, 1];
@@ -467,10 +467,11 @@ export class Ground {
     const rise = h / n;
     this.at(x, 0, z, rot, (mb) => {
       const st = mb('bluestone');
+      st.push(); st.rotateY(Math.PI);
       for (let i = 0; i < n; i++) {
-        const yt = top - i * rise;
-        box(st, [-w / 2, bottom - 0.3, -(i + 1) * run], [w / 2, yt, -i * run + (i === 0 ? 0 : 0.02)], { aux: [0.06, 0.85, 0.3, 0], faces: { bottom: false } });
+        stoneTread(st, w, bottom - 0.3, top - i * rise, i * run - (i ? 0.02 : 0), (i + 1) * run, i);
       }
+      st.pop();
       // 垂带：两侧斜置条石
       const L = n * run;
       for (const sx of [-1, 1]) {

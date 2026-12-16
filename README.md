@@ -1,5 +1,15 @@
 # 圆明园 · 二十景漫游
 
+**[V13.7 建筑近景与临水石作](docs/V137_CHANGES.md)** · [本机交互对照](out/v137/index.html) · [推演边界](refs/V137.md)
+
+**[V13.6 岸石、林带与桥头园路](docs/V136_CHANGES.md)** · [本机交互对照](out/v136/index.html) · [推演边界](refs/V136.md)
+
+**[V13.5 三园水系与岸线](docs/V135_CHANGES.md)** · [本机交互对照](out/v135/index.html) · [读图依据](refs/V135.md)
+
+**[V13.4 绮春园、九州中轴与福海](docs/V134_CHANGES.md)** · [本机同机位对照](out/v134/index.html) · [考证与推演](refs/V134.md)
+
+**[圆明园重建总计划](docs/PROJECT_PLAN.md) · [全园覆盖清单](docs/PROJECT_COVERAGE.md)**（2026-12-16）。[V13.2 海岳结构与正觉寺园墙关系](docs/V132_CHANGES.md)已完成工作平面和12张对照／诊断图；[V13.3 三园总图校准](docs/V133_CHANGES.md)已统一模型园界并完成首轮配准和二十景回归。[本地交互叠图](out/v133/index.html) · [史料与误差](refs/V133.md)。当前方案不等于原址实测复原。下列影片链接保留为历史交付记录。
+
 **[《水法遗影》Cycles 版 · 4K / 1080p 下载与制作脚本](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1)**。92.5 秒，24 fps，12 张 4K 关键画面合成推拉与叠化。残迹和长春书屋为艺术推演，详见[资料说明](refs/SOURCES.md)。
 
 **[下载 1080p MP4](https://github.com/GMyhf/yuanmingyuan/releases/download/tour-v1/yuanmingyuan-tour-1080p.mp4) · [下载 4K MP4](https://github.com/GMyhf/yuanmingyuan/releases/download/tour-v1/yuanmingyuan-tour-4k.mp4) · [字幕与发布说明](https://github.com/GMyhf/yuanmingyuan/releases/tag/tour-v1)**
@@ -14,10 +24,9 @@
 
 导览形式参考 [yuanyang749 的《圆明三园·画中行》](https://github.com/yuanyang749/yuanmingyuan)。这里的二十景来自本项目的实时三维机位，编号与参考影片的章节独立。
 
-The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js. Zero assets.
+The Old Summer Palace (Yuanmingyuan) reconstructed with three.js and an offline Cycles pipeline.
 
-用 three.js 以纯代码程序化重建鼎盛时期（乾隆年间）的圆明园：没有任何外部模型、贴图或素材，
-每一座殿宇、每一片琉璃瓦、每一棵柳树和每一道喷泉都由代码生成。`views/` 是从场景导出的预览，不参与三维建模。
+实时 three.js 场景以程序化方式重建乾隆时期的圆明园，早期版本以代码生成建筑、植物和水效。后续离线 Cycles 制作已加入外部模型、贴图与局部流体缓存，取材与使用边界见 [V12 资料说明](refs/V12.md)。`views/` 是既有场景预览，不参与三维建模，也不代表最新离线样片。
 
 ## 内容（建设中）
 

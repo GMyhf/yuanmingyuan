@@ -5,7 +5,7 @@
 //   - 成片 lockLod：整段任一采样机位进入范围就用精模（engine.onLodLock）。
 // 不调用 engine.rng（不动任何随机序列）、不登记占地与挂点（原版已登记）。
 // 精模内容：
-//   踏跺——每级由 1.3–2.4 m 的条石拼成（1 cm 灰缝），前沿圆角（中部磨得更圆），踏面中部磨低约 1.2 cm，
+//   踏跺——每级由 约 1.85 m 的条石拼成（6 mm 灰缝），前沿圆角（中部磨得更圆），踏面中部磨低约 1.2 cm，
 //     前沿沿长度方向随机磕缺（几何内凹 0.5–2 cm）；aux.w = 9 + 磨损量 交给 marbleNear 做磨亮。
 //   垂带——带倒角的斜条石。
 //   栏杆——望柱倒角、莲瓣石榴头（12 瓣）；栏板地栿倒角、华板起框与盒子心、寻杖圆角、净瓶改车旋瓶身加荷叶托；
@@ -73,7 +73,7 @@ export function nearStairs(mb, x, z, rotY, w, yTop, yBot, o = {}) {
   const r = h / n, tread = o.tread ?? 0.34;
   const seed = o.seed ?? 1;
   const du = o.step ?? 0.03;
-  const gap = 0.005;
+  const gap = 0.003;
   mb.push(); mb.translate(x, 0, z); mb.rotateY(rotY);
   for (let i = 0; i < n; i++) {
     const top = yTop - i * r;
@@ -81,8 +81,11 @@ export function nearStairs(mb, x, z, rotY, w, yTop, yBot, o = {}) {
     const yLow = i === n - 1 ? yBot - 0.4 : top - r - 0.05;
     // 沿宽度切成条石（错缝：每级的切点不同）
     const cuts = [-w / 2];
-    let xs = -w / 2 + (0.4 + 0.9 * hash3(seed, i, 7)) * (i % 2 ? 1 : 0.5);
-    for (let k = 0; xs < w / 2 - 0.5; k++) { cuts.push(xs); xs += 1.3 + 1.1 * hash3(seed, i, k + 11); }
+    const blocks = Math.max(1, Math.round(w / 1.85));
+    for (let k = 1; k < blocks; k++) {
+      const shift = (i % 2 ? 0.18 : -0.18) + 0.18 * (hash3(seed, i, k + 11) - 0.5);
+      cuts.push(w * ((k + shift) / blocks - 0.5));
+    }
     cuts.push(w / 2);
     for (let s = 0; s < cuts.length - 1; s++) {
       const xa = cuts[s] + (s > 0 ? gap : 0), xb = cuts[s + 1] - (s < cuts.length - 2 ? gap : 0);

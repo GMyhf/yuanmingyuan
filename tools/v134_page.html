@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>园墙、寝殿与水台 · 圆明园 V13.4</title>
+<style>
+body{max-width:1160px;margin:auto;padding:4vw;background:#f6f2e8;color:#173c35;font:16px/1.8 system-ui}
+h1,h2{font-family:Songti SC,serif;line-height:1.2}h1{font-size:clamp(33px,5vw,60px);margin:.45em 0}h2{margin-top:1.8em}
+a{color:#944123}img,svg,input{display:block;width:100%}input{accent-color:#9b4e27;margin:15px 0}select,button{font:inherit;color:inherit;border:1px solid #a89e87;background:#fffdf6;border-radius:4px;padding:5px 10px;cursor:pointer;max-width:100%}nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}small{color:#826244}#pair{position:relative;background:#183a33;aspect-ratio:16/9}#a{position:absolute;inset:0}#rule{position:absolute;top:0;bottom:0;width:2px;background:white}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px}#grid button{padding:0;overflow:hidden}#grid span{display:block;padding:6px}svg{background:#183a33;color:white}summary{cursor:pointer}</style>
+<small>圆明园 · V13.4　／　约 1790 年工作分期</small>
+<h1>园墙、寝殿与水台</h1><p>从正觉寺西边的一处转折，到后湖边的三间抱厦，再到方壶中亭的三跑石阶。十二组同机位对照，另附两张新视点与三张去植被检查图。</p>
+<nav id="bar"><select aria-label="选择机位" id="pick"></select><a id="old">左图 · V13.3</a><a id="new">右图 · V13.4</a><a id="hide">去植被核验</a></nav>
+<div id="pair"><img id="b" alt="修订后"><img id="a" alt="修订前"><div id="rule"></div></div>
+<input id="slider" aria-label="调节左图宽度" type="range"><p id="caption"></p><div id="grid"></div>
+<h2>绮春园 · 墙向西南折</h2>
+<svg viewBox="780 590 980 680" role="img" aria-label="正觉寺西侧园界工作折线">
+<g fill="#d6ebcf" font-size="23"><text x="820" y="645">北 ↑</text><text x="1160" y="820" font-size="42">绮春园</text>
+<path d="M898 650H1200V1050H1740" stroke="#dd907d" stroke-dasharray="10 8" fill="none" stroke-width="4"/>
+<polyline points="__PATH__" stroke="#f7d490" stroke-width="6" fill="none"/>
+<rect x="1282" y="1047.5" width="80" height="110" fill="#ac5735"/><text x="1375" y="1110">正觉寺</text>
+<text x="975" y="1070" transform="rotate(-25 975 1070)">约 309 模型米</text>
+<text x="820" y="1230">金色为新墙线　红色虚线为旧园界　折点待测</text>
+<path d="M1520 1200v10h100v-10" stroke="white" fill="none" stroke-width="3"/><text x="1510" y="1245">100 m</text></g></svg>
+<p>遗址调查支持寺西向西南延伸三百余米再折西。模型保留寺院位置，西段按工作坐标闭合。南侧角门与北侧通园口分开表达。按文献补钟鼓楼、两对五间配殿，最上楼试作九间。</p>
+<h2>九州 · 后殿面向后湖</h2><p>七间主体保留，后檐中三间向北接抱厦，借用原柱列。抱厦进深、台明和檐口高度是建模取值。第 6 图可查看主次屋面的接合。</p>
+<h2>福海 · 从门到水际</h2><p>蓬岛南门恢复三间柱网，正殿保留七间。方壶水中十字台南面补两跑侧阶，连同中央一跑分别开栏。两侧小亭的内侧踏跺改向水面。第 8 图天空仍有条纹。</p>
+<h2>检查图与回归</h2><img src="checks.jpg" alt="检查图与六景回归">
+<p>首行分别为 03、09、13 隐藏植被后的检查图。下两行是正式机位 2、3、4、5、12、16 的单采样检查。渲染设备不同也可能带来细微色差。</p>
+<a href="sources.md">研究来源和复原边界</a>　<a href="geometry.json">园墙坐标</a>　<a href="validation.json">逐帧验证</a>　<a href="manifest.json">文件校验</a>
+<script>
+const jobs=__JOBS__,el=id=>document.getElementById(id),s=el('slider'),pick=el('pick');
+const notes=['正觉寺仍位于园墙外，留意西侧折向和嘉庆方案移除后的湖岛。','前后两对配殿、钟鼓楼和最上楼的面宽可从此处对读。','树冠遮住通园处，可打开去植被图。','由前湖向北依次为圆明园殿、奉三无私和九州清晏。','北面观景空间向湖岸伸出。','北向抱厦接入七间后殿，主殿后阶移至抱厦前。','保留岛位及东、西北两座桥。','门面总宽未改，五间改为三间。','此处柳冠遮挡，去植被图可核实六角亭。','比较中亭与两侧方台的踏跺方向。','十字台正面三道阶梯与栏杆分别接合。','侧亭内侧阶梯现在朝向水面。','新增鸟瞰，可打开去植被图检查墙线。','山门两侧各留角门，门内左右为钟鼓楼。'];
+function slide(){el('a').style.clipPath='inset(0 '+(100-s.value)+'% 0 0)';el('rule').style.left=s.value+'%'}
+function show(k){const i=jobs[k].id;pick.selectedIndex=k;el('b').src=el('new').href='after/frames/'+i+'.png';
+ for(const id of ['a','old','slider','rule'])el(id).style.display=k<12?'':'none';
+ if(k<12)el('a').src=el('old').href='before/frames/'+i+'.png';
+ el('new').textContent=k<12?'右图 · V13.4':'新视点原图';
+ el('hide').hidden=!['03','09','13'].includes(i);el('hide').href='detail/frames/'+i+'.png';
+ el('caption').textContent=notes[k];s.value=50;slide()}
+jobs.forEach((j,k)=>{let t=j.id+'　'+j.name;pick.add(new Option(t,k));const btn=document.createElement('button');btn.innerHTML='<img loading="lazy" src="after/frames/'+j.id+'.png" alt=""><span>'+t+'</span>';btn.onclick=()=>{show(k);el('bar').scrollIntoView()};el('grid').append(btn)});
+pick.onchange=()=>show(pick.selectedIndex);s.oninput=slide;show(5);
+</script></html>

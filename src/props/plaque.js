@@ -6,7 +6,7 @@
 // 每块匾的文字不同 → 不做实例化，所有匾合并成两块网格（匾心 + 纹板、边框侧面），共 2 个 draw call。
 //   const P = buildPlaques(slots, rng)  → { group, count, tris }
 import * as THREE from 'three';
-import { proceduralMaterial, cached } from '../core/materials.js';
+import { proceduralMaterial } from '../core/materials.js';
 import { PB, M } from './geo.js';
 import { paint, C } from './mats.js';
 import { headingToRotY } from '../world/layout.js';
@@ -208,7 +208,7 @@ function fieldMaterial(tex) {
  * slots: [{pos, facing, size:[w,h]|number, text}]；返回 { group, count }
  * 匾背面贴在 slot.pos 处（arch-cn 的匾板前表面），向 facing 方向凸出 ~0.1 m。
  */
-export function buildPlaques(slots) {
+function buildPlaquePage(slots, offset) {
   const group = new THREE.Group();
   group.name = 'props-plaques';
   if (!slots.length) return { group, count: 0, tris: 0, texts: [] };
@@ -220,10 +220,12 @@ export function buildPlaques(slots) {
   drawFretBand(ctx, BAND_FRET);
   const cells = new Map();
   const texts = [];
-  const list = slots.slice(0, COLS * ROWS * 3);
+  const list = slots;
   const F = new PB(), Fr = new PB();
   const boards = []; // 第 7 轮：各边板的局部四角、uv、世界矩阵（近景浮雕用）
-  list.forEach((s, i) => {
+  const assignments = [];
+  list.forEach((s, localIndex) => {
+    const i = offset + localIndex;
     const text = plaqueText(s, i);
     texts.push(text);
     const style = (s.style) || (/正大光明|九州清晏|圆明园|大宫门|出入贤良|勤政|方壶|蓬岛|哕鸾|琼华|蕊珠/.test(text) ? 'blue' : (i % 3 === 1 ? 'black' : 'blue'));
@@ -233,7 +235,8 @@ export function buildPlaques(slots) {
       ci = cells.size; cells.set(key, ci);
       drawCell(ctx, (ci % COLS) * CW, Math.floor(ci / COLS) * CH, text, style, ci + 1);
     }
-    if (ci === undefined) ci = 0;
+    if (ci === undefined) throw new Error('匾额分页容量不一致');
+    assignments.push({ slot: i, text, style, cell: ci, page: offset / (COLS * ROWS) });
     let w, h;
     if (Array.isArray(s.size)) { w = s.size[0]; h = s.size[1]; } else { w = Math.max(0.8, s.size || 1.6); h = w * 0.36; }
     // 字多时加宽一点
@@ -303,13 +306,26 @@ export function buildPlaques(slots) {
   tex.anisotropy = 8;
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  const fieldMat = cached('props-plaque-field', () => fieldMaterial(tex));
+  const fieldMat = fieldMaterial(tex); // 每页独立纹理，不能复用上一页的材质缓存。
   const mf = new THREE.Mesh(F.build(), fieldMat);
   mf.name = 'props-plaque-field';
   const mr = new THREE.Mesh(Fr.build(), paint());
   mr.name = 'props-plaque-frame';
   for (const o of [mf, mr]) { o.castShadow = true; o.receiveShadow = true; group.add(o); }
-  return { group, count: list.length, tris: F.tris + Fr.tris, texts, canvas, boards, fieldMat };
+  return { group, count: list.length, tris: F.tris + Fr.tris, texts, canvas, boards, fieldMat, assignments };
+}
+
+/** 48格一页，按全部挂点分页；保留全局序号对应的文字与配色。 */
+export function buildPlaques(slots) {
+  const group = new THREE.Group(); group.name = 'props-plaques';
+  const pages = [];
+  for (let start = 0; start < slots.length; start += COLS * ROWS) {
+    const page = buildPlaquePage(slots.slice(start, start + COLS * ROWS), start);
+    pages.push(page); group.add(page.group);
+  }
+  return { group, pages, count: slots.length, tris: pages.reduce((n,p) => n+p.tris,0),
+    texts: pages.flatMap(p => p.texts), boards: pages.flatMap(p => p.boards),
+    assignments: pages.flatMap(p => p.assignments) };
 }
 
 /**
@@ -318,6 +334,17 @@ export function buildPlaques(slots) {
  * 返回 Mesh（默认隐藏，由调用方只在近景机位显示）或 null。
  */
 export function buildPlaqueRelief(P, filter) {
+  if (P.pages) {
+    const group = new THREE.Group(); group.name = 'props-plaque-relief';
+    let tris = 0;
+    for (const page of P.pages) {
+      const mesh = buildPlaqueRelief(page, filter);
+      if (mesh) { mesh.visible = true; group.add(mesh); tris += mesh.userData.tris; }
+    }
+    if (!group.children.length) return null;
+    group.visible = false; group.userData.tris = tris;
+    return group;
+  }
   const list = (P.boards || []).filter(filter);
   if (!list.length || !P.canvas) return null;
   // 高度图只算一次（多组浮雕共用；避免重复 getImageData 读回）

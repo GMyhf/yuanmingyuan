@@ -1,3 +1,4 @@
+import { approach, dryEnd } from '../../arch-cn/approach.js';
 // 九州景区布局：各院落的建筑位置/尺寸/屋顶/朝向，铺装、围墙、踏道、桥；登记 footprints 与 slots。
 // 局部坐标：每个景区以其锚点为原点、正面朝 +Z（heading 180 时 +Z = 南，+X = 东）。
 // 依据：《圆明园四十景图》（refs/ref1–3）、ART_BIBLE；尺度为近似值。归属：jiuzhou。
@@ -487,7 +488,12 @@ function jiuzhouQingyan(engine, M) {
   // 中轴三进：圆明园殿 → 奉三无私殿 → 九州清晏殿
   const h1 = S.bld(0, 40, 'S', { name: '圆明园', n: 5, mb: 4.2, dec: 0.9, d: 10, colH: 4.2, platH: 0.9, porch: 1.6, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true, steps: 'both' });
   const h2 = S.bld(0, 8, 'S', { name: '奉三无私', n: 7, mb: 4.3, dec: 0.92, d: 12, colH: 4.5, platH: 1.0, porch: 1.8, front: 'mixed', back: 'windows', roof: 'xieshan', juan: true, steps: 'both' });
-  const h3 = S.bld(0, -31, 'S', { name: '九州清晏', n: 7, mb: 4.4, dec: 0.92, d: 13, colH: 4.6, platH: 1.0, porch: 1.8, backPorch: 1.8, front: 'mixed', back: 'mixed', roof: 'xieshan', juan: true, steps: 'both', beasts: 0 });
+  const h3 = S.bld(0, -31, 'S', { name: '九州清晏', n: 7, mb: 4.4, dec: 0.92, d: 13, colH: 4.6, platH: 1.0, porch: 1.8, backPorch: 1.8, front: 'mixed', back: 'mixed', roof: 'xieshan', juan: true, steps: 'front', beasts: 0, rearOpenBays:3,platformExtra:1.5 });
+  // 早期七楹接三间后抱厦，北向观后湖。台明接缝退入主殿后廊，下屋面在主檐下收头。
+  const rear = S.bld(0,-40.5,'N',{name:'九州清晏后抱厦',n:3,mb:4.4,dec:.92,d:6,
+    colH:3.45,platH:1,porch:1.05,front:'mixed',back:'open',roof:'xieshan',juan:true,
+    steps:'front',beasts:0,plaque:false,apron:false,attachedRear:1.5});
+  S.engine.registry.jiuzhouAxis={hallBays:7,rearBays:3,backEdge: -40.5-rear.plat[1]};
   // 抄手游廊
   const e1 = h1.plat[0], e2 = h2.plat[0], e3 = h3.plat[0];
   for (const sx of [-1, 1]) {
@@ -532,7 +538,7 @@ function jiuzhouQingyan(engine, M) {
   }
   // 北面（后湖）临水平台：九州清晏殿后
   let zN = -40; while (zN > -75 && S.water(0, zN - 2) > 0.5) zN -= 1;
-  const zb = -31 - h3.plat[1];
+  const zb = -40.5 - rear.plat[1];
   if (zb - zN > 3) {
     S.pave(0, (zb + zN) / 2, 22, (zb - zN) / 2, { mode: 0, kerb: true });
     S.gd.stoneRail([[-22, 0.06, zN + 0.3], [-3, 0.06, zN + 0.3]]);
@@ -1011,11 +1017,19 @@ function bridgeAcross(engine, M, G, a, b, kind = 'arch', groups = []) {
   const ang = Math.atan2(b[0] - a[0], b[1] - a[1]);
   // 两端地面高度
   const ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
-  const L2 = wlen + 10;
+  const arch = kind === 'arch' && wlen < 24;
+  const width = arch ? 4.2 : 3.2;
+  let L2 = wlen + 10;
+  // 搜索线可能在水中截断；两端必须真的落在岸上，否则换下一条候选线。
+  if (waterSDF(cx - ux * L2 / 2, cz - uz * L2 / 2) <= 0 ||
+      waterSDF(cx + ux * L2 / 2, cz + uz * L2 / 2) <= 0) return false;
+  const endsDry = () => [-1,1].every(k=>dryEnd(cx+k*ux*L2/2,cz+k*uz*L2/2,ux,uz,width));
+  while (!endsDry() && L2 < wlen+18) L2 += 1;
+  if (!endsDry()) return false;
   const ya = heightAt(cx - ux * L2 / 2, cz - uz * L2 / 2), yb = heightAt(cx + ux * L2 / 2, cz + uz * L2 / 2);
-  const y0 = Math.max(Math.min(ya, yb), L.WATER_LEVEL + 0.6);
+  const y0 = Math.max(ya, yb, L.WATER_LEVEL + 0.9);
   G.frame(cx, y0, cz, ang);
-  if (kind === 'arch' && wlen < 24) {
+  if (arch) {
     const grp = ARCH.buildBridge({ type: 'arch1', span: L2, width: 4.2, waterY: L.WATER_LEVEL - y0, material: 'marble', ...lodFor(cx, cz, engine.quality.detail), rng: engine.rng('br' + cx) });
     // r6 补（director §8.1 镜头 2 第 3 条、§8.2：前湖岸边的汉白玉拱桥桥栏过曝）：旧白做旧，反照率压到 ≤ 0.6
     ageMarble(grp, 0.6);
@@ -1029,7 +1043,39 @@ function bridgeAcross(engine, M, G, a, b, kind = 'arch', groups = []) {
     grp.position.set(cx, y0, cz); grp.rotation.y = Math.atan2(-uz, ux);
     groups.push(grp);
   }
-  engine.footprints.addPath([[cx - ux * L2 / 2, cz - uz * L2 / 2], [cx + ux * L2 / 2, cz + uz * L2 / 2]], 2.6, 'bridge');
+  const ends = [-1,1].map(k=>[cx+k*ux*L2/2,cz+k*uz*L2/2]);
+  engine.footprints.addPath(ends,2.6,'bridge');
+  const deck = y0 + (arch ? 0 : Math.max(.3,1.1-(y0-L.WATER_LEVEL)));
+  (engine.registry.ringCrossings ||= []).push({ends,width,deck});
+  if (cz < 200) {
+    // 岛间桥以短条石散水接地，避免平桥石板下露出一道空隙。
+    for (const [i,[x,z]] of ends.entries()) {
+      const k = i ? 1 : -1;
+      const to = [x+k*ux*3.4,z+k*uz*3.4];
+      if (dryEnd(...to,ux,uz,width)) {
+        approach(engine,groups,'岛际桥'+engine.registry.ringCrossings.length+'-'+i,[x,z],deck,width-.5,[to],'slab');
+      }
+    }
+  }
+  if (Math.abs(cx) === 105 && cz > 220) {
+    const [south,north] = ends;
+    if (cx < 0) {
+      approach(engine,groups,'前湖西桥北',north,deck,2.5,[[-105,227],[-102,224],[-97,222]]);
+      const fork = engine.registry.ringCrossings.find(b=>b.ends[0][0]===-118);
+      if (fork) {
+        const [x,z] = fork.ends[0];
+        approach(engine,groups,'前湖西桥南',south,deck,2.5,[[-105,265],[-108,267],[-113,264],[x,264],[x,z-3]]);
+      }
+    } else {
+      approach(engine,groups,'前湖东桥北',north,deck,2.5,[[105,229],[102,223],[92,218],[80,214]]);
+      approach(engine,groups,'前湖东桥南',south,deck,2.5,[[105,267],[111,271],[119,270],[127,264],[133,255],[140,250.54]]);
+    }
+  }
+  if (cx === -118 && cz > 270) {
+    const [a,b] = ends;
+    approach(engine,groups,'西汊北堍',a,deck,2.5,[[-118,a[1]-3]]);
+    approach(engine,groups,'西汊南堍',b,deck,2.5,[[-118,b[1]+3],[-123,300],[-130,295.99]]);
+  }
   return true;
 }
 
@@ -1042,6 +1088,11 @@ function bridges(engine, M) {
   const order = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   for (let k = 0; k < order.length; k++) {
     if (order[k] === 5 || order[k] === 6) continue; // 5–6、6–7 之间由上下天光曲桥连通
+    // 坦坦荡荡至茹古涵今：旧斜跨切过岬尖，沿同一支汊向西移至两岸较平处。
+    if (order[k]===8 && bridgeAcross(engine,M,G,[-159,83],[-159,48],'flat',groups)) {
+      n++;
+      continue;
+    }
     const A1 = isl.find((s) => s.id === order[k]), B1 = isl.find((s) => s.id === order[(k + 1) % order.length]);
     let b0 = A1.bearing, b1 = B1.bearing;
     let d = ((b1 - b0 + 540) % 360) - 180;
@@ -1053,6 +1104,8 @@ function bridges(engine, M) {
       if (bridgeAcross(engine, M, G, p0, p1, (k % 2) ? 'flat' : 'arch', groups)) { n++; break; }
     }
   }
+  // 西桥南端是夹在两道水面之间的狭长陆地；补一段平桥接西岸土径（工作推演）。
+  if (bridgeAcross(engine,M,G,[-118,265],[-118,302],'flat',groups)) n++;
   // 正大光明 → 前湖东西两岸 → 九州清晏（前湖两侧的桥若有水道）
   for (const sx of [-1, 1]) {
     if (bridgeAcross(engine, M, G, [sx * 105, 262], [sx * 105, 232], 'arch', groups)) n++;

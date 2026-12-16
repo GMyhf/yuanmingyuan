@@ -7,7 +7,21 @@ v104='--v104' in sys.argv
 motion112='--v112-motion' in sys.argv
 stag122='--v122-stag' in sys.argv
 muzzle='--v1215-muzzle' in sys.argv
-v1215=muzzle or '--v1215' in sys.argv
+control1221='--v1221-control' in sys.argv
+v1221=control1221 or '--v1221' in sys.argv
+narrow1220='--v1220-radius10' in sys.argv
+v1220=narrow1220 or '--v1220' in sys.argv
+previewc1219='--v1219-c-preview' in sys.argv
+preview1219=previewc1219 or '--v1219-preview' in sys.argv
+v1219=v1221 or v1220 or preview1219 or '--v1219' in sys.argv
+still1218='--v1218-still' in sys.argv
+v1218=v1219 or still1218 or '--v1218' in sys.argv
+still1217='--v1217-still' in sys.argv
+final1217='--v1217-final' in sys.argv
+v1217=v1218 or still1217 or final1217 or '--v1217' in sys.argv
+final1216='--v1216-final' in sys.argv
+v1216=v1217 or final1216 or '--v1216' in sys.argv
+v1215=v1216 or muzzle or '--v1215' in sys.argv
 v1214=v1215 or '--v1214' in sys.argv
 v1213=v1214 or '--v1213' in sys.argv
 v1212=v1213 or '--v1212' in sys.argv
@@ -50,10 +64,15 @@ v92=v10 or '--v92' in sys.argv
 v91=v92 or boat or '--v91' in sys.argv
 v9=v91 or '--v9' in sys.argv
 film=v9 or '--film' in sys.argv
-root=Path('out/v1215-muzzle' if muzzle else 'out/v1215' if v1215 else 'out/v1214' if v1214 else 'out/v1213' if v1213 else 'out/v1212' if v1212 else 'out/v1211' if v1211 else 'out/v1210' if v1210 else 'out/v129-water' if contact else 'out/v129' if v129 else 'out/v128' if v128 else 'out/v127' if v127 else 'out/v126' if v126 else 'out/v125' if v125 else 'out/v124' if v124 else 'out/v123' if v123 else 'out/v122-stag' if stag122 else 'out/v122' if v122 else 'out/v121' if v121 else 'out/v112-motion' if motion112 else 'out/v112' if v112 else 'out/v111-lawn' if lawn else 'out/v111-motion' if motion111 else 'out/v111' if v111 else 'out/v11-plants' if plants11 else 'out/v11-motion' if motion11 else 'out/v11' if v11 else 'out/v109-motion' if motion109 else 'out/v109' if v109 else 'out/v108-motion' if motion108 else 'out/v108' if v108 else 'out/v107-motion' if motion107 else 'out/v107' if v107 else 'out/v106-motion' if motion106 else 'out/v106' if v106 else 'out/v105-motion' if motion105 else 'out/v105' if v105 else 'out/v104' if v104 else 'out/v103-motion' if motion103 else 'out/v103' if v103 else 'out/v102-motion' if motion102 else 'out/v102' if v102 else 'out/v101-final' if final101 else 'out/v101' if v101 else 'out/v10' if v10 else 'out/v92' if v92 else 'out/v91-boat' if boat else 'out/v91' if v91 else 'out/v9' if v9 else 'out/v83-film' if film else 'out/v83-reach' if '--reach' in sys.argv else 'out/v83-motion')
-width=3840 if v125 else 1280 if v124 or v104 or motion102 else 3840 if film else 1280
+root=Path('out/v1221-control' if control1221 else 'out/v1221' if v1221 else 'out/v1220-radius10' if narrow1220 else 'out/v1220' if v1220 else 'out/v1219-c-preview' if previewc1219 else 'out/v1219-a-preview' if preview1219 else 'out/v1219' if v1219 else 'out/v1218-still' if still1218 else 'out/v1218' if v1218 else 'out/v1217-still' if still1217 else 'out/v1217-final' if final1217 else 'out/v1217' if v1217 else 'out/v1216-final' if final1216 else 'out/v1216' if v1216 else 'out/v1215-muzzle' if muzzle else 'out/v1215' if v1215 else 'out/v1214' if v1214 else 'out/v1213' if v1213 else 'out/v1212' if v1212 else 'out/v1211' if v1211 else 'out/v1210' if v1210 else 'out/v129-water' if contact else 'out/v129' if v129 else 'out/v128' if v128 else 'out/v127' if v127 else 'out/v126' if v126 else 'out/v125' if v125 else 'out/v124' if v124 else 'out/v123' if v123 else 'out/v122-stag' if stag122 else 'out/v122' if v122 else 'out/v121' if v121 else 'out/v112-motion' if motion112 else 'out/v112' if v112 else 'out/v111-lawn' if lawn else 'out/v111-motion' if motion111 else 'out/v111' if v111 else 'out/v11-plants' if plants11 else 'out/v11-motion' if motion11 else 'out/v11' if v11 else 'out/v109-motion' if motion109 else 'out/v109' if v109 else 'out/v108-motion' if motion108 else 'out/v108' if v108 else 'out/v107-motion' if motion107 else 'out/v107' if v107 else 'out/v106-motion' if motion106 else 'out/v106' if v106 else 'out/v105-motion' if motion105 else 'out/v105' if v105 else 'out/v104' if v104 else 'out/v103-motion' if motion103 else 'out/v103' if v103 else 'out/v102-motion' if motion102 else 'out/v102' if v102 else 'out/v101-final' if final101 else 'out/v101' if v101 else 'out/v10' if v10 else 'out/v92' if v92 else 'out/v91-boat' if boat else 'out/v91' if v91 else 'out/v9' if v9 else 'out/v83-film' if film else 'out/v83-reach' if '--reach' in sys.argv else 'out/v83-motion')
+width=3840 if still1218 else 1280 if v1217 and not still1217 else 3840 if v125 else 1280 if v124 or v104 or motion102 else 3840 if film else 1280
 plan={9:range(108,336),8:range(210),17:range(210),13:range(210),16:range(210),92:range(210),5:range(210)} if film else {13:range(120,192),16:range(24,96)}
-if muzzle:plan={9:[345]}
+if v1220:plan={9:[307,323,339]}
+elif v1219:plan={9:[330,345] if preview1219 else range(300,348)}
+elif v1218:plan={9:[345] if still1218 else range(300,348)}
+elif v1217:plan={9:[345] if still1217 else range(300,348)}
+elif v1216:plan={9:[345,346,300]}
+elif muzzle:plan={9:[345]}
 elif v1215:plan={9:[300,344,345,346]}
 elif v1214:plan={9:[300,346,347,395]}
 elif v1213:plan={9:range(300,396)}
@@ -128,6 +147,12 @@ def launch(key,h,s):
     script='v104' if v104 else 'study' if s==92 else 'render'
     if v9:env+=' YMY_V9=1'
     if plants11:env+=' YMY_V11_PLANTS=1'
+    if v1221:env+=' YMY_FLOW_ROOT=out/v1221/'+('control' if control1221 else 'combo')
+    elif v1220:env+=' YMY_FLOW_ROOT=out/v1220/meshes/'+('radius-10' if narrow1220 else 'radius-12')
+    elif v1219:env+=' YMY_FLOW_ROOT=out/v1219/'+('c' if previewc1219 else 'a' if preview1219 else 'selected')
+    if v1218:env+=' YMY_V1218=1'
+    if v1217:env+=' YMY_V1217=1'
+    if v1216:env+=' YMY_V1216=1'
     if v1215:env+=' YMY_V1215=1'
     if v1214:env+=' YMY_V1214=1'
     if v1213:env+=' YMY_V1213=1'
@@ -161,7 +186,7 @@ def launch(key,h,s):
     if v92:env+=' YMY_V92=1'
     if v91:env+=' YMY_V91=1'
     src=str(root/'code') if v9 else 'tools'
-    cmd=f'{env} {hosts[h][2]} -u {src}/cycles-{script}.py {s} {width} {64 if v1214 else 20 if v1213 else 64 if v1212 else 128 if v126 else 20 if v125 else 12 if v124 else 20 if v104 else 10 if motion102 else 64 if v9 else 48 if film else 6} --queue'
+    cmd=f'{env} {hosts[h][2]} -u {src}/cycles-{script}.py {s} {width} {64 if still1217 or still1218 else 32 if v1217 else 64 if v1214 else 20 if v1213 else 64 if v1212 else 128 if v126 else 20 if v125 else 12 if v124 else 20 if v104 else 10 if motion102 else 64 if v9 else 48 if film else 6} --queue'
     if h=='sulab':
         cmd='sh -c '+shlex.quote('echo V83_PID $$; exec '+cmd)
     p=sp.Popen(command(h,cmd),stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,bufsize=1)
@@ -206,6 +231,11 @@ def gpu():
     if capacity<len(ordered):log('RAM guard: available GiB',round(free,1),'new slots',capacity)
     return ordered[:capacity]
 def mac(h):
+    if v1221:
+        baking=read(h, "sh -c 'pgrep -fl \"^[^ ]*/[B]lender .*v1221_bake.py\" || true'")
+        if baking.strip():
+            log(h,'V12.21 native solve active; render waits for memory/CPU release',baking.strip())
+            return False
     raw=read(h,r"""sh -c 'ioreg -r -c IOAccelerator | grep -oE "\"Device Utilization %\"=[0-9]+"; pgrep -fl "^[^ ]*[Pp]ython.*(tools|out/[^ ]+/code)/cycles-" || true'""")
     values=re.findall(r'Utilization %"=(\d+)',raw)
     log(h,raw.strip()[:280])
@@ -275,6 +305,7 @@ while pending or workers:
         p,s,f,stop,_=w
         if f is not None or p.stdin.closed:continue
         todo=sorted(b for a,b in pending if a==s)
+        if v1216 and not v1217:todo.sort(key=lambda n:(n!=345,n))
         if v1213 and not v1214 and todo:
             todo.sort(key=lambda n:(n<348,n))
             if k=='studio' and len(todo)<10 and sum(not a[3] and not a[0].stdin.closed for a in workers.values())>=5:

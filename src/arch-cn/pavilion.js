@@ -100,6 +100,17 @@ function pavilionBody(o) {
       }
       // 坐凳栏杆（入口除外：入口边 = 正对 +z 的那条，即 ang ≡ 0）
       const isEntrance = Math.abs(((ang % (2 * PI)) + 2 * PI) % (2 * PI)) < 1e-3 || (Math.abs(Math.abs(ang % (2 * PI)) - 2 * PI) < 1e-3);
+      if (isOuter && o.enclosed) {
+        // 有围护的八角亭：保留南向入口；不把未考证的内部佛像补作通用资产。
+        const wall = kit.mb('red'); wall.push(); wall.apply(m);
+        const left = -L / 2 + r, right = L / 2 - r;
+        if (isEntrance) {
+          const door = Math.min(1.6, L * .65) / 2;
+          box(wall, [left,y0,ap-.1], [-door,yC-bh,ap+.05]);
+          box(wall, [door,y0,ap-.1], [right,yC-bh,ap+.05]);
+        } else box(wall, [left,y0,ap-.1], [right,yC-bh,ap+.05]);
+        wall.pop();
+      }
       if (withSeats && !isEntrance && o.seats !== false) {
         const sr = atlasRect('railing', 1, 2);
         const ys = y0 + 0.45;

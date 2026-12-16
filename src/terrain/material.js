@@ -1,3 +1,4 @@
+import { OUTLINE } from '../world/boundary.js';
 // 地面材质：一个世界空间程序化着色器覆盖全部地形。
 //  园内：自然草地（大中小三级杂色、团块深浅、裸土斑、野花点）、湖滨土路、湿岸泥带、水下淤泥与水草、
 //        青石驳岸（陡面画条石砌筑，岸顶压一道青石压面）、建筑台地（夯土/修剪草地，铺装由各景区自己做）。
@@ -20,8 +21,21 @@ float tRough;
 vec3 tBump;
 
 // 园区外轮廓（与 heightfield.gardenSD 一致）
-float tRoundRect(vec2 p, vec2 c, vec2 h, float r){ vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
-float tGardenSD(vec2 p){ return min(tRoundRect(p, vec2(275.0, -25.0), vec2(925.0, 675.0), 40.0), tRoundRect(p, vec2(1675.0, 135.0), vec2(475.0, 915.0), 40.0)); }
+float tGardenSD(vec2 p) {
+  const vec2 ring[${OUTLINE.length}] = vec2[](${OUTLINE.map(([x,z])=>`vec2(${f2(x)},${f2(z)})`).join(',')});
+  float d2 = 1e20;
+  bool inside = false;
+  for(int i=0; i<${OUTLINE.length}; i++) {
+    vec2 a=ring[i], b=ring[(i+1)%${OUTLINE.length}], edge=b-a, q=p-a;
+    vec2 v=q-edge*clamp(dot(q,edge)/dot(edge,edge),0.0,1.0);
+    d2=min(d2,dot(v,v));
+    // 跨越扫描线时才计算交点，包括正觉寺西南斜段。
+    if ((a.y>p.y)!=(b.y>p.y)) {
+      if (p.x<a.x+edge.x*q.y/edge.y) inside=!inside;
+    }
+  }
+  return (inside ? -1.0 : 1.0)*sqrt(d2);
+}
 
 // 值噪声 fbm 的梯度（数值差分），用于法线扰动
 vec2 tGrad(vec2 p, int oct){

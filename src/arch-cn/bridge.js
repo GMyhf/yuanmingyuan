@@ -178,7 +178,7 @@ export function buildPavingPath(points, o = {}) {
       if (i > 0) acc += Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]);
       for (const off of [o0, o1]) {
         const x = S[i][0] + N[i][0] * off, z = S[i][1] + N[i][1] * off;
-        mb.v(x, hAt(x, z) + lift + dy, z, 0, 1, 0, off, acc, [0, 0, 0, key === 'bluestone' ? 5.12 : 1]);
+        mb.v(x, hAt(x, z) + lift + dy, z, 0, 1, 0, off, acc, [o.wear?.(x,z,off) ?? 0, 0, 0, key === 'bluestone' ? 5.12 : 1]);
       }
     }
     for (let i = 0; i < S.length - 1; i++) { const a = base + i * 2; mb.q(a, a + 1, a + 3, a + 2); }

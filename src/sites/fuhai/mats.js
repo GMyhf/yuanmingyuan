@@ -196,43 +196,52 @@ export function revetment() {
         vec2 f = vec2(fract(u / lenR) * lenR, fract(uv.y / h) * h);
         float d = min(min(f.x, lenR - f.x), min(f.y, h - f.y));
         return vec2(d, cgHash12(vec2(col, row)));
-      }`,
+      }
+      // 压面石跨越顶面、倒角与立面，仅沿岸分段，不按墙身高度切水平缝。
+      vec2 fhStone(vec2 uv){
+        if (vCgAux.z > 0.5) {
+          float u = uv.x / 1.38;
+          return vec2(abs(fract(u + 0.5) - 0.5) * 1.38, cgHash11(floor(u) + 17.0));
+        }
+        if (vCgAux.w < 0.5) return fhCourse(uv, 0.42, 1.25);
+        vec3 v = cgVoronoi2(uv * 2.6);
+        return vec2((v.y - v.x) * 0.22, v.z);
+      }
+      float fhWet;
+      float fhRelief;`,
     color: /* glsl */`
       vec2 uv = vec2(vCgAux.x, -vCgAux.y);
       float style = vCgAux.w;
-      vec2 c;
-      if (style < 0.5) c = fhCourse(uv, 0.42, 1.25);
-      else { vec3 v = cgVoronoi2(uv * 2.6); c = vec2((v.y - v.x) * 0.22, v.z); }
-      float joint = 1.0 - smoothstep(0.012, 0.035, c.x);
+      vec2 c = fhStone(uv);
+      float width = mix(0.033, 0.014, vCgAux.z);
+      float joint = 1.0 - smoothstep(width * 0.22, width, c.x);
+      fhRelief = smoothstep(0.0, width * 1.6, c.x) * width * 0.34;
       vec3 base = mix(vec3(0.17, 0.18, 0.18), vec3(0.25, 0.25, 0.24), c.y);
       if (style > 0.5) base = mix(vec3(0.17, 0.15, 0.12), vec3(0.27, 0.24, 0.19), c.y);
       float n = cgVfbm2(cgP.xz * 0.7 + cgP.y, 3);
       base *= 0.82 + 0.3 * n;
       if (vCgAux.z > 0.5) { base = mix(vec3(0.24, 0.245, 0.24), vec3(0.31, 0.31, 0.30), c.y) * (0.9 + 0.15 * n); joint *= 0.6; }
-      vec3 mortar = vec3(0.33, 0.33, 0.31);
+      vec3 mortar = vec3(0.115, 0.11, 0.096);
       if (style > 0.5) mortar = vec3(0.27, 0.265, 0.24);   // 第 6 轮：虎皮石灰缝压暗（岗上亭台帮在 4K 下读成浅色石墙）
       vec3 col = mix(base, mortar, joint * 0.85);
       // 水线附近：湿暗、藻绿；水下更暗
-      float wet = 1.0 - smoothstep(0.05, 0.45, cgP.y);
-      col = mix(col, col * vec3(0.45, 0.5, 0.42), wet * 0.8);
-      float algae = smoothstep(0.35, 0.0, abs(cgP.y - 0.08)) * (0.5 + 0.5 * cgVnoise2(cgP.xz * 2.0));
+      float tide = cgP.y - 0.13 * (n - 0.5) - 0.08 * joint;
+      fhWet = 1.0 - smoothstep(0.05, 0.45, tide);
+      col = mix(col, col * vec3(0.45, 0.5, 0.42), fhWet * 0.8);
+      float algae = (1.0 - smoothstep(0.0, 0.35, abs(tide - 0.08))) * (0.5 + 0.5 * cgVnoise2(cgP.xz * 2.0));
       col = mix(col, vec3(0.06, 0.09, 0.05), algae * 0.5);
       // 雨渍竖条
       float streak = cgVnoise2(vec2(vCgAux.x * 3.0, cgP.y * 0.3)) * smoothstep(0.0, 0.6, vCgAux.y);
       col *= 1.0 - 0.18 * streak * (1.0 - vCgAux.z);
       diffuseColor.rgb = col;`,
-    roughness: /* glsl */`roughnessFactor = mix(0.88, 0.45, 1.0 - smoothstep(0.0, 0.4, cgP.y));`,
+    roughness: /* glsl */`roughnessFactor = mix(0.88, 0.45, fhWet);`,
     normal: /* glsl */`
-      vec2 uv = vec2(vCgAux.x, -vCgAux.y);
-      float e = 0.02;
-      float s0, sx, sy;
-      if (vCgAux.w < 0.5) { s0 = fhCourse(uv, 0.42, 1.25).x; sx = fhCourse(uv + vec2(e, 0.0), 0.42, 1.25).x; sy = fhCourse(uv + vec2(0.0, e), 0.42, 1.25).x; }
-      else { vec3 a = cgVoronoi2(uv * 2.6); vec3 b = cgVoronoi2((uv + vec2(e, 0.0)) * 2.6); vec3 c = cgVoronoi2((uv + vec2(0.0, e)) * 2.6);
-             s0 = (a.y - a.x) * 0.22; sx = (b.y - b.x) * 0.22; sy = (c.y - c.x) * 0.22; }
-      float h0 = smoothstep(0.0, 0.05, s0), hx = smoothstep(0.0, 0.05, sx), hy = smoothstep(0.0, 0.05, sy);
-      vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), cgN) + 1e-4);
-      vec3 Bv = normalize(cross(cgN, T));
-      cgBump = -(T * (hx - h0) + Bv * (hy - h0)) / e * 0.025;`,
+      // 直接对石面高度求导，沿弯岸或朝上的压顶也能取得正确的坡向。
+      vec3 dx = dFdx(cgP), dy = dFdy(cgP);
+      vec3 tx = cross(dy, cgN), ty = cross(cgN, dx);
+      float det = dot(dx, tx);
+      cgBump = -sign(det) * (dFdx(fhRelief) * tx + dFdy(fhRelief) * ty) / max(abs(det), 1e-9);
+      cgBump *= 1.0 - smoothstep(0.025, 0.10, max(length(dx), length(dy)));`,
   }));
 }
 

@@ -1,5 +1,6 @@
 """Sculpture fittings in the local frame of each cast head."""
 import bpy
+import os
 import numpy as np
 from mathutils import Vector
 from opening_v2 import curves,material
@@ -65,7 +66,7 @@ def details(deer,pose,transform,metal):
         u=np.linspace(-1,1,39)
         for upper in (1,-1):
             p=eye+k*np.stack([s*(.010-.008*u-.004*u*u),upper*.008*(1-u*u)-.002*u,.016*u+.004],1)
-            paths.append((world(p),scale*k*(.001+(.0026 if upper>0 else .0013)*(1-u*u))))
+            paths.append((world(p),scale*k*(.001+((.0019 if upper>0 else .0007) if os.getenv('YMY_V1216') and not deer else (.0026 if upper>0 else .0013))*(1-u*u))))
         cast([s*.016,-.043,.221] if deer else [s*.011,.008,.181],
              np.array([.006,.004,.003])*k,dark,-s*.55)
         if not deer:

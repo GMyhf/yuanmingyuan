@@ -68,6 +68,8 @@ export function buildFanghu(engine, kit) {
   }
 
   // ---------------- 水中三亭（ref5：两级汉白玉台——下层十字/方形大台，上层方台承亭；各向踏跺带垂带栏杆）
+  // 四十景图中亭南面可辨三跑；宽度、间距按现有十四米台面推演。
+  const flights = [[-4.65,2.35],[0,3.6],[4.65,2.35]];
   const CP = [[-7, 76], [7, 76], [7, 82], [13, 82], [13, 96], [7, 96], [7, 102], [-7, 102], [-7, 96], [-13, 96], [-13, 82], [-7, 82]];
   terrace(kit, S.wp(CP), YF, -1.8, { xumi: true, paveKind: 6, rim: 0.55 });
   S.surface(CP, YF); S.fpPoly(CP, 'fuhai-terrace', 3);
@@ -75,7 +77,7 @@ export function buildFanghu(engine, kit) {
   {
     const ring = offsetPoly(CP, -0.3);
     const path = S.wp([...ring, ring[0]]);
-    balustrade(kit, splitAt(path, [[S.w(0, 61.8 + 14.2), 3.4], [S.w(12.7, 89), 2.5], [S.w(-12.7, 89), 2.5], [S.w(0, 101.7), 2.5]]), YF, { segments: true });
+    balustrade(kit, splitAt(path, [[S.w(0, 61.8 + 14.2), 3.4], [S.w(12.7, 89), 2.5], [S.w(-12.7, 89), 2.5], ...flights.map(([x,w])=>[S.w(x,101.7),w/2+.4])]), YF, { segments: true });
   }
   // 上层方台（第 6 轮 director r6 镜头 5 第 2 条：亭小台空 → 上层台 11.6 → 12.4 m（再大会压到十字台北臂的栏杆），亭面阔 7 → 9 m、柱高 3.8 → 4.8 m）
   const YU = YF + 0.85;
@@ -89,7 +91,8 @@ export function buildFanghu(engine, kit) {
   // 臂端踏跺：东、西、南三向，南臂另加两侧小踏跺（ref5 中亭前三跑）
   railStairs(kit, ...S.w(13, 89), Math.PI / 2, 4.2, YF, 0.05);
   railStairs(kit, ...S.w(-13, 89), -Math.PI / 2, 4.2, YF, 0.05);
-  railStairs(kit, ...S.w(0, 102), 0, 3.6, YF, 0.05);
+  for(const [x,w] of flights) railStairs(kit, ...S.w(x,102),0,w,YF,.05);
+  engine.registry.fanghuFlights=flights;
   // 殿桥：前台 → 中亭
   flatBridge(kit, S.w(0, 61.8), S.w(0, 76.2), YF, 6.5, { span: 4.8 });
   engine.footprints.addPath([S.w(0, 62), S.w(0, 76)], 3.5, 'fuhai-bridge');
@@ -114,7 +117,7 @@ export function buildFanghu(engine, kit) {
     // 下层台四角石灯（台面不再空）
     for (const [lx, lz] of [[px - sx * 6.05, 70.95], [px + sx * 6.05, 70.95], [px + sx * 6.05, 83.1]]) S.slot('lantern', lx, YF, lz, { kind: 'stone', size: 1.5 });
     railStairs(kit, ...S.w(px, 84), 0, 4, YF, 0.05);
-    railStairs(kit, ...S.w(px - sx * 7, 79.5), sx < 0 ? -Math.PI / 2 : Math.PI / 2, 3.2, YF, 0.05);
+    railStairs(kit, ...S.w(px - sx * 7, 79.5), -sx * Math.PI / 2, 3.2, YF, 0.05);
     flatBridge(kit, S.w(px, 53.8), S.w(px, 70.2), YF, 4.2, { span: 4.2 });
     engine.footprints.addPath([S.w(px, 54), S.w(px, 70)], 2.4, 'fuhai-bridge');
     // 铜鹤、铜鹿（ref5 中亭台上）

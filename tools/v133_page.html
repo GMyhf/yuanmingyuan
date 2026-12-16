@@ -1,0 +1,67 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三园总图 · 圆明园 V13.3</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:4vw;max-width:1380px;background:#f6f3e9;color:#193f38;font:16px/1.7 system-ui}h1,h2{font-family:Songti SC,serif;font-weight:600;line-height:1.2}h1{font-size:clamp(34px,5vw,64px);margin:10px 0}h2{margin:2em 0 .7em}small,aside{color:#63756a}b{color:#a44727}button,select{background:#fffdf6;color:inherit;border:1px solid #bbbcab;border-radius:5px;padding:8px 12px;font:inherit}button,label,select{cursor:pointer}input{accent-color:#b7643b;vertical-align:middle}nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}svg{display:block;background:#182c2d;width:100%;max-height:75vh}img{display:block;width:100%}a{color:#97512d}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{border-bottom:1px solid #d4d4c5;text-align:right;padding:6px}td:first-child,th:first-child{text-align:left}#pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:16px}#pairs button{text-align:left;padding:0;overflow:hidden}#pairs span{display:block;padding:8px 14px}#slider{position:relative}#slider img+img{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}#divider{position:absolute;top:0;bottom:0;left:50%;width:2px;background:white}#slide{width:100%}#note{min-height:2em}summary{cursor:pointer;padding:12px 0}
+</style>
+<small>圆明园重建　／　V13.3　　乾隆晚期工作模型 · 约 1790 年</small>
+<h1>三园总图校准</h1>
+<p>以后湖为原点，向东为 X 正向，向北为 Z 负向。图上距离采用模型米。三园分界仍为推演，园内分区线不再形成园外林带。</p>
+<nav><select id="source"><option>MIT 四十景方位图 · 西园</option><option>公园 2023 导览图 · 三园</option></select><label>底图 <input id="opacity" type="range" value="48"></label><label><input id="old" type="checkbox" checked>旧分区</label><label><input id="now" type="checkbox" checked>修订园界</label><label><input id="points" type="checkbox" checked>残差</label><label><input id="sites" type="checkbox">景名</label><button id="zoom">放大</button><button id="reset">全园</button></nav>
+<svg id="map" viewBox="-850 -1020 3250 2380" xmlns="http://www.w3.org/2000/svg">
+<image x="-800" y="-960" width="3200" height="2280" href="ground.png"/>
+<image id="scan"/><g id="traces" fill="none" stroke="#e8d8ac" stroke-width="2"/><g id="newLines"/><g id="oldLines"/><g id="names"/><g id="residuals"/>
+<g fill="#fff6ca" font-size="38"><text x="-730" y="-850">↑ 北</text><path d="M-720 1160v20h500v-20" stroke="#fff6ca" stroke-width="6" fill="none"/><text x="-720" y="1140">500 m</text></g></svg>
+<p id="note"></p><aside>金色为修订外界，浅绿为实际墙段，红色虚线为旧分区。蓝点为控制点，橙点为独立检查点，白环为模型位置。点击表格行定位。公园图的现状与规划范围分别用浅绿、浅蓝虚线粗描，供辨位。两者均不能作为乾隆园墙依据。</aside>
+<p id="metrics"></p><details open><summary>图上偏差 · 模型米　<a href="anchors.csv">下载两组记录</a></summary><table><thead><tr><th>位置</th><th>用途</th><th>ΔX</th><th>ΔZ</th><th>距离</th></tr></thead><tbody id="rows"></tbody></table></details>
+<details><summary>底图来源与复原边界</summary><p>MIT 的约 1860 年三园斜视图只作关系核对。两组平面图独立拟合，比例尺由模型反推。导览图符号、历史分期及模型误差都会影响残差。正觉寺偏差最大，保留墙外工作位置。第三方原图仅供本地研究，离线包提供自绘控制点与轮廓，支持手动载入对应原图。</p><input type="file" id="load" accept="image/*">　<a href="sources.md">查看来源与使用说明</a></details>
+<h2>十二组同机位对照</h2>
+<p>每张 1920 × 1080，16 次采样。重点观察北界折角和圆明、长春两园之间的植被变化。植被按顺序散布，远离边界的树木也可能随之变化。</p>
+<nav id="choice"></nav><div id="slider"><img id="after" alt="修订后"><img id="before" alt="修订前"><div id="divider"></div></div>
+<input id="slide" type="range" aria-label="左右对照位置"><div id="pairs"></div>
+<h2>二十景回归</h2><p>按原导览顺序逐行排列，每景单次采样，仅检查加载、构图和遮挡。第 18 景大水法前景树木遮挡明显，待复核近景取景。</p><img src="tour.jpg" alt="二十景全图">
+<p><a href="validation.json">渲染校验</a>　<a href="geometry.json">桥岸与门洞</a>　<a href="registration.json">配准参数</a>　<a href="manifest.json">文件校验和</a></p>
+<script>
+const data=__MAP__,fits=__FITS__,jobs=__PAIRS__;
+const $=id=>document.getElementById(id),line=(p,color,w,dash='',tag='polyline')=>`<${tag} fill="none" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash||'none'}" points="${p.join(' ')}"/>`;
+const polygons=(g,c,w,d)=>Object.values(g).map(a=>line(a.poly,c,w,d,'polygon')).join('');
+$('oldLines').innerHTML=polygons(data.old,'#ff8c79',5,'15 12');
+$('newLines').innerHTML=polygons(data.current,'#ffdb84',6)+data.wall.map(a=>line(a,'#b2f2be',3)).join('');
+$('names').innerHTML=data.sites.filter(s=>!['涵秋馆','绮春园宫门'].includes(s.name)).map(({name,center:[x,y]})=>`<text x="${x}" y="${y}" fill="white" font-size="25" stroke="#182c2d" stroke-width="6" paint-order="stroke">${name}</text>`).join('');
+const focusAt=(x,y,w)=>$('map').setAttribute('viewBox',[x-w/2,y-w*.365,w,w*.73].join(' '));
+$('reset').onclick=()=>focusAt(775,170,3250);
+$('zoom').onclick=()=>focusAt(1200,-550,1300);
+for(const [id,g] of Object.entries({old:'oldLines',now:'newLines',points:'residuals',sites:'names'})){
+ const toggle=()=>$(g).style.display=$(id).checked?'':'none';$(id).onchange=toggle;toggle();
+}
+const urls=__URLS__;
+function draw(){
+ const k=$('source').selectedIndex,f=fits[k],scan=$('scan');
+ scan.setAttribute('transform','matrix('+f.matrix.join(' ')+')');
+ scan.setAttribute('width',k?1400:622);scan.setAttribute('height',k?727:487);
+ scan.setAttribute('preserveAspectRatio','none');
+ scan.onerror=()=>{$('note').textContent='离线模式 · 已显示自绘残差线。可在来源栏载入原图。'};
+ scan.onload=()=>{$('note').textContent=f.label+'　｜　底图已加载，旋转及缩放按控制点拟合。'};
+ const outlines=k?[
+ [[96,163],[403,133],[665,104],[670,150],[905,124],[935,391],[791,406],[825,609],[666,627],[607,688],[530,690],[526,600],[607,549],[599,411],[469,454],[470,509],[370,521],[375,587],[302,598],[295,528],[140,541]],
+ [[92,161],[357,126],[645,56],[862,8],[909,93],[937,393],[831,417],[820,607],[653,639],[611,690],[291,708],[229,642],[222,543],[139,542]]
+ ]:[[[6,5],[619,5],[619,346],[380,346],[380,451],[284,451],[284,476],[185,476],[185,451],[6,451]]];
+ $('traces').setAttribute('transform',scan.getAttribute('transform'));
+ $('traces').innerHTML=outlines.map((p,i)=>line(p,i?'#b7c6e6':'#bcf6bf',1.2,i?'4 3':'2 2','polygon')).join('');
+ if(urls[k])scan.setAttribute('href',urls[k]);else{scan.removeAttribute('href');scan.onerror()}
+ $('metrics').textContent='每图像素约 '+f.scale.toFixed(2)+' 模型米，旋转 '+f.angle.toFixed(2)+'°。控制点与独立检查点的均方根误差分别为 '+f.rmse.join('、')+' 模型米。';
+ $('rows').replaceChildren();$('residuals').innerHTML=f.rows.map(({xz:[x,y],name,role,dx,dz,distance})=>{
+ const tr=$('rows').insertRow();tr.style.cursor='pointer';for(const a of [name,role,dx,dz,distance])tr.insertCell().textContent=a;
+ tr.onclick=()=>{focusAt(x+dx/2,y+dz/2,1050);$('map').scrollIntoView({block:'center'})};
+ return `<g><title>${name} · ${distance} m</title><path stroke="white" stroke-width="4" d="M${x} ${y}l${dx} ${dz}"/><circle cx="${x}" cy="${y}" r="11" stroke="white" stroke-width="4" fill="none"/><circle cx="${x+dx}" cy="${y+dz}" r="13" fill="${role==='控制'?'#55ccff':'#ffa054'}"/><text x="${x+dx+15}" y="${y+dz}" fill="white" font-size="31" stroke="#132623" stroke-width="6" paint-order="stroke">${name}</text></g>`
+ }).join('');
+}
+$('load').onchange=e=>{if(e.target.files[0]){urls[$('source').selectedIndex]=URL.createObjectURL(e.target.files[0]);draw()}};
+$('opacity').oninput=()=>$('scan').style.opacity=$('opacity').value/100;$('opacity').oninput();$('source').onchange=draw;draw();
+function select(j){
+ $('choice').innerHTML=`<strong>${j.id}　${j.name}</strong>　<a href="before/frames/${j.id}.png">左 · 修订前</a>　<a href="after/frames/${j.id}.png">右 · 修订后</a>`;
+ for(const s of ['after','before'])$(s).src=s+'/frames/'+j.id+'.png';
+}
+$('slide').oninput=()=>{const v=$('slide').value;$('before').style.clipPath='inset(0 '+(100-v)+'% 0 0)';$('divider').style.left=v+'%'};
+for(const j of jobs){const b=document.createElement('button');b.innerHTML=`<img src="${j.id}.jpg" alt=""><span>${j.id}　${j.name}</span>`;b.onclick=()=>{select(j);$('choice').scrollIntoView()};$('pairs').append(b)}
+select(jobs[10]);
+</script></html>

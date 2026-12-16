@@ -197,6 +197,9 @@ def statues(manifest,unpack,origin):
                     if os.getenv('YMY_V1215'):
                         import v1215_face
                         form,faces=v1215_face.shape(form,faces,deer,pose)
+                    if os.getenv("YMY_V1216") and not deer:
+                        from v1216_hounds import shape as hound_shape
+                        form=hound_shape(form,pose)
                     body=world(form)
                     v=body if deer else np.vstack((body,v[-1]))
                 else:

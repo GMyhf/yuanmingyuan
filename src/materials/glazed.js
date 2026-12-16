@@ -84,7 +84,8 @@ const COLOR = /* glsl */ `
   cnTileGlazed = mix(uTP.y, uTP.z, isEdge);
   cnTileRough = mix(uRough.x, uRough.y, isEdge);
   float L = uTP.x;
-  float col = floor(vCnUv.x + 0.5);
+  // 筒瓦整条垄的 u 恰在半整数上，按垄取整避免插值误差跨列。
+  float col = floor(vCnUv.x + (part > 0.5 && part < 1.5 ? 0.0 : 0.5));
   float row = floor(vCnUv.y / L);
   if (part > 1.5 && part < 2.5) { L *= 1.9; row = floor(vCnUv.y / L); } // 脊筒子更长
   float h1 = cgHash12(vec2(col, row) + uTP.w);
@@ -93,31 +94,35 @@ const COLOR = /* glsl */ `
   if (part > 1.5) { vec4 rn = cgN4(cgP * 1.7 + 3.0); h1 = rn.x; h2 = rn.y; h3 = 0.5; }
   vec3 p = cgP + uTP.w * 7.0;
   vec4 lo = cgN4(p * 0.18), mi = cgN4(cgR1 * p * 0.9);
+  // 行、列任一方向不足两像素时，将窑色差收回到批次均值。
+  float rowFoot = fwidth(vCnUv.y / L);
+  float resolve = 1.0 - smoothstep(0.12, 0.55, max(fwidth(vCnUv.x), rowFoot));
+  float kiln = part < 1.5 ? resolve : 1.0;
   // 每块瓦的釉色/烧成差异
   vec3 c = base;
   if (cnTileGlazed > 0.5) {
-    c *= 0.80 + 0.36 * h1;
-    c.r *= 1.0 + 0.16 * (h2 - 0.5);
-    c.g *= 1.0 + 0.12 * (h3 - 0.5);
+    c *= 0.98 + 0.19 * (h1 - 0.5) * kiln;
+    c.r *= 1.0 + 0.09 * kiln * (h2 - 0.5);
+    c.g *= 1.0 + 0.07 * kiln * (h3 - 0.5);
     // 窑变：少量瓦偏深偏褐
-    c = mix(c, c * vec3(0.62, 0.55, 0.5), step(0.93, h2) * 0.8);
+    c = mix(c, c * vec3(0.62, 0.55, 0.5), step(0.96, h2) * 0.45 * kiln);
     // 第 4 轮：釉色不均——个别瓦釉薄发白（素胎透出）、个别偏橙红（火候高）
-    c = mix(c, c * vec3(1.18, 1.12, 1.25) + vec3(0.03), step(0.955, h3) * 0.7);
-    c = mix(c, c * vec3(1.1, 0.82, 0.6), smoothstep(0.82, 0.9, h1) * step(0.5, h2) * 0.6);
+    c = mix(c, c * vec3(1.18, 1.12, 1.25) + vec3(0.03), step(0.97, h3) * 0.36 * kiln);
+    c = mix(c, c * vec3(1.1, 0.82, 0.6), smoothstep(0.82, 0.9, h1) * step(0.5, h2) * 0.4 * kiln);
     // 每块瓦内的流釉：上端釉薄偏淡，下端积釉偏深偏饱和
     float fvG = fract(vCnUv.y / L);
-    c *= mix(1.08, 0.86, smoothstep(0.15, 0.95, fvG));
+    c *= mix(0.97, mix(1.035, 0.905, smoothstep(0.15, 0.95, fvG)), kiln);
     // 低频不均（成片的批次色差 + 中频斑驳）
     c *= 0.84 + 0.26 * lo.x;
     c = mix(c, c * vec3(1.06, 0.95, 0.85), smoothstep(0.55, 0.8, lo.y) * 0.5);
     c *= 0.93 + 0.14 * mi.x;
     // 第 6 轮：逐块釉色抖动 ±5%（色相在偏黄 ↔ 偏蓝之间摆动，绿琉璃不再是同一块塑料色）
-    float hj = (cgHash12(vec2(col * 1.91 + 3.3, row * 0.77 + uTP.w * 1.3)) - 0.5) * 0.1;
+    float hj = (cgHash12(vec2(col * 1.91 + 3.3, row * 0.77 + uTP.w * 1.3)) - 0.5) * 0.07 * kiln;
     c *= vec3(1.0 + hj, 1.0 + 0.25 * hj, 1.0 - hj);
   } else {
     // 布瓦：灰黑、偏蓝灰或偏暖灰，大片低频不均
-    c *= 0.72 + 0.52 * h1;
-    c = mix(c, c * vec3(0.92, 0.97, 1.08), h2);
+    c *= 0.98 + 0.27 * (h1 - 0.5) * kiln;
+    c = mix(c, c * vec3(0.92, 0.97, 1.08), mix(0.5, h2, kiln));
     c *= 0.82 + 0.34 * lo.x;
   }
   float fv = fract(vCnUv.y / L);
@@ -137,11 +142,11 @@ const COLOR = /* glsl */ `
     float ch = abs(fu) * 2.0;                      // 0 沟心 → 1 筒瓦边
     c *= 0.78 + 0.22 * (1.0 - ch * ch);
     c *= 1.0 - 0.16 * cnFar;
-    c *= 1.0 - 0.35 * smoothstep(0.08, 0.0, fv);
+    c *= 1.0 - 0.31 * (1.0 - smoothstep(0.0, 0.09, fv)) * resolve;
   } else if (part < 1.5) {
     // 筒瓦接缝（熊头）：接缝处一圈细暗线 + 灰浆
-    float j = smoothstep(0.03, 0.0, fv) + smoothstep(0.97, 1.0, fv) * 0.5;
-    c = mix(c, vec3(0.22, 0.21, 0.19), j * 0.55);
+    float j = 1.0 - smoothstep(0.0, 0.03, fv) + smoothstep(0.97, 1.0, fv) * 0.5;
+    c = mix(c, vec3(0.22, 0.21, 0.19), j * 0.48 * resolve);
   }
   if (part > 2.5 && vCgAux.y > 0.5) {
     // 勾头/滴水：浮雕凹处略暗（积尘），凸处釉厚略亮
@@ -158,7 +163,7 @@ const COLOR = /* glsl */ `
   // 缝隙
   c = mix(c, vec3(0.03), clamp(vCgAux.x, 0.0, 1.0) * 0.5);
   diffuseColor.rgb *= c;
-  cnTileRough = clamp(cnTileRough + 0.25 * dust + (cnTileGlazed > 0.5 ? 0.1 * (h3 - 0.5) + 0.35 * step(0.9, h3) : 0.1 * (h2 - 0.5)), 0.08, 0.95);
+  cnTileRough = clamp(cnTileRough + 0.25 * dust + kiln * (cnTileGlazed > 0.5 ? 0.1 * (h3 - 0.5) + 0.16 * step(0.94, h3) : 0.1 * (h2 - 0.5)), 0.08, 0.95);
 `;
 
 const ROUGH = /* glsl */ `roughnessFactor = cnTileRough;`;
@@ -179,11 +184,12 @@ const NORMAL = /* glsl */ `
     if (part < 0.5) {
       // 板瓦凹弧：h = -cos(2π fu') → 斜率；搭接台阶
       g.x = sin(6.2831 * (fu + 0.5)) * 0.55;
-      g.y = -smoothstep(0.1, 0.0, fv) * 1.2 + 0.12;
+      g.y = -(1.0 - smoothstep(0.0, 0.1, fv)) * 1.2 + 0.12;
     } else if (part < 1.5) {
       // 筒瓦接缝：熊头处的凸起
       g.y = (smoothstep(0.0, 0.03, fv) - smoothstep(0.03, 0.07, fv)) * 2.0;
     }
+    g.y *= 1.0 - smoothstep(0.08, 0.36, fwidth(vCnUv.y / L));
     vec3 n = (g.x * T + g.y * B) * 0.35 * fadeD;
     if (part > 2.5 && vCgAux.y > 0.5) {
       // 勾头 / 滴水浮雕：对高度场做中心差分

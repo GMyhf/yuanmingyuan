@@ -60,7 +60,7 @@ function hanjingtang(S) {
   for (const sx of [-1, 1]) { S.tree(sx * 13, 94, 'pine', 11); S.tree(sx * 13, 66, 'baipi', 9); S.tree(sx * 33, 96, 'bai', 8); S.tree(sx * 33, 62, 'bai', 8); }
   // 第 6 轮（director §8 镜头 11：院内大片空铺地读成平面图）：一进院、牌楼广场、三进院补对植
   for (const sx of [-1, 1]) { S.tree(sx * 20, 58, 'huai', 10); S.tree(sx * 20, 101, 'huai', 10); S.tree(sx * 15, 120, 'huai', 10); S.tree(sx * 18, -30, 'bai', 8); }
-  S.hall(0, 46, 'S', { n: 7, bw: 5.0, depth: 15, roof: 'xieshan', tiles: GG, dougong: 'sandou', painting: 'xuanzi', platform: { height: 1.3, material: 'marble', balustrade: true, steps: 'front' }, doors: { front: 'doors', back: 'doors', sides: 'wall' } }, { slots: true, text: '含经堂', name: '含经堂' });
+  S.hall(0, 46, 'S', { n: 7, bw: 5.0, depth: 15, roof: 'xieshan', tiers: 2, tiles: GG, dougong: 'sandou', painting: 'xuanzi', platform: { height: 1.3, material: 'marble', balustrade: true, steps: 'front' }, doors: { front: 'doors', back: 'doors', sides: 'wall' } }, { slots: true, text: '含经堂', name: '含经堂', near: true });
   // 二进：淳化阁帖廊（东西长廊，外侧实墙嵌什锦窗）+ 淳化轩
   S.court(-43, -8, 43, 38.5, 'paving');
   S.corridor([[-36, 36], [-36, -6]], { wall: 'left', wallStyle: 'white', windows: true });
@@ -81,34 +81,34 @@ function hanjingtang(S) {
   S.hall(-31, -114, 'S', { n: 3, bw: 3.2, depth: 7 });
   S.hall(31, -114, 'S', { n: 3, bw: 3.2, depth: 7 });
 
-  // ---------------- 东路：戏台院、三友轩、静莲斋、待月楼
-  S.court(50, 54, 104, 110, 'paving');
-  S.wall([[50, 62], [50, 110], [104, 110], [104, 54], [50, 54], [50, 58]], 'white');
-  S.hall(77, 63, 'S', { n: 5, bw: 3.6, depth: 8.5, roof: 'juanpeng_xieshan', tiles: 'grey' }, { name: '看戏殿' });
-  S.hall(77, 100, 'N', { bays: [7.2], depth: 7.2, columnHeight: 4.2, roof: 'xieshan', tiles: GG, painting: 'hexi', columnColor: 'red', doors: { front: 'open', back: 'wall', sides: 'open' }, platform: { height: 1.5, material: 'bluestone', steps: 'none' } }, { name: '戏台' });
-  S.corridor([[54, 72], [54, 102]], { wall: 'left', wallStyle: 'white' });
-  S.corridor([[100, 72], [100, 102]], { wall: 'right', wallStyle: 'white' });
-  S.courtyard({ x: 77, z: 22, w: 54, d: 54, main: { n: 5, bw: 3.6, depth: 8.5 }, wings: { n: 3, bw: 3.2, depth: 6 }, gate: 'chuihua', wall: 'white', trees: ['peach', 'peach', 'bamboo', 'bamboo'], mainName: '三友轩', slots: true });
-  S.courtyard({ x: 77, z: -36, w: 54, d: 54, main: { n: 5, bw: 3.6, depth: 8.5, roof: 'xieshan', tiles: GG }, wings: { n: 3, bw: 3.2, depth: 6 }, gate: 'chuihua', wall: 'white', trees: ['huai', 'huai', 'peach', 'peach'], mainName: '静莲斋', slots: true });
-  S.wall([[52, -128], [102, -128], [102, -66], [52, -66], [52, -128]], 'white', { openings: [{ seg: 2, at: 25, type: 'moon', r: 1.2 }] });
-  S.clear(52, -128, 102, -66);
-  S.court(60, -124, 94, -104, 'paving', { fp: false });
-  S.tower(77, -114, 'S', { storeys: 2, n: 5, bw: 3.8, depth: 9, roof: 'juanpeng_xieshan', tiles: 'grey' }, { slots: true, text: '待月楼', name: '待月楼' });
-  S.pav(92, -80, 'S', { shape: 'square', size: 4.6, tiles: 'grey' });
-  S.corridor([[58, -104], [58, -76], [86, -76]], {});
-  S.tree(68, -90, 'pine', 10); S.tree(84, -94, 'peach', 7);
-
-  // ---------------- 西路：涵光室、霞翥楼、梵香楼、西北花园
-  S.courtyard({ x: -77, z: 82, w: 54, d: 56, main: { n: 5, bw: 3.8, depth: 9 }, wings: { n: 3, bw: 3.4, depth: 6.5 }, gate: 'chuihua', wall: 'white', trees: ['pine', 'pine', 'huai', 'huai'], mainName: '涵光室', slots: true });
-  S.courtyard({ x: -77, z: 24, w: 54, d: 54, main: { tower: true, storeys: 2, n: 5, bw: 3.8, depth: 9, roof: 'xieshan', tiles: 'grey' }, wings: { n: 3, bw: 3.2, depth: 6 }, gate: 'chuihua', wall: 'white', trees: ['wutong', 'wutong'], mainName: '霞翥楼', slots: true });
-  S.court(-104, -63, -50, -9, 'paving');
-  S.wall([[-80, -9], [-104, -9], [-104, -63], [-50, -63], [-50, -9], [-74, -9]], 'white');
-  S.tower(-77, -40, 'S', { storeys: 2, n: 3, bw: 4.4, depth: 9, roof: 'xieshan', tiles: YG, dougong: 'sandou', painting: 'xuanzi' }, { slots: true, text: '梵香楼', name: '梵香楼' });
-  S.hall(-96, -22, 'E', { n: 3, bw: 3.2, depth: 6, tiles: { field: 'grey', edge: 'yellow' } });
-  S.hall(-58, -22, 'W', { n: 3, bw: 3.2, depth: 6, tiles: { field: 'grey', edge: 'yellow' } });
-  S.tree(-94, -56, 'bai', 9); S.tree(-60, -56, 'bai', 9);
-  S.courtyard({ x: -77, z: -98, w: 54, d: 58, main: { n: 5, bw: 3.6, depth: 8, roof: 'juanpeng_xieshan' }, wings: false, gate: 'chuihua', wall: 'white', trees: ['pine', 'pine', 'peach', 'peach'], mainName: '理心楼' });
-  S.pav(-62, -86, 'S', { shape: 'hex', size: 4.2, tiles: 'grey' });
+  // V13.1：按故宫研究的相对序列分别重排，尺寸仍为项目推演值。
+  // 主殿两翼：霞翥楼在东、梵香楼在西；不把整个旧西路简单镜像。
+  for (const [x, name] of [[77, '霞翥楼'], [-77, '梵香楼']]) {
+    S.court(x - 24, 58, x + 24, 102, 'paving');
+    S.tower(x, 78, 'S', { storeys: 2, n: 5, bw: 3.8, depth: 9, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: name, name });
+    S.tree(x - 18, 98, 'pine', 9); S.tree(x + 18, 98, 'bai', 8);
+  }
+  // 北区东路：渊映斋 → 扮戏房 → 乐奏钧天 → 神心妙达。
+  // 不再以嘉庆改建后的“看戏殿”命名乾隆工作分期；殿的未证尺寸另记。
+  S.hall(66, -14, 'S', { n: 5, bw: 3.6, depth: 8.5, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '渊映斋', name: '渊映斋' });
+  S.hall(77, -49, 'S', { n: 5, bw: 3.4, depth: 8, roof: 'xieshan', tiles: 'grey' }, { name: '扮戏房' });
+  S.tower(77, -82, 'N', { storeys: 2, n: 3, bw: 3.6, depth: 8, roof: 'xieshan', tiles: GG, lower: 'gallery' }, { name: '乐奏钧天' });
+  S.hall(77, -119, 'S', { n: 5, bw: 3.6, depth: 8.5, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '神心妙达', name: '神心妙达' });
+  S.court(52, -128, 103, -4, 'paving');
+  S.corridor([[52, -8], [52, -126]], { wall: 'left', wallStyle: 'white' });
+  S.corridor([[103, -8], [103, -126]], { wall: 'right', wallStyle: 'white' });
+  // 北区西路：涵光室与渊映斋相对；三友轩在淳化轩西，静莲斋在其北。
+  S.hall(-60, -14, 'S', { n: 5, bw: 3.6, depth: 8.5, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '涵光室', name: '涵光室' });
+  S.court(-120, -30, -90, 3, 'paving');
+  S.hall(-105, -14, 'S', { n: 3, bw: 3.6, depth: 7.5, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '三友轩', name: '三友轩', near: true });
+  S.hall(-105, -52, 'S', { n: 5, bw: 3.6, depth: 8.5, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '静莲斋', name: '静莲斋' });
+  S.hall(-66, -78, 'S', { n: 5, bw: 3.6, depth: 8, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '理心楼', name: '理心楼' });
+  // 待月楼在三友轩西，东向，三间双层；不沿用旧五间南向模型。
+  S.tower(-148, -14, 'E', { storeys: 2, n: 3, bw: 3.8, depth: 8.5, roof: 'xieshan', tiles: 'grey' }, { slots: true, text: '待月楼', name: '待月楼' });
+  S.corridor([[-88, 8], [-88, -36], [-120, -36]], {});
+  S.corridor([[-128, -62], [-128, -96], [-55, -96]], {});
+  for (const [x,z,sp] of [[-128,10,'pine'],[-120,-5,'bamboo'],[-88,-30,'peach'],[-130,-48,'pine']]) S.tree(x,z,sp,8);
+  S.rock(-125, -14, 2.8, 'group'); S.rock(-120, 10, 2.4, 'group');
 
   // ---------------- 岛缘：亭、水榭、叠石、岸柳（其余由植被模块成林）
   S.pav(-150, 118, 'S', { shape: 'hex', size: 5.2, tiles: 'grey', platform: { height: 0.6, material: 'bluestone', steps: 1 } });
@@ -124,8 +124,7 @@ function hanjingtang(S) {
   S.corridor([[150, 23], [150, 4], [186, -4]], {});
   S.tower(140, -62, 'S', { storeys: 2, n: 3, bw: 3.6, depth: 7.5, roof: 'xieshan', tiles: 'grey' }, { name: '观澜楼' });
   S.court(126, -52, 154, -48, 'paving', { fp: false });
-  S.courtyard({ x: -150, z: -30, w: 40, d: 36, main: { n: 3, bw: 3.8, depth: 7 }, wings: false, gate: 'chuihua', wall: 'white', trees: ['pine', 'bamboo'], mainName: '山房' });
-  S.corridor([[-150, -48], [-150, -86], [-158, -112]], {});
+  // 原通用山房与修正后的待月楼重叠，停止叠加该无独立证据的占位院落。
   S.rock(-150, -104, 3.4, 'group'); S.rock(-170, -134, 2.8, 'group'); S.rock(140, 108, 2.6, 'group'); S.rock(150, -104, 3.0, 'group');
   for (const [x, z] of [[-200, 50], [-200, -40], [200, 36], [200, -50], [-120, 148], [120, 146], [-140, -150], [140, -150], [60, -148], [-60, -148]]) S.tree(x, z, 'willow', 11);
 }

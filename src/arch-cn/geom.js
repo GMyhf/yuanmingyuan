@@ -117,6 +117,37 @@ export function box(mb, min, max, o = {}) {
   if (F.top !== false) mb.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], uvr(4, x1 - x0, z1 - z0), aux);
   if (F.bottom !== false) mb.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], uvr(5, x1 - x0, z1 - z0), aux);
 }
+/** 条石踏跺，向 +z 下行。相邻石块共用下凹的缝底，避免拼缝透空。 */
+export function stoneTread(mb, width, low, top, back, front, row) {
+  const bevel = Math.min(0.017, (top - low) * 0.18, (front - back) * 0.1);
+  const count = Math.max(1, Math.round(width / 1.65));
+  const profile = (x, d) => [
+    [x, low, front - d], [x, top - bevel, front - d],
+    [x, top - d, front - bevel], [x, top - d, back], [x, low, back],
+  ];
+  const end = (p) => {
+    const aux = [0.14, 0.3, 0.1, 0];
+    mb.quad(p[0], p[1], p[2], p[3], null, aux);
+    mb.tri(p[0], p[3], p[4], null, aux);
+  };
+  let a = profile(-width / 2, 0);
+  end(a);
+  function strip(b, aux) {
+    for (let j = 0; j < 4; j++) mb.quad(a[j], b[j], b[j+1], a[j+1], null, aux);
+    a = b;
+  }
+  for (let i = 1; i <= count; i++) {
+    const shift = (row % 2 ? 0.17 : -0.17) + 0.07 * Math.sin(13 * i + 5 * row);
+    const x = i === count ? width / 2 : width * ((i + shift) / count - 0.5);
+    const seam = i === count ? 0 : bevel * 0.45;
+    strip(profile(x - seam, 0), [0.09 + 0.045 * Math.sin(3 * i + row), 0.72, 0.12, 0]);
+    if (seam) {
+      strip(profile(x, seam), [0.44, 0.1, 0.3, 0]);
+      strip(profile(x + seam, 0), [0.44, 0.1, 0.3, 0]);
+    }
+  }
+  end(a.slice().reverse());
+}
 /** 中心 + 尺寸的盒 */
 export function boxC(mb, cx, cy, cz, sx, sy, sz, o) { box(mb, [cx - sx / 2, cy - sy / 2, cz - sz / 2], [cx + sx / 2, cy + sy / 2, cz + sz / 2], o); }
 

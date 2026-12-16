@@ -145,7 +145,7 @@ export function mergeByMaterial(objects, o = {}) {
       for (let p = g.parent; p; p = p.parent) if (done.has(p)) return;
       done.add(g);
       const box = new THREE.Box3().setFromObject(g);
-      if (!needsClose(box)) return;
+      if (!g.userData.closeRequested && !needsClose(box)) return;
       const node = g.userData.closeRebuild();
       const e = registerEntry(box, node);
       g.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m.userData.matKey && !closeOf.has(m)) closeOf.set(m, e); });

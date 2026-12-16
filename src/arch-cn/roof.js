@@ -244,7 +244,7 @@ export function buildRoof(kit, R) {
               const cx = Math.cos(ph), sy = Math.sin(ph);
               const nn = add(mul(F.tu, cx), mul(F.n, sy));
               const p = add(add(F.p, mul(F.n, tr * 0.15)), mul(nn, tr));
-              tile.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], i + 0.5 + (S.jp && d > S.eave ? 0 : 0), d * 1.08, [0, 0, e, 1]);
+              tile.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], i + 0.5, d * 1.08, [0, 0, e, 1]);
             }
           }
           for (let k = 0; k < nT; k++) for (let q = 0; q < tubeSeg; q++) {
@@ -269,6 +269,22 @@ export function buildRoof(kit, R) {
             }
             const sgn = (S.jp && end > S.eave) ? 1 : -1;
             for (let q = 0; q < segs; q++) { if (sgn < 0) tile.t(cb, cb + q + 1, cb + q + 2); else tile.t(cb, cb + q + 2, cb + q + 1); }
+            // 勾头外缘回折到筒身。侧壁独立法线，避免圆面纹样被拉到侧面。
+            if (kit.close) {
+              const rim = tile.count, center = add(c0, mul(F.n, tr * 0.45));
+              for (let q = 0; q <= segs; q++) {
+                const ph = q * PI * 2 / segs;
+                const radial = add(mul(F.tu, Math.cos(ph)), mul(F.n, Math.sin(ph)));
+                const front = add(center, mul(radial, tr * 1.12));
+                tile.v(...front, ...radial, q / segs, 0, [0, 0, e, 3]);
+                tile.v(...add(front, mul(down, -tr * 0.52)), ...radial, q / segs, tr * 0.52, [0.35, 0, e, 3]);
+                if (q) {
+                  const a = rim + 2 * (q - 1);
+                  if (sgn < 0) tile.q(a, a + 1, a + 3, a + 2);
+                  else tile.q(a, a + 2, a + 3, a + 1);
+                }
+              }
+            }
           }
         }
         // 滴水：本垄与下一垄之间的板瓦沟口，檐口下垂的如意形瓦头

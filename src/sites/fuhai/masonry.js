@@ -126,8 +126,13 @@ export function revetment(kit, outline, yTop, o = {}) {
     quadOut(mb, A0, B0, B1, A1, [(na[0] + nb[0]) / 2, 0, (na[1] + nb[1]) / 2], [[u0, yTop - yBot, 0, style], [u1, yTop - yBot, 0, style], [u1, capH, 0, style], [u0, capH, 0, style]]);
     // 压面石：外立面 + 顶面
     const ca0 = [a[0] + na[0] * capOut, yC, a[1] + na[1] * capOut], cb0 = [b[0] + nb[0] * capOut, yC, b[1] + nb[1] * capOut];
-    const ca1 = [ca0[0], yTop, ca0[2]], cb1 = [cb0[0], yTop, cb0[2]];
-    quadOut(mb, ca0, cb0, cb1, ca1, [(na[0] + nb[0]) / 2, 0, (na[1] + nb[1]) / 2], [[u0, capH, 1, 0], [u1, capH, 1, 0], [u1, 0, 1, 0], [u0, 0, 1, 0]]);
+    const bevel = Math.min(0.025, capH * 0.25);
+    const lipA = [ca0[0], yTop - bevel, ca0[2]], lipB = [cb0[0], yTop - bevel, cb0[2]];
+    const ca1 = [ca0[0] - na[0] * bevel, yTop, ca0[2] - na[1] * bevel];
+    const cb1 = [cb0[0] - nb[0] * bevel, yTop, cb0[2] - nb[1] * bevel];
+    const capUV = (d0, d1) => [[u0, d0, 1, 0], [u1, d0, 1, 0], [u1, d1, 1, 0], [u0, d1, 1, 0]];
+    quadOut(mb, ca0, cb0, lipB, lipA, [na[0] + nb[0], 0, na[1] + nb[1]], capUV(capH, bevel));
+    quadOut(mb, lipA, lipB, cb1, ca1, [0, 1, 0], capUV(bevel, 0));
     const ia = [a[0] - na[0] * capW, yTop, a[1] - na[1] * capW], ib = [b[0] - nb[0] * capW, yTop, b[1] - nb[1] * capW];
     quadOut(mb, ia, ib, cb1, ca1, [0, 1, 0], [[u0, 0, 1, 0], [u1, 0, 1, 0], [u1, 0, 1, 0], [u0, 0, 1, 0]]);
     // 底边（压面石下沿挑出的窄底）
@@ -276,7 +281,7 @@ export function stairs(kit, x, z, rotY, w, yTop, yBot, o = {}) {
     for (const sx of [-1, 1]) {
       const x0 = sx * (w / 2 + 0.25);
       // 垂带：斜置条石（侧面三角形 + 顶面斜条）
-      Mb.quadP([x0 - 0.25, yTop + 0.03, 0], [x0 + 0.25, yTop + 0.03, 0], [x0 + 0.25, yBot + 0.03, L], [x0 - 0.25, yBot + 0.03, L], [0, 0.4, 0.2, 0]);
+      Mb.quadP([x0 - 0.25, yTop + 0.03, 0], [x0 - 0.25, yBot + 0.03, L], [x0 + 0.25, yBot + 0.03, L], [x0 + 0.25, yTop + 0.03, 0], [0, 0.4, 0.2, 0]);
       for (const ex of [-0.25, 0.25]) {
         const xx = x0 + ex;
         const tri = [[xx, yTop + 0.03, 0], [xx, yBot - 0.4, L], [xx, yBot - 0.4, 0]];

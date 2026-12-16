@@ -1,9 +1,23 @@
-# yuanmingyuan
+# 圆明园 · 二十景漫游
+
+**[《水法遗影》Cycles 版 · 4K / 1080p 下载与制作脚本](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1)**。92.5 秒，24 fps，12 张 4K 关键画面合成推拉与叠化。残迹和长春书屋为艺术推演，详见[资料说明](refs/SOURCES.md)。
+
+**[下载 1080p MP4](https://github.com/GMyhf/yuanmingyuan/releases/download/tour-v1/yuanmingyuan-tour-1080p.mp4) · [下载 4K MP4](https://github.com/GMyhf/yuanmingyuan/releases/download/tour-v1/yuanmingyuan-tour-4k.mp4) · [字幕与发布说明](https://github.com/GMyhf/yuanmingyuan/releases/tag/tour-v1)**
+
+二十景导览版用 4K 静帧制作缓慢推拉，2 分钟、20 章，含器乐配乐及可切换的中英文字幕。逐帧三维运镜版另见 [成片 v4](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v4)（约 95 秒）。
+
+![圆明园二十景，按机位编号从左到右、从上到下排列](views/overview.jpg)
+
+运行 `npm ci` 和 `npm run serve`，打开 [二十景总览](http://localhost:8080/gallery.html) 或 [English](http://localhost:8080/gallery.html?lang=en)。总览只加载静态预览，选景后才构建 WebGL2 场景。
+
+从 [正大光明](http://localhost:8080/?shot=1) 到 [海晏堂兽首](http://localhost:8080/?shot=17)，可用下拉菜单或左右按钮换景，地址栏会保留当前机位与语言。点击导览标题可收起面板。前十景可打开对应的四十景图或铜版画；朗读使用浏览器的语音合成功能，音色和可用语言取决于设备。`?guide=0` 恢复原调试界面，`?hud=1` 同时显示性能数据。
+
+导览形式参考 [yuanyang749 的《圆明三园·画中行》](https://github.com/yuanyang749/yuanmingyuan)。这里的二十景来自本项目的实时三维机位，编号与参考影片的章节独立。
 
 The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js. Zero assets.
 
 用 three.js 以纯代码程序化重建鼎盛时期（乾隆年间）的圆明园：没有任何外部模型、贴图或素材，
-每一座殿宇、每一片琉璃瓦、每一棵柳树和每一道喷泉都由代码生成。
+每一座殿宇、每一片琉璃瓦、每一棵柳树和每一道喷泉都由代码生成。`views/` 是从场景导出的预览，不参与三维建模。
 
 ## 内容（建设中）
 
@@ -16,7 +30,7 @@ The Old Summer Palace (Yuanmingyuan) rebuilt procedurally in code with three.js.
 参考图为《圆明园四十景图》（1744）和西洋楼铜版画（1783–1786），见 [refs/SOURCES.md](refs/SOURCES.md)。
 规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`；机器配置与 GPU 用时见 [docs/HARDWARE.md](docs/HARDWARE.md)。
 
-成片（58 秒，4K 30fps，带程序化配乐）：[film-v1](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v1)、[film-v2](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v2)、[film-v3](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v3)（最新：按段锁定 LOD，配乐去掉过强低频）。
+早期成片（58 秒，4K 30fps，带程序化配乐）：[film-v1](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v1)、[film-v2](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v2)、[film-v3](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v3)。
 
 ## 代码规模
 
@@ -64,9 +78,23 @@ node tools/serve.mjs
 node tools/gpucheck.mjs                                   # 确认 WebGL2 走硬件 GPU
 node tools/render.mjs --shot 1 --quality preview          # → out/shot1.png 与 out/shot1_cmp.png（参考 | 渲染）
 node tools/render.mjs --shot all --quality high --spp 16 --w 3840 --h 2160
+node tools/render.mjs --shot every --quality high --spp 8 --w 1280 --h 720
+bash tools/gallery.sh                                    # 用 FFmpeg 更新二十景缩略图和总览图
 ```
 
 在另一台有 GPU 的机器上渲染：`tools/remote.sh <命令>`（同步代码 → 远程执行 → 回传 JPEG 预览）。
+
+### Linux 多卡渲染
+
+在 sulab 这类安装了 NVIDIA Vulkan 驱动和 Mesa 设备选择层的 Linux 主机上，进入项目目录，完成 `npm ci`，将 `CHROME` 指向本机的 Chrome 或 `chrome-headless-shell` 后运行：
+
+```bash
+node tools/gpucheck.mjs
+node tools/bake.mjs all --jobs 6    # 首次渲染或几何生成代码改变后执行，各卡共用 generated/ 缓存
+bash tools/render-idle.sh 1 8 12
+```
+
+脚本根据启动时的 `nvidia-smi` 快照选择利用率为 0%、已用显存不足 256 MiB 的卡，按 PCI 地址绑定浏览器，将机位轮流分配到各卡。每张卡独立建一次场景，依次绘制分到的机位，单张图不会拆到多卡上。共享机器的负载可能变化，启动后可用 `nvidia-smi` 确认各卡进程。输出为 `out/4k/shot编号.png`（3840×2160、16 次采样），同目录按 PCI 地址记录日志。没有空闲卡时脚本直接退出。
 
 ## 致谢
 

@@ -1,16 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Athenaion</title>
+  <title>圆明园 · Yuanmingyuan</title>
   <style>
+    #tour { position:fixed; top:12px; left:12px; width:min(360px, 100vw - 24px); background:#102921eb; color:#fff6dd; border-radius:12px; font:15px/1.6 system-ui; max-height:90vh; overflow:auto; }
+    #tour summary { padding:10px 14px; cursor:pointer; font-family:serif; letter-spacing:.06em; color:#f6d595; }
+    #tour section { padding:0 14px 14px; }
+    #tour nav { display:flex; gap:5px; }
+    #tour :is(select,button) { background:#27483d; color:inherit; border:1px solid #ffffff40; padding:6px; border-radius:6px; font:inherit; cursor:pointer; }
+    #tour select { min-width:0; flex:1; }
+    #tour p { margin:10px 0; }
+    #tour a { color:#f6d595; margin-left:10px; }
     html, body { margin: 0; height: 100%; background: #0d0f12; overflow: hidden; }
     canvas { display: block; }
     body.interactive canvas { width: 100vw; height: 100vh; object-fit: contain; }
     #hud { position: fixed; left: 12px; bottom: 10px; color: #e8e2d4; font: 12px/1.4 ui-monospace, Consolas, monospace;
            background: rgba(10, 12, 16, 0.55); padding: 8px 10px; border-radius: 6px; pointer-events: none; white-space: pre; }
-    #loading { position: fixed; inset: 0; display: grid; place-items: center; color: #e8e2d4; font: 15px ui-monospace, Consolas, monospace; }
+    #loading { position:fixed; inset:0; display:grid; place-content:center; justify-items:center; gap:1em; background:center/cover #102921; color:#fff6dd; font:16px system-ui; text-align:center; }
+    #loading a { color:inherit; }
   </style>
   <script type="importmap">
     {
@@ -22,7 +31,18 @@
   </script>
 </head>
 <body>
-  <div id="loading">building the world…</div>
+  <div id="loading"><span role="status">正在营造圆明园 · Building Yuanmingyuan…</span><a href="gallery.html">返回总览 · All views</a></div>
+  <details id="tour" hidden open>
+    <summary></summary>
+    <section>
+      <nav><button id="prev">←</button><select></select><button id="next">→</button></nav>
+      <p aria-live="polite"></p>
+      <button id="lang"></button>
+      <button id="voice" hidden></button>
+      <a target="_blank" rel="noopener"></a>
+      <a id="gallery"></a>
+    </section>
+  </details>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

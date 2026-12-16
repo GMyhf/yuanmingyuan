@@ -197,22 +197,22 @@ function hound(poseIdx) {
   return { g, tex, flow, sup, bounds: { min: [-0.3, 0, -0.85], max: [0.3, 1.15, 0.9] }, spout: H([0, -0.02, 0.16]), spoutDir: norm(mv(hr, 0, 0.25, 1)) };
 }
 
-export function animalSdf(kind, variant = 0) {
+export function animalSdf(kind, variant = 0, relief = true) {
   const A = kind === 'deer' ? deer() : hound(variant);
   const band = 0.012;
   const sdf = (x, y, z) => {
     let d = A.g.eval(x, y, z);
     const ad = Math.abs(d);
-    if (ad < band) d += A.tex(x, y, z) * (1 - sstep(band * 0.5, band, ad));
+    if (relief && ad < band) d += A.tex(x, y, z) * (1 - sstep(band * 0.5, band, ad));
     if (A.sup) d = smin(d, A.sup(x, y, z), 0.03);
     return Math.max(d, -y);
   };
   return { ...A, sdf };
 }
 
-export function buildAnimalGeometry(kind, variant = 0, lod = 0, detail = 1) {
+export function buildAnimalGeometry(kind, variant = 0, lod = 0, detail = 1, relief = true) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-  const A = animalSdf(kind, variant);
+  const A = animalSdf(kind, variant, relief);
   const f = 1 / Math.sqrt(Math.max(0.05, detail));
   const cell = (kind === 'deer' ? [0.0045, 0.011, 0.018] : [0.0035, 0.009, 0.016])[lod] * f;   // lod 2 = 远景
   const geo = meshSDF(A.sdf, { min: A.bounds.min.map((v) => v - cell * 2), max: A.bounds.max.map((v) => v + cell * 2), cell, smooth: 1, smoothFactor: 0.4, project: 1, bandScale: 1.6 });

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>圆明园二十景</title>
+  <style>
+    body { background:#f6f2e7; color:#173c31; max-width:1360px; margin:auto; padding:4vw; }
+    header { border-bottom:1px solid #b3ac93; margin-bottom:2rem; }
+    header a { float:right; margin-top:.5em; }
+    h1 { font-weight:500; letter-spacing:.08em; }
+    main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr)); gap:2em 1.4em; }
+    a { color:inherit; text-decoration-thickness:1px; text-underline-offset:.3em; }
+    main a { text-decoration:none; font-size:1.2rem; }
+    a:hover { color:#9b3929; text-decoration:underline; }
+    img { width:100%; display:block; aspect-ratio:16/9; margin-bottom:.6em; background:#dedacd; }
+    p { font: .94rem/1.65 system-ui; color:#505b51; margin:.5em 0 1.2em; }
+  </style>
+</head>
+<body>
+  <header><a href="?lang=en">English</a><h1>圆明园二十景</h1><p>选一景进入三维漫游。拖动环绕，滚轮缩放。</p></header>
+  <main></main>
+  <script type="module">
+    import { ALL_SHOTS } from './src/world/shots.js';
+    import { notes } from './src/tour.js';
+    const english = new URLSearchParams(location.search).get('lang') === 'en';
+    if (english) {
+      document.documentElement.lang = 'en';
+      document.title = document.querySelector('h1').textContent = 'Twenty Views of Yuanmingyuan';
+      document.querySelector('p').textContent = 'Choose a view to explore in 3D. Drag to orbit and scroll to zoom.';
+      document.querySelector('a').href = '?lang=zh';
+      document.querySelector('a').textContent = '中文';
+    }
+    for (const {id, name} of ALL_SHOTS) {
+      const card = document.createElement('article');
+      const link = document.createElement('a');
+      link.href = `./?shot=${id}${english ? '&lang=en' : ''}`;
+      const image = new Image();
+      image.loading = 'lazy';
+      image.alt = '';
+      image.src = `views/${id}.jpg`;
+      link.append(image, `${String(id).padStart(2,'0')}　${english ? notes[id][0] : name}`);
+      const text = document.createElement('p');
+      text.textContent = notes[id][english ? 2 : 1];
+      card.append(link, text);
+      document.querySelector('main').append(card);
+    }
+  </script>
+</body>
+</html>

@@ -48,7 +48,16 @@ async function boot() {
   const iscale = Number(P.get('scale') || 0.75);
   const W = Number(P.get('w')) || (mode === 'interactive' ? Math.round(innerWidth * Math.min(devicePixelRatio, 1) * iscale) : 1672);
   const H = Number(P.get('h')) || (mode === 'interactive' ? Math.round(innerHeight * Math.min(devicePixelRatio, 1) * iscale) : 941);
-  if (mode === 'interactive') document.body.classList.add('interactive');
+  const shotById = (id) => SHOTS.find((s) => String(s.id) === String(id));
+  const initial = shotById(P.get('shot') || P.get('chapter') || 1) || SHOTS[0];
+  if (mode === 'interactive') {
+    document.body.classList.add('interactive');
+    if (!P.get('test')) {
+      const loading = document.getElementById('loading');
+      loading.style.backgroundImage = `linear-gradient(#10292199,#102921bb), url(views/${initial.id}.jpg)`;
+      if (P.get('lang') === 'en') loading.querySelector('a').href = 'gallery.html?lang=en';
+    }
+  }
 
   const engine = await createEngine({ width: W, height: H, quality, params: P });
   window.engine = engine;
@@ -71,9 +80,6 @@ async function boot() {
   const buildMs = Math.round(performance.now() - t0);
   window.__STATS = { buildMs };
   console.log(`[main] world built in ${buildMs} ms`);
-  document.getElementById('loading')?.remove();
-
-  const shotById = (id) => SHOTS.find((s) => String(s.id) === String(id));
 
   window.__renderShot = async (id) => {
     const s = shotById(id);
@@ -152,14 +158,15 @@ async function boot() {
     return await engine.renderStill(quality.spp);
   };
   // compile everything up front so the first sample isn't a hitch
-  if (!P.get('test')) engine.applyShot(shotById(P.get('shot') || 1) || SHOTS[0]);
+  if (!P.get('test')) engine.applyShot(initial);
   else engine.applyShot(testInfo.shot);
   const tc = performance.now();
   await engine.renderer.compileAsync(engine.scene, engine.camera);
   console.log(`[main] shaders compiled in ${Math.round(performance.now() - tc)} ms`);
   window.__READY = true;
 
-  if (mode === 'interactive') startInteractive(engine, shotById);
+  if (mode === 'interactive') await startInteractive(engine, shotById);
+  document.getElementById('loading')?.remove();
 }
 
 async function startInteractive(engine, shotById) {
@@ -175,8 +182,20 @@ async function startInteractive(engine, shotById) {
   let moving = true;
   controls.addEventListener('change', () => { moving = true; });
   const hud = document.createElement('div'); hud.id = 'hud'; document.body.appendChild(hud);
+  const visit = (shot) => {
+    engine.applyShot(shot);
+    syncTarget();
+    moving = true;
+  };
+  let jump = visit;
+  if (!P.get('test') && P.get('guide') !== '0') {
+    hud.hidden = P.get('hud') !== '1';
+    const { startTour } = await import('./tour.js');
+    jump = startTour(SHOTS, engine.shot, visit);
+  }
   addEventListener('keydown', (e) => {
-    if (e.key >= '1' && e.key <= '9') { const s = shotById(e.key); if (s) { engine.applyShot(s); syncTarget(); moving = true; } }
+    if (e.target instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^[1-9]$/.test(e.key)) jump(shotById(e.key));
     if (e.key === 'p' || e.key === 'P') {
       const p = cam.position, t = controls.target;
       const txt = JSON.stringify({ pos: [p.x, p.y, p.z].map((v) => +v.toFixed(1)), target: [t.x, t.y, t.z].map((v) => +v.toFixed(1)), fov: cam.fov });
@@ -216,6 +235,7 @@ async function startInteractive(engine, shotById) {
 }
 
 boot().catch((e) => {
+  document.querySelector('#loading span')?.replaceChildren('加载失败，请检查 WebGL2 · Unable to load scene. Check WebGL2.');
   console.error(e);
   window.__RENDER_ERROR = (e && (e.stack || e.message)) || String(e);
 });

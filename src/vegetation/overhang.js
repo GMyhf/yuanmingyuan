@@ -36,7 +36,7 @@ export function addOverhangs(sys, engine, materials, px) {
     const v = sys.addVariant({
       name: `willow-overhang-${o.shot}`, kind: 'willow', style: 'overhang', lods: t.lods, H: t.H, R: t.R, px,
       cullPx: 0.8, shadowLod: 2, materials, nearBuild: nearK ? t.buildNear : null, nearPxK: nearK || 1,
-      closeOnly: { pos: shot.pos, R: 40 },
+      closeOnly: { shot: o.shot, pos: shot.pos, R: 40 },
     });
     // willow.js 的几何以局部 +X 为倾斜方向：yaw 把 +X 转到 face；再整体向 face 倾斜 lean
     const yaw = Math.atan2(-o.face[1], o.face[0]);

@@ -3,7 +3,13 @@ from pathlib import Path
 import subprocess as sp,json,time,queue,threading,shlex,fcntl
 import sys
 root=Path(sys.argv[1]) if len(sys.argv)>1 else Path('out/v132')
-assert str(root) in ('out/v132','out/v133/before','out/v133/after','out/v134/before','out/v134/after','out/v134/detail','out/v135/before','out/v135/after','out/v136/before','out/v136/after','out/v136/final','out/v137/before','out/v137/after')
+assert str(root) in ('out/v132','out/v133/before','out/v133/after','out/v134/before','out/v134/after','out/v134/detail','out/v135/before','out/v135/after','out/v136/before','out/v136/after','out/v136/final','out/v137/before','out/v137/after','out/v138/before','out/v138/after')
+# V13.8 按用户要求三机并行、sulab 优先：不套用 V13.2 起的冷启动抑制，Mac 等 sulab worker 就绪后再补位。
+V138=root.parent.name=='v138'
+V138_GRACE=240          # sulab worker 未就绪时，Mac 最多等待的秒数
+V138_GPU_WORKERS=2      # 同时最多两个 sulab 进程（V12.4 八进程曾出现内存压力）
+V138_STUDIO_UTIL=60     # Studio 参与阈值（默认 35）；本轮要求三机都用
+T0=time.monotonic();ready=set()
 root.mkdir(exist_ok=True)
 lock=(root/'queue.lock').open('w');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 jobs={j['id']:j for j in json.loads((root/'views.json').read_text())}
@@ -22,6 +28,7 @@ def reader(key,p):
   for line in p.stdout:
    out.write(line);out.flush()
    if line.startswith('V132_PID '):roots[key]=int(line.split()[1])
+   if line.startswith('READY '):events.put((key,'READY'))
    if line.startswith('FRAME_DONE '):events.put((key,line.split()[1]))
   events.put((key,None))
 def launch(key,host,bus=None):
@@ -71,7 +78,8 @@ def checkmac(h):
  log(h,data.strip())
  import re
  loads=re.findall(r'Utilization %"=(\d+)',data)
- return bool(loads) and max(map(int,loads))<35 and not re.search(r'v13[0-9]_worker|cycles-render|bake[.]py',data)
+ limit=V138_STUDIO_UTIL if (V138 and h=='studio') else 35
+ return bool(loads) and max(map(int,loads))<limit and not re.search(r'v13[0-9]_worker|cycles-render|bake[.]py',data)
 
 try:
  while pending or workers:
@@ -87,16 +95,22 @@ try:
     try:
      if checkmac(h) and h not in workers:macs.append(h)
     except Exception as e:log(h,'UNKNOWN',repr(e))
-  if len(pending)<=2 and not workers and 'max' in macs and done:
+  if V138 and macs:
+   gpu=[k for k in workers if k.startswith('GPU-')]
+   # free 非空 = 本轮就要起 sulab worker；只按 workers 判断会让首轮抢跑（Mac 先把待算帧清空）
+   if (gpu or free) and not any(k in ready for k in gpu) and now-T0<V138_GRACE:
+    log('sulab first: hold',macs,'until a sulab worker reports READY');macs=[]
+  if not V138 and len(pending)<=2 and not workers and 'max' in macs and done:
    log('TAIL REVIEW: M4 observed build 23s vs sulab 105s; assign remaining independent review to M4');free=[];macs=['max']
-  if 'max' in workers and pending and sum(2 if jobs[i].get('tour') else 7 for i in pending) < 180:
+  if not V138 and 'max' in workers and pending and sum(2 if jobs[i].get('tour') else 7 for i in pending) < 180:
    if free:log('skip late sulab cold start: estimated warm M4 work',sum(2 if jobs[i].get('tour') else 7 for i in pending),'seconds < observed sulab build ~185s')
    free=[]
-  if not workers and pending and 'max' in macs and sum(2 if jobs[i].get("tour") else 7 for i in pending)<180 and root.parent.name in ('v133','v134','v135','v136','v137'):
+  if not V138 and not workers and pending and 'max' in macs and sum(2 if jobs[i].get("tour") else 7 for i in pending)<180 and root.parent.name in ('v133','v134','v135','v136','v137'):
    log('Review batch: observed sulab build 185–200s vs M4 ~21s; estimated workload below cold start. Skip unhelpful GPU cold start; keep all three machine checks.');free=[]
   for key,bus in free:
    if not pending:break
    if workers and len(pending)<=2:log(key,'skip startup: only',len(pending),'unclaimed views');continue
+   if V138 and sum(1 for k in workers if k.startswith('GPU-'))>=V138_GPU_WORKERS:log(key,'v138 cap: keep at most',V138_GPU_WORKERS,'sulab workers');continue
    launch(key,'sulab',bus)
   for h in macs:
    if not pending:break
@@ -112,6 +126,7 @@ try:
   try:key,i=events.get(timeout=.5)
   except queue.Empty:continue
   w=workers[key]
+  if i=='READY':ready.add(key);log('READY',key);nextmac=0;continue
   if i is None:
    if w['frame'] is not None:raise RuntimeError(f'Worker {key} lost assigned {w["frame"]}; inspect remote before retry')
    w['process'].wait();del workers[key];roots.pop(key,None)

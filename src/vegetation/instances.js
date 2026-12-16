@@ -455,9 +455,10 @@ export class VegSystem {
     const ctOn = !!CT && this.engine.params?.get?.('vegContact') !== '0';
     for (const v of this.variants) {
       if (!v.inst.length) continue;
-      // 第 8 轮：closeOnly 变体（overhang.js 的压顶柳）只在近景镜头、相机离指定机位 < R 时画
+      // 第 8 轮：closeOnly 变体（overhang.js 的压顶柳）只在近景镜头、相机离指定机位 < R 时画；
+      // V13.8：再按镜头 id 门控——审查机位（id 11 + close）离镜头 16 机位 20 m 时不再带出这株柳
       const co = v.closeOnly;
-      const gateOK = !co || (!!(this.engine.shot && this.engine.shot.close) && Math.hypot(cx - co.pos[0], cz - co.pos[2]) < co.R);
+      const gateOK = !co || (!!(this.engine.shot && this.engine.shot.close) && (co.shot === undefined || this.engine.shot.id === co.shot) && Math.hypot(cx - co.pos[0], cz - co.pos[2]) < co.R);
       const n = gateOK ? v.inst.length : 0;
       const counts = new Array(v.lodMeshes.length + 1).fill(0);
       const rcounts = new Array(v.lodMeshes.length + 1).fill(0);

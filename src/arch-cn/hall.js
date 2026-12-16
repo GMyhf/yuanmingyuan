@@ -493,6 +493,10 @@ export function buildRoofFor(kit, a) {
     thick: T,
     yWallTop: a.yP + H,
     gableZ: D / 2,
+    // 后抱厦（attachedRear）补出际望板：仰视山花时正坡单面瓦面会从博风板下缘露洞
+    gableSoffit: !!o.attachedRear,
+    // 垂脊收头：抱厦台明退入主殿后廊的接缝处（attachedRear）截断，后坡垂脊不伸入主殿檐口
+    ridgeClipZ: o.attachedRear ? -D / 2 + o.attachedRear : undefined,
     detail: det, lod, rng,
   };
   return buildRoof(kit, R);

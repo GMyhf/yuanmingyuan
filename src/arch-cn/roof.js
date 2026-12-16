@@ -441,13 +441,22 @@ export function buildRoof(kit, R) {
   // 垂脊（歇山上段 / 硬山悬山全长）与卷棚的罗锅脊
   const smallH = ridgeH * 0.62, smallW = ridgeW * 0.75;
   const bq = far ? -1 : det >= 0.9 ? 1 : 0; // 脊兽精度：-1 旧式低模，0/1 SDF 造型
+  const clipZ = R.ridgeClipZ; // 建筑局部 z 下限：后坡在主殿檐下收头时，垂脊不得伸入主殿檐口
   if (type === 'xieshan' || type === 'yingshan' || type === 'xuanshan') {
     for (const S of slopes.filter((s) => s.kind === 'main')) {
       for (const sg of [-1, 1]) {
         const path = [];
         const dStart = type === 'xieshan' ? info.dHip * 0.92 : 0.05;
-        const dStop = S.jp ? 2 * S.eave - dStart : S.dEnd();
+        let dStop = S.jp ? 2 * S.eave - dStart : S.dEnd();
         const n = Math.max(6, Math.round(24 * det));
+        const atZ = (d) => frame(S, sg * (S.lim(Math.min(d, S.jp ? 2 * S.eave - d : d)) - smallW * 0.5), d).p[2];
+        let clipped = false;
+        if (clipZ !== undefined && atZ(dStop) < clipZ) {
+          if (atZ(dStart) < clipZ) continue; // 整段垂脊都在檐下
+          let lo = dStart, hi = dStop;
+          for (let i = 0; i < 32; i++) { const m = (lo + hi) / 2; if (atZ(m) < clipZ) hi = m; else lo = m; }
+          dStop = lo; clipped = true;
+        }
         for (let k = 0; k <= n; k++) {
           const d = lerp(dStart, dStop, k / n);
           const lim = S.lim(Math.min(d, S.jp ? 2 * S.eave - d : d));
@@ -459,7 +468,7 @@ export function buildRoof(kit, R) {
           // 垂兽
           const F = frame(S, sg * (S.lim(dStart) - smallW * 0.5), dStart + 0.25);
           beast(tile, F.p, F.td, F.n, smallH * 1.2, ridgeAux, true, false, bq);
-          if (S.jp) { const G = frame(S, sg * (S.lim(dStart) - smallW * 0.5), dStop - 0.25); beast(tile, G.p, mul(G.td, -1), G.n, smallH * 1.2, ridgeAux, true, false, bq); }
+          if (S.jp && !clipped) { const G = frame(S, sg * (S.lim(dStart) - smallW * 0.5), dStop - 0.25); beast(tile, G.p, mul(G.td, -1), G.n, smallH * 1.2, ridgeAux, true, false, bq); }
         }
       }
     }
@@ -641,6 +650,29 @@ export function buildRoof(kit, R) {
         quadAway(painted, a2, b2, bT, aT, [mid[0] - sg * 5, mid[1] - T, mid[2]], uv);
         quadAway(painted, ai, bi, bTi, aTi, [mid[0] + sg * 5, mid[1] - T, mid[2]], uv);
         quadAway(painted, ai, bi, b2, a2, [mid[0], mid[1] + 5, mid[2]], uv);
+      }
+      // 出际望板：正坡出际（x ∈ [gx, lim]）的下皮。瓦面是单面网格，仰视时被背面剔除，
+      // 从博风板下缘与山花板上缘之间能直接看穿屋面，故补一层朝下的望板。
+      if (R.gableSoffit && type === 'xieshan') {
+        const nG = Math.max(6, Math.round(16 * det));
+        for (const Sm of mainS) {
+          const us = Math.cos(Sm.rot) >= 0 ? sg : -sg; // 后坡局部 u 轴反向
+          const dA = dS, dB = Sm.jp ? 2 * Sm.eave - dS : Sm.dEnd();
+          const sb = red.count;
+          for (let k = 0; k <= nG; k++) {
+            const d = lerp(dA, dB, k / nG);
+            const lim = Sm.jp ? Sm.lim(Math.min(d, 2 * Sm.eave - d)) : Sm.lim(d);
+            for (const u of [us * (gx - 0.02), us * (lim - 0.07)]) {
+              const F = frame(Sm, u, d);
+              const p = sub(F.p, mul(F.n, T));
+              red.v(p[0], p[1], p[2], -F.n[0], -F.n[1], -F.n[2], 0, 0, [0.4, 0, 0, 0]);
+            }
+          }
+          for (let k = 0; k < nG; k++) {
+            const a = sb + k * 2, b2 = a + 1, c = a + 3, d2 = a + 2;
+            if (us > 0) red.q(a, d2, c, b2); else red.q(a, b2, c, d2);
+          }
+        }
       }
     }
   }

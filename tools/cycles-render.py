@@ -145,7 +145,8 @@ if clock:
     assert len(levels) == 6
 parts = []
 count = 0
-wet = {"waterSurface", "fountainPool"}
+# V13.24：镜头 13 勤政亲贤游廊两侧水池在清单里是 custom 网格（53 片，统一水色）——此前归入 other 家族成平涂无反射，计入水面
+wet = {"waterSurface", "fountainPool"} | ({"custom"} if shot == 13 else set())
 last_water = False
 family = None
 if v5:

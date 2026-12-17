@@ -184,9 +184,9 @@ def render(scene,cam,shot,heads,sun):
     if os.getenv('YMY_V10') and shot==8:
         from v10_history import clock as clock_detail
         clock_detail()
-    if os.getenv('YMY_FUHAI')=='1' and shot in (4,5,11,16):
+    if os.getenv('YMY_FUHAI')=='1' and shot in (4,5,11,13,16):
         from fuhai_v1 import water as fuhai_water, setup as fuhai_setup
-        fuhai_water(scene, wide=shot in (4,5,11))
+        fuhai_water(scene, wide=shot in (4,5,11,13))
         if shot==16:
             fuhai_update=fuhai_setup(scene,shot)
     bpy.context.view_layer.update()

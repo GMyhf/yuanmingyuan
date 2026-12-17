@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>13 穿廊 水面样片 · V13.24</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,44px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:4px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 重建样片　/　V13.24</header>
+<h1>13 穿廊（勤政亲贤游廊）：廊两侧水池水面修复与升级</h1>
+<p>推广水面经验时发现镜头 13 的廊侧水池在 Cycles 清单里是 <code>custom</code> 网格（53 片，统一水色 0.12/0.26/0.27），此前按 <code>other</code> 家族渲染为平涂无反射（右池的「波纹」实为铺地纹理）。修正：<code>cycles-render.py</code> 对 shot 13 将 <code>custom</code> 计入水面（<code>wet</code>）；并叠加 <code>YMY_FUHAI=1</code> 的 <code>fuhai_v1.water(wide=True)</code> 涟漪法线 + 电介质水面。3 张 3840×2160、64 samples，三机队列（sulab 空闲卡优先），与 V8.3 正片同帧对照。</p>
+<nav></nav>
+<section>
+<figure><figcaption id="capB">V8.3 正片</figcaption><a id="aB"><img alt="前"></a></figure>
+<figure><figcaption id="capA">V13.24 样片</figcaption><a id="aA"><img alt="后"></a></figure>
+</section>
+<p id="note"></p>
+<p><a href="compare.jpg">三对并排对照</a>　<a href="details.jpg">右侧水池局部</a>　<a href="validation.json">校验记录</a>　<a href="sources.md">依据</a>　<a href="render.log">渲染日志</a></p>
+<script>
+const pairs=__PAIRS__, M=__METRICS__;
+const notes={
+'13/0054':'帧 54：廊侧水池由平涂变有倒影与细波。',
+'13/0105':'帧 105：右池清晰倒映檐柱与建筑、带细波；左池为带反射梯度的青绿水面。',
+'13/0168':'帧 168：后半段。'};
+const nav=document.querySelector('nav');
+pairs.forEach(([s,f])=>{
+ const id=s+'/'+f, b=document.createElement('button'); b.textContent=id+'  Δ>8 px '+M[id].over8+' ('+(M[id].share8*100).toFixed(2)+'%)'; nav.append(b);
+ b.onclick=()=>{
+  for(const it of nav.children) it.setAttribute('aria-pressed',it===b);
+  document.querySelector('#aB').href=document.querySelector('#aB').firstChild.src='../../out/v83-film/3840/13/'+f+'.png';
+  document.querySelector('#aA').href=document.querySelector('#aA').firstChild.src='3840/'+s+'/'+f+'.png';
+  document.querySelector('#note').textContent=notes[id];
+ };
+});
+nav.firstChild.click();
+</script></html>

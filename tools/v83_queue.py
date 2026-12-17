@@ -70,7 +70,7 @@ film=v9 or '--film' in sys.argv
 root=Path(os.environ.get('YMY_FUHAI_ROOT','out/v1321') if fuhai else 'out/v1320' if haiyanmotion else 'out/v1319' if haiyan else 'out/v1221-control' if control1221 else 'out/v1221' if v1221 else 'out/v1220-radius10' if narrow1220 else 'out/v1220' if v1220 else 'out/v1219-c-preview' if previewc1219 else 'out/v1219-a-preview' if preview1219 else 'out/v1219' if v1219 else 'out/v1218-still' if still1218 else 'out/v1218' if v1218 else 'out/v1217-still' if still1217 else 'out/v1217-final' if final1217 else 'out/v1217' if v1217 else 'out/v1216-final' if final1216 else 'out/v1216' if v1216 else 'out/v1215-muzzle' if muzzle else 'out/v1215' if v1215 else 'out/v1214' if v1214 else 'out/v1213' if v1213 else 'out/v1212' if v1212 else 'out/v1211' if v1211 else 'out/v1210' if v1210 else 'out/v129-water' if contact else 'out/v129' if v129 else 'out/v128' if v128 else 'out/v127' if v127 else 'out/v126' if v126 else 'out/v125' if v125 else 'out/v124' if v124 else 'out/v123' if v123 else 'out/v122-stag' if stag122 else 'out/v122' if v122 else 'out/v121' if v121 else 'out/v112-motion' if motion112 else 'out/v112' if v112 else 'out/v111-lawn' if lawn else 'out/v111-motion' if motion111 else 'out/v111' if v111 else 'out/v11-plants' if plants11 else 'out/v11-motion' if motion11 else 'out/v11' if v11 else 'out/v109-motion' if motion109 else 'out/v109' if v109 else 'out/v108-motion' if motion108 else 'out/v108' if v108 else 'out/v107-motion' if motion107 else 'out/v107' if v107 else 'out/v106-motion' if motion106 else 'out/v106' if v106 else 'out/v105-motion' if motion105 else 'out/v105' if v105 else 'out/v104' if v104 else 'out/v103-motion' if motion103 else 'out/v103' if v103 else 'out/v102-motion' if motion102 else 'out/v102' if v102 else 'out/v101-final' if final101 else 'out/v101' if v101 else 'out/v10' if v10 else 'out/v92' if v92 else 'out/v91-boat' if boat else 'out/v91' if v91 else 'out/v9' if v9 else 'out/v83-film' if film else 'out/v83-reach' if '--reach' in sys.argv else 'out/v83-motion')
 width=3840 if fuhai else 1280 if haiyanmotion else 3840 if haiyan else 3840 if still1218 else 1280 if v1217 and not still1217 else 3840 if v125 else 1280 if v124 or v104 or motion102 else 3840 if film else 1280
 plan={9:range(108,336),8:range(210),17:range(210),13:range(210),16:range(210),92:range(210),5:range(210)} if film else {13:range(120,192),16:range(24,96)}
-if fuhai:plan={11:[54,105,168]}
+if fuhai:plan={13:[54,105,168]}
 elif haiyanmotion:plan={17:range(63,111)}
 elif haiyan:plan={8:[118,168],17:[63,126,189]}
 elif v1220:plan={9:[307,323,339]}
@@ -286,7 +286,7 @@ while pending or workers:
                         for w in workers.values())>=len(pending):break
         h=key if key in hosts else 'sulab'
         order=({'studio':[92,13,16,17,8,9,5],'max':[13,16,17,8,9,5,92]}.get(h,[9,17,8,5,16,13,92]) if film else ([13,16] if h!='sulab' else [16,13]))
-        if fuhai:order=[11]
+        if fuhai:order=[13]
         elif haiyanmotion:order=[17]
         elif haiyan:order=([8,17] if h=='sulab' else [17,8])
         if 13 in plan and not film and h=='sulab' and sum(v[1]==16 for v in workers.values())>=2:order=[13,16]

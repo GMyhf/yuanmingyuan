@@ -58,14 +58,14 @@ command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "
            "-vf", "scale=out_color_matrix=bt709,format=yuv420p", "-colorspace", "bt709",
            "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac",
            "-af", "afade=t=out:st=88.5:d=4", "-b:a", "192k", "-movflags", "+faststart",
-           "out/v83-picture.mp4" if v83 else "out/yuanmingyuan-v7-4k.mp4" if v7 else "out/yuanmingyuan-v6.1-4k.mp4" if v61 else "out/yuanmingyuan-v6-4k.mp4" if v6 else "out/yuanmingyuan-v5-4k.mp4" if v5 else "out/yuanmingyuan-v4-4k.mp4" if animated else "out/yuanmingyuan-v3-preview-4k.mp4" if preview else "out/yuanmingyuan-cycles-4k.mp4"]
+           os.getenv('YMY_FILM_PICTURE','out/v83-picture.mp4') if v83 else "out/yuanmingyuan-v7-4k.mp4" if v7 else "out/yuanmingyuan-v6.1-4k.mp4" if v61 else "out/yuanmingyuan-v6-4k.mp4" if v6 else "out/yuanmingyuan-v5-4k.mp4" if v5 else "out/yuanmingyuan-v4-4k.mp4" if animated else "out/yuanmingyuan-v3-preview-4k.mp4" if preview else "out/yuanmingyuan-cycles-4k.mp4"]
 previous = None
 with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
     for index, (shot, label, description) in enumerate(route):
         print(shot, label, flush=True)
         frames = lengths[index]
         if animated and index==0:
-            opening = Path('out/v83-film/3840' if v83 else 'out/v7-film/3840' if v7 else 'out/v61/3840' if v61 else 'out/v6-film/3840' if v6 else 'out/v5-film/3840') if v5 else Path(os.getenv('V4_OPENING','film14/out/repair/3840'))
+            opening = (Path(os.getenv('YMY_FILM_ROOT','out/v83-film/3840')) if v83 else Path('out/v7-film/3840') if v7 else Path('out/v61/3840') if v61 else Path('out/v6-film/3840') if v6 else Path('out/v5-film/3840')) if v5 else Path(os.getenv('V4_OPENING','film14/out/repair/3840'))
             y,x=np.ogrid[:2160,:3840]
             dist=np.hypot(x/3840-.5,(y/2160-.61)*.64).astype('f')[:,:,None]
             for f in range(336):
@@ -108,7 +108,7 @@ with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
         letters = rgba[:, :, 2::-1].astype("float32")
         for frame in range(frames):
             if animated:
-                path = Path('out/v83-film/3840' if v83 else 'out/v7-film/3840' if v7 else 'out/v61/3840' if v61 else 'out/v6-film/3840' if v6 else 'out/v5-film/3840' if v5 else 'out/v4/3840')/str(shot)/f'{frame:04}.png'
+                path = (Path(os.getenv('YMY_FILM_ROOT','out/v83-film/3840')) if v83 else Path('out/v7-film/3840') if v7 else Path('out/v61/3840') if v61 else Path('out/v6-film/3840') if v6 else Path('out/v5-film/3840') if v5 else Path('out/v4/3840'))/str(shot)/f'{frame:04}.png'
                 image = cv2.imread(str(path))
                 if image is None or image.shape != (2160,3840,3):
                     raise ValueError(path)

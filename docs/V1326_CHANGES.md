@@ -1,0 +1,38 @@
+# V13.26 第七轮：按段重渲并拼入正片（V13.19–V13.25 六轮推广成果落地）
+
+**状态：渲染进行中（队列已启动，out/v1326）。** 完成后补全结果与成片校验。
+
+## 范围
+
+按 V13_GENERALIZE_SUMMARY 的六轮推广，将正片全部有水面/喷泉/案头的段以新效果重渲，拼接为 V13.26 正片（与 V8.3 正片同结构：10 段 2220 帧 3840×2160 @24fps）：
+
+| 镜头 | 帧数 | 重渲环境（均 48 spp，3840×2160） |
+|---|---|---|
+| 8 海晏堂 | 210 | V8.3 --film 基础 env + `YMY_HAIYAN=1` |
+| 17 十二辰 | 210 | 同上（V6/V7_SAMPLE） |
+| 13 穿廊 | 210 | 基础 env + `YMY_FUHAI=1`（含 `cycles-render.py` shot 13 `custom→wet` 修正） |
+| 16 舟行福海 | 210 | 基础 env + `YMY_FUHAI=1`（船周泡沫/竹篙涟漪） |
+| 5 方壶胜境 | 210 | 基础 env + `YMY_FUHAI=1`（wide） |
+| 4 蓬岛瑶台 | 210 | V4 环境（`YMY_V4=1`）+ `YMY_FUHAI=1`（wide） |
+| 11 万园之园 | 204 | V4 环境 + `YMY_FUHAI=1`（wide） |
+| 91 长春书屋 | 210 | `cycles-study.py`，`YMY_V4=1 YMY_V5=1 YMY_DESK=1` |
+| 92 案上春秋 | 210 | 同上 |
+| 90 / 9 大水法 | 144 / 228 | 复用 `out/v83-film/3840/{90,9}` 不重渲 |
+
+合计新渲 1884 帧；新根 `out/v1326`（`out/v1326/3840/<shot>/`），code 快照 `out/v1326/code`（含本轮 tools：film_v4/haiyan_v1/fuhai_v1/desk_v1/cycles-render/cycles-study）。
+
+## 队列与工具
+
+- `tools/v83_queue.py` 新增 `--film2` 模式：root `out/v1326`（`YMY_FILM2_ROOT` 可覆盖）；plan 为上述 9 镜全段；按镜头选择环境与脚本（91/92 走 `cycles-study.py`，4/11 走 V4 环境，8/17 `YMY_HAIYAN`，13/16/5 `YMY_FUHAI`）；`film` 调度行为（三机 20/60 秒复查、sulab 空闲卡优先、每卡最多两进程、RAM/占用保护同 V8.3）。
+- `tools/cycles-film.py`：新增 `YMY_FILM_ROOT` / `YMY_FILM_PICTURE` 环境变量覆盖（不设时与原行为一致），用于以新帧根合成同结构 10 段片（复用 90/9 帧目录）。
+- `tools/v1326_assemble.sh`：M4 Max 上合成（max 有 out/score.wav、out/v83-film/mix.m4a、.venv）：同步新帧 → `cycles-film.py --v83` 产出 `out/v1326/picture.mp4` → 混入 `mix.m4a`（同 v83_finish 命令与校验：3840×2160×2220、双音轨 92.5 s）→ 回传 `out/v1326/yuanmingyuan-v1326-4k.mp4`。
+- `tools/v1326_finish.py`：校验 1884 帧齐全（抽样尺寸/亮度）并写 validation.json。
+
+## 启动记录
+
+- 14:55 启动（pid 写入 out/v1326/queue.pid，日志 out/v1326/render.log）：sulab 空闲卡 GPU-2d78（双进程）+ M4 Max 立即接单（镜头 8 起），Studio 视利用率随后加入；sulab 其余 3 卡被他人任务占用（未抢占）。
+- 渲染预计数小时（视 sulab 空闲卡数）；完成后运行 `bash tools/v1326_assemble.sh` 与 `python3 tools/v1326_finish.py`。
+
+## 边界
+
+- 未发布；不改动 V8.3 旧正片；全部重渲帧在新目录 out/v1326；三机队列运行中，勿重复启动。

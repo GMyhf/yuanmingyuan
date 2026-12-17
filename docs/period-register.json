@@ -275,7 +275,7 @@
       "kind": "主景区",
       "name": "鉴碧亭",
       "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据",
+      "dateBasis": "有据晚于 1790：清嘉庆十六年（1811）始建（夸克百科·鉴碧亭，引海淀区圆明园管理处等；refs/V1313.md E9a）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
       "grade": "待考证",
       "inference": "V13.6 曲桥与接坡（南端接入滨水土路）"
     },
@@ -439,7 +439,7 @@
         950
       ],
       "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据",
+      "dateBasis": "有据晚于 1790：嘉庆六年（1801）建成（夸克百科·展诗应律；圆明园官网《圆明园戏场探微》复核；refs/V1313.md E8a/E8b）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
       "grade": "艺术推演",
       "inference": "远景小院（通用院落），锚点为脚本选取"
     },
@@ -953,6 +953,24 @@
       "ref": "E1e",
       "verdict": "post-1790",
       "quote": "嘉庆年间初有“绮春园三十景”题咏，后陆续新增二十余景"
+    },
+    {
+      "key": "qichun.extra.zhanshi",
+      "ref": "E8a",
+      "verdict": "post-1790",
+      "quote": "展诗应律位于圆明园绮春园后湖南岸，始建于清嘉庆六年（1801年）"
+    },
+    {
+      "key": "qichun.extra.zhanshi",
+      "ref": "E8b",
+      "verdict": "post-1790",
+      "quote": "展诗应律建筑群居绮春园后湖南岸，嘉庆六年（1801）已建成。"
+    },
+    {
+      "key": "qichun.jianbiting",
+      "ref": "E9a",
+      "verdict": "post-1790",
+      "quote": "鉴碧亭始建于清嘉庆十六年（1811年）"
     }
   ]
 }

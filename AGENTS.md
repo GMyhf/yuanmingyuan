@@ -155,3 +155,5 @@ V13.10 九州与福海同标准全景与近景核验（审查轮，模型零改�
 V13.11 分期与资料台账（模型零改动）已完成。node tools/v1311_register.mjs（6/6 断言）：docs/period-register.json → docs/V1311_PERIOD_REGISTER.md、out/v1311/{register.json,register.csv,index.html,validation.json}；58 行（纳入 9／隐藏 7／年代待核 42），9 条 includeDated 与 src 静态扫描一致，导览 20 机位参考标签（1–10 有、11–20 无逐机位参考标签）登记；src/ 未动，无渲染队列。详见 docs/V1311_CHANGES.md、refs/V1311.md。
 
 V13.12 年代待核取证（第一轮，模型零改动）已完成。WebFetch 取正文 7 个来源（夸克百科 圆明三园/四十景图/天然图画/坦坦荡荡/泽兰堂、圆明园官网研究99期、360百科 西洋楼；百度百科 403、维基超时、MIT 404 等记未取得），逐字引文见 refs/V1312.md。pre-1790→included 28 项（九州 7 岛、长春园 11、西洋楼 10）；post-1790 指向 7 项（清夏斋、蔚藻堂、含晖楼、澄心堂、湛清轩、畅和堂、招凉榭）仍 undated、dateBasis 注待 B 闸；未取得 7 项。台账 included 37／hidden 7／undated 14，node tools/v1312_evidence.mjs（9/9 断言）重生成 docs/V1311_PERIOD_REGISTER.md 与 out/v1312/*；9 条 includeDated 不变、src/ 未动。详见 docs/V1312_CHANGES.md。
+
+V13.13 年代待核取证（续，模型零改动）：WebFetch 夸克百科 展诗应律/鉴碧亭 与圆明园官网《圆明园戏场探微》（2021-08-31）；展诗应律 嘉庆六年 1801、鉴碧亭 嘉庆十六年 1811 记为 post-1790 确年（仍 undated、注待 B 闸）；post-1790 指向 7→9 项，未取得 7→5 项（绿满轩、镜绿亭、延寿寺、福海沿岸与三岛、谐奇趣南湖）；included 37／hidden 7／undated 14 不变。node tools/v1313_evidence.mjs（10/10 断言）重生成 docs/V1311_PERIOD_REGISTER.md 与 out/v1313/*；详见 docs/V1313_CHANGES.md、refs/V1313.md。

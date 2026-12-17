@@ -60,6 +60,60 @@
       "from": 1773,
       "source": "refs/V131.md#正觉寺",
       "note": "1773 建成，纳入 1790 视图"
+    },
+    {
+      "key": "清夏斋（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "蔚藻堂（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "含晖楼（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "澄心堂（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "湛清轩（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "畅和堂（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "招凉榭（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V1312.md#判读",
+      "note": "V13.14：嘉庆“绮春园三十景”题咏名单（E1e/E1f）"
+    },
+    {
+      "key": "鉴碧亭",
+      "from": 1811,
+      "source": "refs/V1313.md#判读",
+      "note": "V13.14：嘉庆十六年始建（E9a）"
+    },
+    {
+      "key": "展诗应律",
+      "from": 1801,
+      "source": "refs/V1313.md#判读",
+      "note": "V13.14：嘉庆六年建成（E8a/E8b）"
     }
   ],
   "grades": [
@@ -274,8 +328,8 @@
       "module": "qichun",
       "kind": "主景区",
       "name": "鉴碧亭",
-      "period": "undated",
-      "dateBasis": "有据晚于 1790：清嘉庆十六年（1811）始建（夸克百科·鉴碧亭，引海淀区圆明园管理处等；refs/V1313.md E9a）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "有据晚于 1790：清嘉庆十六年（1811）始建（夸克百科·鉴碧亭，引海淀区圆明园管理处等；refs/V1313.md E9a）；V13.14 按 B 闸决定加入 includeDated（1811），默认 1790 隐藏",
       "grade": "待考证",
       "inference": "V13.6 曲桥与接坡（南端接入滨水土路）"
     },
@@ -307,8 +361,8 @@
       "module": "qichun",
       "kind": "主景区",
       "name": "清夏斋",
-      "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "待考证",
       "inference": "CSite 通用院落体量"
     },
@@ -329,8 +383,8 @@
       "module": "qichun",
       "kind": "主景区",
       "name": "蔚藻堂",
-      "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "待考证",
       "inference": "CSite 通用院落体量"
     },
@@ -340,8 +394,8 @@
       "module": "qichun",
       "kind": "主景区",
       "name": "含晖楼",
-      "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据；西爽村楼题暂采用联辉楼（refs/V134.md#绮春园）；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "未取得逐建筑年代依据；西爽村楼题暂采用联辉楼（refs/V134.md#绮春园）；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "待考证",
       "inference": "CSite 通用院落体量；楼题名称为工作假设"
     },
@@ -354,8 +408,8 @@
         1270,
         600
       ],
-      "period": "undated",
-      "dateBasis": "V13.8 检索：嘉庆御笔《澄心堂记》述竹园“亭台池沼坍废淤塞”、1814 年“疏浚堙塞”，无轮廓与尺度（refs/V138.md 3-1）；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "V13.8 检索：嘉庆御笔《澄心堂记》述竹园“亭台池沼坍废淤塞”、1814 年“疏浚堙塞”，无轮廓与尺度（refs/V138.md 3-1）；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "艺术推演",
       "inference": "V13.5 镜头 11 岸上空地补的远景小院（通用院落），锚点为脚本选取，非史料落位"
     },
@@ -368,8 +422,8 @@
         1400,
         390
       ],
-      "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "艺术推演",
       "inference": "远景小院（通用院落），锚点为脚本选取"
     },
@@ -382,8 +436,8 @@
         1560,
         410
       ],
-      "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "艺术推演",
       "inference": "远景小院（通用院落），锚点为脚本选取"
     },
@@ -410,8 +464,8 @@
         1950,
         730
       ],
-      "period": "undated",
-      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "未取得逐建筑年代依据；有据指向嘉庆“绮春园三十景”题咏（夸克百科·圆明三园；refs/V1312.md E1e/E1f）；V13.14 按 B 闸决定加入 includeDated（1796 朝代分界），默认 1790 隐藏",
       "grade": "艺术推演",
       "inference": "远景小院；V13.0 时因可见性条件未构建"
     },
@@ -438,8 +492,8 @@
         1480,
         950
       ],
-      "period": "undated",
-      "dateBasis": "有据晚于 1790：嘉庆六年（1801）建成（夸克百科·展诗应律；圆明园官网《圆明园戏场探微》复核；refs/V1313.md E8a/E8b）；待 B 闸分期决定（加 includeDated + before/after 渲染，本轮不改 period）",
+      "period": "hidden",
+      "dateBasis": "有据晚于 1790：嘉庆六年（1801）建成（夸克百科·展诗应律；圆明园官网《圆明园戏场探微》复核；refs/V1313.md E8a/E8b）；V13.14 按 B 闸决定加入 includeDated（1801），默认 1790 隐藏",
       "grade": "艺术推演",
       "inference": "远景小院（通用院落），锚点为脚本选取"
     },

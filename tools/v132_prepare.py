@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import subprocess as sp,shlex
 import sys
 root=sys.argv[1] if len(sys.argv)>1 else 'out/v132'
-assert root in ('out/v132','out/v133/before','out/v133/after','out/v134/before','out/v134/after','out/v134/detail','out/v135/before','out/v135/after','out/v136/before','out/v136/after','out/v136/final','out/v137/before','out/v137/after','out/v138/before','out/v138/after','out/v139/before','out/v139/after','out/v1310/before','out/v1310/after')
+assert root in ('out/v132','out/v133/before','out/v133/after','out/v134/before','out/v134/after','out/v134/detail','out/v135/before','out/v135/after','out/v136/before','out/v136/after','out/v136/final','out/v137/before','out/v137/after','out/v138/before','out/v138/after','out/v139/before','out/v139/after','out/v1310/before','out/v1310/after','out/v1314/before','out/v1314/after')
 hosts=[('sulabuser@100.100.56.83','yanhongfei/yuanmingyuan-v2','2200'),('hfyan@100.75.220.69','ymy-cycles.C2DdBL','')]
 def deploy(row):
  host,folder,port=row;ssh=['ssh','-oBatchMode=yes','-oConnectTimeout=6']+(['-p',port] if port else [])

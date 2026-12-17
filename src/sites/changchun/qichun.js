@@ -188,12 +188,20 @@ export function buildQichun(engine, out) {
         && !includeDated(engine, def.name+'（嘉庆方案）',1796,'refs/V134.md#绮春园')) continue;
     if (key === 'gongmen' && !includeDated(engine, '绮春新宫门区', 1809, 'refs/V131.md#宫门')) continue;
     if (key === 'hanqiuguan' && !includeDated(engine, '涵秋馆', 1809, 'refs/V131.md#宫门')) continue;
+    // V13.14：嘉庆“绮春园三十景”题咏名单（refs/V1312.md E1e/E1f）与确年（鉴碧亭 1811，refs/V1313.md E9a）：1790 默认隐藏
+    if (['qingxiazhai','weizaotang','hanhuilou'].includes(key)
+        && !includeDated(engine, def.name+'（嘉庆方案）',1796,'refs/V1312.md#判读')) continue;
+    if (key === 'jianbiting' && !includeDated(engine, '鉴碧亭', 1811, 'refs/V1313.md#判读')) continue;
     if (key === 'zhengjuesi' && !includeDated(engine, '正觉寺', 1773, 'refs/V131.md#正觉寺')) continue;
     const S = new CSite(engine, def, out);
     try { BUILDERS[key]?.(S); } catch (e) { console.error(`[changchun] ${def.name} 构建出错:`, e.stack || e); }
     sites.push(S);
   }
   if (engine.params.get('qcExtra') !== '0') for (const [key, def] of Object.entries(EXTRA)) {
+    // V13.14：展诗应律 嘉庆六年（1801）建成（refs/V1313.md E8a/E8b）；澄心堂、湛清轩、畅和堂、招凉榭列嘉庆三十景题咏（refs/V1312.md E1e/E1f）：1790 默认隐藏
+    if (['chengxintang','zhanqingxuan','changhetang','zhaoliangxie'].includes(key)
+        && !includeDated(engine, def.name+'（嘉庆方案）',1796,'refs/V1312.md#判读')) continue;
+    if (key === 'zhanshi' && !includeDated(engine, def.name, 1801, 'refs/V1313.md#判读')) continue;
     const S = new CSite(engine, def, out);
     if (S.hidden) continue;
     try { EXTRA_BUILDERS[key](S); } catch (e) { console.error(`[changchun] ${def.name} 构建出错:`, e.stack || e); }

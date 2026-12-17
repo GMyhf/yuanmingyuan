@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>海晏堂十二生肖喷流 · 大水法水效推广 v1 · V13.19</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,48px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:4px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 重建样片　/　V13.19</header>
+<h1>海晏堂 8 / 十二辰 17：十二生肖喷流入大水法水效（第一轮样片）</h1>
+<p>把大水法 V10–V12 的水效做法推广到海晏堂：在既有 12 条喷流弧线（<code>film_v4.fountain</code> 同曲线）上加 <b>破碎水串与飞滴</b>（沿弧下游 26% 之后脱离主流、带切向拉长与径向分散）、<b>落水飞沫</b>（落点短促反弹水珠）与 <b>落水薄雾</b>（低透明小雾团）。新增 <code>tools/haiyan_v1.py</code>，由 <code>film_v4.py</code> 在 <code>YMY_HAIYAN=1</code> 且 shot∈(8,17) 时调用；建筑、雕塑、既有水柱与光照均沿用 V8.3 正片设置。5 张 3840×2160、64 samples，三机队列（sulab 空闲卡 + M4 Max，20/60 秒复查），与 V8.3 正片同帧对照。</p>
+<nav></nav>
+<section>
+<figure><figcaption id="capB">V8.3 正片</figcaption><a id="aB"><img alt="前"></a></figure>
+<figure><figcaption id="capA">V13.19 水效样片</figcaption><a id="aA"><img alt="后"></a></figure>
+</section>
+<p id="note"></p>
+<p><a href="compare.jpg">三对并排对照</a>　<a href="details.jpg">局部放大（17 喷流 / 8 落水）</a>　<a href="validation.json">校验记录</a>　<a href="sources.md">依据</a>　<a href="render.log">渲染日志</a></p>
+<script>
+const pairs=__PAIRS__, M=__METRICS__;
+const notes={
+'8/0118':'镜头 8 海晏堂西面 帧118：12 生肖落水点出现更宽的飞沫水冠，弧线带细微飞滴。',
+'8/0168':'镜头 8 帧168：同机位后半段。',
+'17/0063':'镜头 17 十二辰 帧63：近景兽首喷流（主流保留，下游出现脱离的水串与飞滴）。',
+'17/0126':'镜头 17 帧126：中段喷流近景——主流两侧出现破碎飞滴，池面落点飞沫。',
+'17/0189':'镜头 17 帧189：尾段。'};
+const nav=document.querySelector('nav');
+pairs.forEach(([s,f])=>{
+ const id=s+'/'+f, b=document.createElement('button'); b.textContent=id+'  Δ>8 px '+M[id].over8+' ('+(M[id].share8*100).toFixed(2)+'%)'; nav.append(b);
+ b.onclick=()=>{
+  for(const it of nav.children) it.setAttribute('aria-pressed',it===b);
+  document.querySelector('#aB').href=document.querySelector('#aB').firstChild.src='../../out/v83-film/3840/'+s+'/'+f+'.png';
+  document.querySelector('#aA').href=document.querySelector('#aA').firstChild.src='3840/'+s+'/'+f+'.png';
+  document.querySelector('#note').textContent=notes[id];
+ };
+});
+nav.firstChild.click();
+</script></html>

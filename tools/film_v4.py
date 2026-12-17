@@ -133,6 +133,7 @@ def render(scene,cam,shot,heads,sun):
     if os.getenv('YMY_V83'):
         root=Path(os.environ['YMY_V83'])/str(width)/str(shot)
     root.mkdir(parents=True,exist_ok=True)
+    spray_haiyan=None
     if sun is None:
         study(scene)
     else:
@@ -161,6 +162,9 @@ def render(scene,cam,shot,heads,sun):
                     bronze(scene)
         if heads:
             jets=fountain(heads)
+            if os.getenv('YMY_HAIYAN')=='1' and shot in (8,17):
+                from haiyan_v1 import setup as haiyan_setup
+                spray_haiyan=haiyan_setup(heads,shot)
     if os.getenv("YMY_V8") and shot!=16:
         from look_v8 import refine as v8
         v8(scene,17 if shot==8 else shot,sun)
@@ -191,6 +195,7 @@ def render(scene,cam,shot,heads,sun):
         u=t*t*(3-2*t)
         if heads:
             jets(f+210*(shot==17))
+            if spray_haiyan: spray_haiyan(f+210*(shot==17))
             if os.getenv("YMY_V8") and shot==17:
                 from look_v8 import spindrift
                 if os.getenv('YMY_V83'):

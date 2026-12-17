@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>九州与福海同标准全景与近景核验 · V13.10</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,48px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+figure{margin:0}figcaption{margin-bottom:5px}
+img{width:100%;display:block}
+</style>
+<header>圆明园 · 乾隆晚期工作模型　/　V13.10</header>
+<h1>九州与福海同标准全景与近景核验</h1>
+<p>27 个审查机位 · 点击图像查看原图。审查轮，模型零改动（快照 185 个源文件与仓库一致）；10/10 断言通过。布局与形制沿用既有登记，证据边界见 refs/V1310.md。</p>
+<nav></nav>
+<figure><figcaption id="cap"></figcaption><a><img alt="审查机位"></a></figure>
+<p id="note"></p>
+<p><a href="details.jpg">原像素局部（10 处）</a>　<a href="overview.jpg">全部 27 机位总览</a>　<a href="check.json">校验结果</a>　<a href="jf.json">登记量测</a>　<a href="sources.md">判读记录</a>　<a href="validation.json">渲染记录</a></p>
+<script>
+const views=__JOBS__;
+const notes=[
+'正大光明殿南面近景：七间歇山、月台栏杆、铜鼎铜鹤与匾额。',
+'西南斜视：殿、东西庑廊、院墙与后山（寿山）关系。',
+'北立面：背墙与后廊闭合，无露洞。',
+'九州清晏殿南面：七间正殿、前廊与丹陛。',
+'后抱厦（V13.8 修尾）：三间抱厦屋面收进主殿后檐，后湖平台与抄手游廊。',
+'院落俯视：圆明园殿—奉三无私—九州清晏三段院与廊。',
+'后湖俯瞰：九岛环列、岛间桥与后湖水面。',
+'上下天光正面：两层楼阁临后湖，楼前栏杆。',
+'上下天光北侧：长堤、院墙与后侧院落。',
+'天然图画：院楼、游廊，北侧单孔石拱桥（岛间桥）。',
+'坦坦荡荡：院内水池、方亭与游廊。',
+'慈云普护：三层钟楼与主殿、院落。',
+'勤政亲贤：值房与游廊院落。',
+'茹古涵今：三层楼阁与两进院落。',
+'杏花春馆：院墙、菜圃与小殿。',
+'碧桐书院：高视机位，院面部分被树冠遮挡（记录）。',
+'镂月开云：院前花圃、院墙与正殿。',
+'蓬岛瑶台正南：宫门（三间，挂「蓬岛瑶台」匾）、正殿七间、后殿与配楼；方壶在望。',
+'蓬岛正殿近景：正殿不挂匾（V13.8 判读保持）。',
+'蓬岛东南斜视：东小岛与红栏桥；正殿屋面鸱吻与脊饰。',
+'方壶胜境正面中远：三亭—前台—中台—后台四级屋面与配色。',
+'方壶中亭三跑出阶：三跑下到水面，侧亭蓝琉璃。',
+'方壶水中三亭与正殿：中亭、侧亭与前台七间殿。',
+'方壶胜境东斜俯视：全院、水湾与西岸廊亭。',
+'福海全景俯瞰：蓬岛居中、方壶半岛、沿岸建筑与水面。',
+'福海西岸：西望蓬岛与方壶，近岸芦苇。',
+'福海东南岸：荷区、石桥与东南角水面。'];
+const nav=document.querySelector('nav');
+views.forEach(({name,id},i)=>{
+ const b=document.createElement('button');b.textContent=id+" "+name;nav.append(b);
+ b.onclick=()=>{
+  for(const item of nav.children)item.setAttribute('aria-pressed',item===b);
+  const a=document.querySelector('figure a');
+  a.href=a.firstChild.src='before/frames/'+id+'.png';
+  document.querySelector('#cap').textContent=id+' '+name;
+  document.querySelector('#note').textContent=notes[i];
+ };
+});
+nav.firstChild.click();
+</script></html>

@@ -1,0 +1,734 @@
+{
+  "version": "V13.11",
+  "workingPhase": {
+    "id": "qianlong-1790",
+    "year": 1790,
+    "label": "乾隆晚期（约1790）",
+    "source": "src/world/period.js"
+  },
+  "decisions": [
+    {
+      "key": "绮春园宫门外门",
+      "from": 1809,
+      "source": "refs/V131.md#宫门",
+      "note": "宫门区外门，默认隐藏"
+    },
+    {
+      "key": "绮春新宫门区",
+      "from": 1809,
+      "source": "refs/V131.md#宫门",
+      "note": "对应 QICHUN_SITES.gongmen"
+    },
+    {
+      "key": "涵秋馆",
+      "from": 1809,
+      "source": "refs/V131.md#宫门",
+      "note": "对应 QICHUN_SITES.hanqiuguan"
+    },
+    {
+      "key": "敷春堂（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V134.md#绮春园",
+      "note": "1796 只作朝代分界；不主张原址当时空无一物"
+    },
+    {
+      "key": "凤麟洲（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V134.md#绮春园",
+      "note": "同上"
+    },
+    {
+      "key": "四宜书屋（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V134.md#绮春园",
+      "note": "同上"
+    },
+    {
+      "key": "春泽斋（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V134.md#绮春园",
+      "note": "同上"
+    },
+    {
+      "key": "生冬室（嘉庆方案）",
+      "from": 1796,
+      "source": "refs/V134.md#绮春园",
+      "note": "同上"
+    },
+    {
+      "key": "正觉寺",
+      "from": 1773,
+      "source": "refs/V131.md#正觉寺",
+      "note": "1773 建成，纳入 1790 视图"
+    }
+  ],
+  "grades": [
+    "原址图像／测绘依据",
+    "同类构件参照",
+    "艺术推演",
+    "待考证"
+  ],
+  "notes": "逐项对应：目标年代（period）＋年代依据（dateBasis）＋当前体量/形制的证据等级（grade）＋推演点（inference）。未知年代不因登记而获得“1790 已证实”身份；grade 描述的是当前模型体量/形制，不是年代。period=hidden 的条目在默认 1790 视图隐藏（registry.phase 记录 from/source），period=all-recorded 可查看全部登记对象。",
+  "sites": [
+    {
+      "key": "changchun.danhuaitang",
+      "layout": "CHANGCHUN_SITES.danhuaitang",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "澹怀堂",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量（远景 far LOD）；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.hanjingtang",
+      "layout": "CHANGCHUN_SITES.hanjingtang",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "含经堂",
+      "period": "included",
+      "dateBasis": "乾隆朝为含经堂区营建期；东路用乾隆分期名“神心妙达殿”，不采用嘉庆改建后看戏殿命名（refs/V131.md#含经堂）",
+      "grade": "同类构件参照",
+      "inference": "V13.1 按王文涛文改七间重檐、三友轩西路三间、静莲斋北向、待月楼东向三间双层；各院坐标、间距、进深、台基仍为项目比例；蕴真斋等未完成全部形制修正"
+    },
+    {
+      "key": "changchun.haiyuekaijin",
+      "layout": "CHANGCHUN_SITES.haiyuekaijin",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "海岳开襟",
+      "period": "included",
+      "dateBasis": "档案层有乾隆修缮记录（文中年次有异文，待回查原档）；图样层（咸丰样式雷图与遗址实测图）不作 1790 版本（refs/V131.md#海岳开襟）",
+      "grade": "艺术推演",
+      "inference": "V13.2 工作平面：三层四出轩、两穿堂四亭廊；矩形三层楼＋四座六角亭未经档案逐项对应；台地轴网待校（refs/V132.md）"
+    },
+    {
+      "key": "changchun.siyongzhai",
+      "layout": "CHANGCHUN_SITES.siyongzhai",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "思永斋",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.qianyuan",
+      "layout": "CHANGCHUN_SITES.qianyuan",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "茜园",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.xiaoyoutian",
+      "layout": "CHANGCHUN_SITES.xiaoyoutian",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "小有天",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.fahuisi",
+      "layout": "CHANGCHUN_SITES.fahuisi",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "法慧寺",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；V13.0 审查图 12 覆盖（琉璃塔）"
+    },
+    {
+      "key": "changchun.baoxiangsi",
+      "layout": "CHANGCHUN_SITES.baoxiangsi",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "宝相寺",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；V13.0 审查图 12 覆盖"
+    },
+    {
+      "key": "changchun.zelantang",
+      "layout": "CHANGCHUN_SITES.zelantang",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "泽兰堂",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.shizilin",
+      "layout": "CHANGCHUN_SITES.shizilin",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "狮子林",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.yulinglong",
+      "layout": "CHANGCHUN_SITES.yulinglong",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "玉玲珑馆",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.yingqingzhai",
+      "layout": "CHANGCHUN_SITES.yingqingzhai",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "映清斋",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "changchun.ruyuan",
+      "layout": "CHANGCHUN_SITES.ruyuan",
+      "module": "changchun",
+      "kind": "主景区",
+      "name": "如园",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；仅 V13.0 覆盖盘点核对存在"
+    },
+    {
+      "key": "qichun.gongmen",
+      "layout": "QICHUN_SITES.gongmen",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "绮春园宫门",
+      "period": "hidden",
+      "dateBasis": "1809 年添建（内务府档案；refs/V131.md#宫门）；includeDated('绮春新宫门区', 1809)",
+      "grade": "待考证",
+      "inference": "默认 1790 隐藏；未在别处虚构替代早期宫门；周边近似地形与水系未按 1790 重测"
+    },
+    {
+      "key": "qichun.fuchuntang",
+      "layout": "QICHUN_SITES.fuchuntang",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "敷春堂",
+      "period": "hidden",
+      "dateBasis": "研究将现有形制归入嘉庆营建，1796 仅作朝代分界（refs/V134.md#绮春园）；includeDated('敷春堂（嘉庆方案）', 1796)",
+      "grade": "同类构件参照",
+      "inference": "V13.1 近景精模；默认 1790 隐藏（不主张原址当时空无一物）"
+    },
+    {
+      "key": "qichun.zhengjuesi",
+      "layout": "QICHUN_SITES.zhengjuesi",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "正觉寺",
+      "period": "included",
+      "dateBasis": "1773 年建成（《故宫学刊》2021 张孟增；refs/V131.md#正觉寺）；includeDated('正觉寺', 1773)",
+      "grade": "同类构件参照",
+      "inference": "V13.1 补文殊亭（八角重檐，尺寸/装修为推演）；V13.2 改置近似园墙外；共墙、东别院、绝对位置待核（refs/V138.md）"
+    },
+    {
+      "key": "qichun.fenglinzhou",
+      "layout": "QICHUN_SITES.fenglinzhou",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "凤麟洲",
+      "period": "hidden",
+      "dateBasis": "按嘉庆方案处理（refs/V134.md#绮春园）；includeDated('凤麟洲（嘉庆方案）', 1796)",
+      "grade": "待考证",
+      "inference": "默认 1790 隐藏"
+    },
+    {
+      "key": "qichun.hanqiuguan",
+      "layout": "QICHUN_SITES.hanqiuguan",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "涵秋馆",
+      "period": "hidden",
+      "dateBasis": "1809 年添建（内务府档案；refs/V131.md#宫门）；includeDated('涵秋馆', 1809)",
+      "grade": "待考证",
+      "inference": "默认 1790 隐藏"
+    },
+    {
+      "key": "qichun.jianbiting",
+      "layout": "QICHUN_SITES.jianbiting",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "鉴碧亭",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "V13.6 曲桥与接坡（南端接入滨水土路）"
+    },
+    {
+      "key": "qichun.siyishuwu",
+      "layout": "QICHUN_SITES.siyishuwu",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "四宜书屋",
+      "period": "hidden",
+      "dateBasis": "按嘉庆方案处理（refs/V134.md#绮春园）；includeDated('四宜书屋（嘉庆方案）', 1796)",
+      "grade": "待考证",
+      "inference": "默认 1790 隐藏"
+    },
+    {
+      "key": "qichun.chunzezhai",
+      "layout": "QICHUN_SITES.chunzezhai",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "春泽斋",
+      "period": "hidden",
+      "dateBasis": "按嘉庆方案处理（refs/V134.md#绮春园）；includeDated('春泽斋（嘉庆方案）', 1796)",
+      "grade": "待考证",
+      "inference": "默认 1790 隐藏"
+    },
+    {
+      "key": "qichun.qingxiazhai",
+      "layout": "QICHUN_SITES.qingxiazhai",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "清夏斋",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量"
+    },
+    {
+      "key": "qichun.shengdongshi",
+      "layout": "QICHUN_SITES.shengdongshi",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "生冬室",
+      "period": "hidden",
+      "dateBasis": "按嘉庆方案处理（refs/V134.md#绮春园）；includeDated('生冬室（嘉庆方案）', 1796)",
+      "grade": "待考证",
+      "inference": "默认 1790 隐藏"
+    },
+    {
+      "key": "qichun.weizaotang",
+      "layout": "QICHUN_SITES.weizaotang",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "蔚藻堂",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量"
+    },
+    {
+      "key": "qichun.hanhuilou",
+      "layout": "QICHUN_SITES.hanhuilou",
+      "module": "qichun",
+      "kind": "主景区",
+      "name": "含晖楼",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据；西爽村楼题暂采用联辉楼（refs/V134.md#绮春园）",
+      "grade": "待考证",
+      "inference": "CSite 通用院落体量；楼题名称为工作假设"
+    },
+    {
+      "key": "qichun.extra.chengxintang",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "澄心堂",
+      "anchor": [
+        1270,
+        600
+      ],
+      "period": "undated",
+      "dateBasis": "V13.8 检索：嘉庆御笔《澄心堂记》述竹园“亭台池沼坍废淤塞”、1814 年“疏浚堙塞”，无轮廓与尺度（refs/V138.md 3-1）",
+      "grade": "艺术推演",
+      "inference": "V13.5 镜头 11 岸上空地补的远景小院（通用院落），锚点为脚本选取，非史料落位"
+    },
+    {
+      "key": "qichun.extra.zhanqingxuan",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "湛清轩",
+      "anchor": [
+        1400,
+        390
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院（通用院落），锚点为脚本选取"
+    },
+    {
+      "key": "qichun.extra.changhetang",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "畅和堂",
+      "anchor": [
+        1560,
+        410
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院（通用院落），锚点为脚本选取"
+    },
+    {
+      "key": "qichun.extra.lvmanxuan",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "绿满轩",
+      "anchor": [
+        1740,
+        640
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院（通用院落），锚点为脚本选取"
+    },
+    {
+      "key": "qichun.extra.zhaoliangxie",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "招凉榭",
+      "anchor": [
+        1950,
+        730
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院；V13.0 时因可见性条件未构建"
+    },
+    {
+      "key": "qichun.extra.jinglvting",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "镜绿亭",
+      "anchor": [
+        2010,
+        540
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院；V13.0 时因可见性条件未构建"
+    },
+    {
+      "key": "qichun.extra.zhanshi",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "展诗应律",
+      "anchor": [
+        1480,
+        950
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院（通用院落），锚点为脚本选取"
+    },
+    {
+      "key": "qichun.extra.yanshousi",
+      "module": "qichun",
+      "kind": "条件补充景点",
+      "name": "延寿寺",
+      "anchor": [
+        1850,
+        940
+      ],
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "远景小院；V13.0 时因可见性条件未构建"
+    },
+    {
+      "key": "jiuzhou.zhengda",
+      "module": "jiuzhou",
+      "kind": "主景区",
+      "name": "正大光明殿",
+      "layoutRef": "ZHENGDA_GUANGMING",
+      "period": "included",
+      "dateBasis": "四十景图·正大光明（1744 图咏，构图/形制参照；refs/SOURCES.md 镜头 1）",
+      "grade": "原址图像／测绘依据",
+      "inference": "构图按四十景图反求；V13.7 前湖与木构台基踏步倒角；月台铜鹤（道具）为艺术推演"
+    },
+    {
+      "key": "jiuzhou.jiuzhouqingyan",
+      "module": "jiuzhou",
+      "kind": "主景区",
+      "name": "九州清晏",
+      "layoutRef": "JIUZHOU_QINGYAN",
+      "period": "included",
+      "dateBasis": "雍正至道光十年七间带三间后抱厦（样式雷做法册与“九州清晏旧样”；refs/V134.md#九州中轴、refs/V139.md S5/S8）；不套用道光十七年五间方案",
+      "grade": "同类构件参照",
+      "inference": "V13.4 附屋进深 6 m、柱高 3.45 m 与双屋面搭接为外观推演；V13.8 补出际望板与垂脊收头；内檐/仙楼/榫接未复原"
+    },
+    {
+      "key": "jiuzhou.shangxiatinguang",
+      "module": "jiuzhou",
+      "kind": "主景区",
+      "name": "上下天光",
+      "layoutRef": "SHANGXIA_TIANGUANG",
+      "period": "included",
+      "dateBasis": "四十景图·上下天光（1744 图咏，构图/形制参照；refs/SOURCES.md 镜头 3）",
+      "grade": "原址图像／测绘依据",
+      "inference": "构图按四十景图反求（r6 方案 B）；楼前长堤为项目体量"
+    },
+    {
+      "key": "jiuzhou.island.louyuekaiyun",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "镂月开云",
+      "island": 2,
+      "period": "undated",
+      "dateBasis": "四十景图列镂月开云，但无逐建筑年代与形制依据",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "jiuzhou.island.tianrantuhua",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "天然图画",
+      "island": 3,
+      "period": "undated",
+      "dateBasis": "同上",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "jiuzhou.island.bitongshuyuan",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "碧桐书院",
+      "island": 4,
+      "period": "undated",
+      "dateBasis": "同上",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "jiuzhou.island.ciyunpuhu",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "慈云普护",
+      "island": 5,
+      "period": "undated",
+      "dateBasis": "同上",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "jiuzhou.island.xinghuachunguan",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "杏花春馆",
+      "island": 7,
+      "period": "undated",
+      "dateBasis": "同上",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "jiuzhou.island.tantandangdang",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "坦坦荡荡",
+      "island": 8,
+      "period": "undated",
+      "dateBasis": "同上",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "jiuzhou.island.ruguhanjin",
+      "module": "jiuzhou",
+      "kind": "岛",
+      "name": "茹古涵今",
+      "island": 9,
+      "period": "undated",
+      "dateBasis": "同上",
+      "grade": "艺术推演",
+      "inference": "九岛岛院为通用院落远景体量"
+    },
+    {
+      "key": "fuhai.pengdao",
+      "module": "fuhai",
+      "kind": "主景区",
+      "name": "蓬岛瑶台",
+      "layoutRef": "PENGDAO_YAOTAI",
+      "period": "included",
+      "dateBasis": "四十景图·蓬岛瑶台（1744）＋《圆明园册》门三楹正殿七楹（refs/V134.md#福海、refs/V138.md 4a-1）；正殿无匾（refs/V138.md）",
+      "grade": "原址图像／测绘依据",
+      "inference": "V13.4 宫门改三间、撤未证实的镜中阁与自动后殿匾额；水阶/驳岸 V13.7 收口；尺寸与材质为项目推演"
+    },
+    {
+      "key": "fuhai.fanghu",
+      "module": "fuhai",
+      "kind": "主景区",
+      "name": "方壶胜境",
+      "layoutRef": "FANGHU_SHENGJING",
+      "period": "included",
+      "dateBasis": "四十景图·方壶胜境（1744）＋MIT 图册中亭正面可辨并列三跑踏跺（refs/V134.md#福海）",
+      "grade": "原址图像／测绘依据",
+      "inference": "V13.4 中亭三跑出阶（中 3.6、侧 2.35 m，十四米台面）与侧亭梯段朝向；尺寸、材质与 1790 存续情况属推演"
+    },
+    {
+      "key": "fuhai.shore",
+      "module": "fuhai",
+      "kind": "沿岸",
+      "name": "福海沿岸与三岛",
+      "period": "undated",
+      "dateBasis": "未取得逐建筑年代依据",
+      "grade": "艺术推演",
+      "inference": "V13.5/V13.6/V13.7 沿湖岸线、桥与接坡、驳岸修订；沿岸建筑寻岸落位（非逐栋考据）"
+    },
+    {
+      "key": "xiyang.xieqiqu",
+      "layout": "XIYANGLOU.xieqiqu",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "谐奇趣",
+      "period": "included",
+      "dateBasis": "西洋楼最早建筑，1747–1751（src/xiyang/xieqiqu.js 注释）；铜版画 ref6（构图/形制参照，公有领域）",
+      "grade": "原址图像／测绘依据",
+      "inference": "锚点按现代平面图（CC BY-SA，工作假设）量取；南湖与场院标高、阶梯细节为项目推演（V13.9 审查）"
+    },
+    {
+      "key": "xiyang.huanghuazhen",
+      "layout": "XIYANGLOU.huanghuazhen",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "黄花阵（万花阵）",
+      "period": "undated",
+      "dateBasis": "铜版画 ref7（构图/形制参照）；样式雷《长春园黄花阵图档》存世线索未取（refs/V139.md S9）",
+      "grade": "原址图像／测绘依据",
+      "inference": "迷宫尺寸 59×89 m 按现代平面图；中心亭与矮墙雕刻为推演"
+    },
+    {
+      "key": "xiyang.yangquelong",
+      "layout": "XIYANGLOU.yangquelong",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "养雀笼",
+      "period": "undated",
+      "dateBasis": "平面图段序为工作假设；无逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "三券门楼体量为通用构件推演"
+    },
+    {
+      "key": "xiyang.fangwaiguan",
+      "layout": "XIYANGLOU.fangwaiguan",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "方外观",
+      "period": "undated",
+      "dateBasis": "平面图段序为工作假设；无逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "高台双跑台阶与圆池为项目推演"
+    },
+    {
+      "key": "xiyang.haiyantang",
+      "layout": "XIYANGLOU.haiyantang",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "海晏堂",
+      "period": "undated",
+      "dateBasis": "铜版画 ref8＋生肖兽首（V12 起多次样片）；年代未逐项考证",
+      "grade": "原址图像／测绘依据",
+      "inference": "工字形蓄水楼、锡海与庭院为项目推演；V13.9 审查时实测（主楼西立面 1547、蓄水楼至 1641）"
+    },
+    {
+      "key": "xiyang.yuanyingguan",
+      "layout": "XIYANGLOU.yuanyingguan",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "远瀛观",
+      "period": "undated",
+      "dateBasis": "铜版画 ref10（构图/形制参照）；样式雷《远瀛观地样》存世线索未取（refs/V139.md S9）",
+      "grade": "原址图像／测绘依据",
+      "inference": "高台 4.72 m＝大水法场地 1.32＋3.4（V13.9 断言）；前台台阶 4 级埋于铺装下（记录）"
+    },
+    {
+      "key": "xiyang.dashuifa",
+      "layout": "XIYANGLOU.dashuifa",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "大水法",
+      "period": "undated",
+      "dateBasis": "铜版画 ref9（构图/形制参照）；V10–V12 水效样片只作试验",
+      "grade": "原址图像／测绘依据",
+      "inference": "石龛、扇墙、花坛与伞形高树为项目推演；V13.9 审查：与远瀛观高台同线 z=−612"
+    },
+    {
+      "key": "xiyang.guanshuifa",
+      "layout": "XIYANGLOU.guanshuifa",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "观水法",
+      "period": "undated",
+      "dateBasis": "铜版画 ref9 相关；无逐建筑年代依据",
+      "grade": "原址图像／测绘依据",
+      "inference": "宝座台与石屏风为项目推演；与大水法同轴 x=1712（V13.9 断言）"
+    },
+    {
+      "key": "xiyang.xianfashan",
+      "layout": "XIYANGLOU.xianfashan",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "线法山",
+      "period": "undated",
+      "dateBasis": "平面图段序为工作假设；无逐建筑年代依据",
+      "grade": "待考证",
+      "inference": "盘山道（三圈半）、八亭与东西三券门楼为推演；V13.9 剔除门楼与盘山道侵入树干"
+    },
+    {
+      "key": "xiyang.fanghe",
+      "layout": "XIYANGLOU.fanghe",
+      "module": "xiyanglou",
+      "kind": "水域",
+      "name": "方河",
+      "period": "undated",
+      "dateBasis": "平面图比例（143×50 m，工作假设）",
+      "grade": "待考证",
+      "inference": "条石驳岸；无跨河桥（V13.9 记录）"
+    },
+    {
+      "key": "xiyang.xianfahua",
+      "layout": "XIYANGLOU.xianfahua",
+      "module": "xiyanglou",
+      "kind": "建筑",
+      "name": "线法画",
+      "period": "undated",
+      "dateBasis": "平面图段序为工作假设",
+      "grade": "待考证",
+      "inference": "透视画墙七对，画面为程序生成"
+    },
+    {
+      "key": "xiyang.nanhu",
+      "module": "xiyanglou",
+      "kind": "水域",
+      "name": "谐奇趣南湖",
+      "period": "undated",
+      "dateBasis": "平面图 1 号一带（工作假设）；地形未挖水体，本模块砌湖",
+      "grade": "艺术推演",
+      "inference": "自然岸线、叠石与岸树为项目推演"
+    }
+  ]
+}

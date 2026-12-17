@@ -1,5 +1,7 @@
 # 圆明园 · 二十景漫游
 
+**[V13.26 新正片：六轮推广成果按段重渲合成](docs/V1326_CHANGES.md)** · [本机对照报告](out/v1326/index.html) · [同帧对照图](out/v1326/compare.jpg) · [校验记录](out/v1326/validation.json) —— 3840×2160、2220 帧、92.5 秒、双音轨（中文解说 + 原声）；成片在本地 `out/v1326/yuanmingyuan-v1326-4k.mp4`，尚未发布为 release。推广过程见 [大水法经验推广汇总](docs/V13_GENERALIZE_SUMMARY.md)。
+
 **[V13.7 建筑近景与临水石作](docs/V137_CHANGES.md)** · [本机交互对照](out/v137/index.html) · [推演边界](refs/V137.md)
 
 **[V13.6 岸石、林带与桥头园路](docs/V136_CHANGES.md)** · [本机交互对照](out/v136/index.html) · [推演边界](refs/V136.md)
@@ -8,7 +10,7 @@
 
 **[V13.4 绮春园、九州中轴与福海](docs/V134_CHANGES.md)** · [本机同机位对照](out/v134/index.html) · [考证与推演](refs/V134.md)
 
-**[圆明园重建总计划](docs/PROJECT_PLAN.md) · [全园覆盖清单](docs/PROJECT_COVERAGE.md)**（2026-12-16）。[V13.2 海岳结构与正觉寺园墙关系](docs/V132_CHANGES.md)已完成工作平面和12张对照／诊断图；[V13.3 三园总图校准](docs/V133_CHANGES.md)已统一模型园界并完成首轮配准和二十景回归。[本地交互叠图](out/v133/index.html) · [史料与误差](refs/V133.md)。当前方案不等于原址实测复原。下列影片链接保留为历史交付记录。
+**[圆明园重建总计划](docs/PROJECT_PLAN.md) · [全园覆盖清单](docs/PROJECT_COVERAGE.md)**（2026-12-18）。V13.8–V13.18 完成西洋楼/九州福海审查、分期台账与取证、嘉庆九处隐藏、三园总图与灰瓦亮点检验、观水法花坛裁边与导览—影片映射；[V13.2 海岳结构与正觉寺园墙关系](docs/V132_CHANGES.md)已完成工作平面和12张对照／诊断图；[V13.3 三园总图校准](docs/V133_CHANGES.md)已统一模型园界并完成首轮配准和二十景回归。[本地交互叠图](out/v133/index.html) · [史料与误差](refs/V133.md)。当前方案不等于原址实测复原。下列影片链接保留为历史交付记录。
 
 **[《水法遗影》Cycles 版 · 4K / 1080p 下载与制作脚本](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1)**。92.5 秒，24 fps，12 张 4K 关键画面合成推拉与叠化。残迹和长春书屋为艺术推演，详见[资料说明](refs/SOURCES.md)。
 

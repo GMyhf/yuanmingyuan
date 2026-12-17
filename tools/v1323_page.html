@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>11 万园之园 全园鸟瞰水面 · V13.23</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,44px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:4px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 重建样片　/　V13.23</header>
+<h1>11 万园之园：全园鸟瞰水面（第二轮推广 · 水面类收尾）</h1>
+<p>把水面做法推广到全园鸟瞰镜头 11：<code>tools/fuhai_v1.py</code> <code>water(scene, wide=True)</code> 作用于全园全部水面材质（福海、后湖、前湖、长春园湖、方河等）——大尺度三级涟漪法线（.14 / .9 / 3.2）+ 电介质水面（Metallic 0、IOR 1.333、Roughness .045），掠射角反射天空与岸上景物。镜头 11 正片帧来自 V4 轮（out/v4/3840/11，后续版本复用），故以 V4 同环境（<code>YMY_V4=1</code>）+ <code>YMY_FUHAI=1</code> 渲染，差异只来自水面。3 张 3840×2160、64 samples，三机队列（sulab 空闲卡优先）。</p>
+<nav></nav>
+<section>
+<figure><figcaption id="capB">正片（V4 帧）</figcaption><a id="aB"><img alt="前"></a></figure>
+<figure><figcaption id="capA">V13.23 水面样片</figcaption><a id="aA"><img alt="后"></a></figure>
+</section>
+<p id="note"></p>
+<p><a href="compare.jpg">三对并排对照</a>　<a href="details.jpg">湖区局部放大</a>　<a href="validation.json">校验记录</a>　<a href="sources.md">依据</a>　<a href="render.log">渲染日志</a></p>
+<script>
+const pairs=__PAIRS__, M=__METRICS__;
+const notes={
+'11/0054':'帧 54：高空俯瞰三园，福海/后湖/长春园湖水面变亮、读作受天光的蓝绿水面。',
+'11/0105':'帧 105：福海与蓬岛居中，水面细波与倒影层次可见（原为深暗平涂）。',
+'11/0168':'帧 168：镜头继续后退拉高。'};
+const nav=document.querySelector('nav');
+pairs.forEach(([s,f])=>{
+ const id=s+'/'+f, b=document.createElement('button'); b.textContent=id+'  Δ>8 px '+M[id].over8+' ('+(M[id].share8*100).toFixed(2)+'%)'; nav.append(b);
+ b.onclick=()=>{
+  for(const it of nav.children) it.setAttribute('aria-pressed',it===b);
+  document.querySelector('#aB').href=document.querySelector('#aB').firstChild.src='../../out/v4/3840/11/'+f+'.png';
+  document.querySelector('#aA').href=document.querySelector('#aA').firstChild.src='3840/'+s+'/'+f+'.png';
+  document.querySelector('#note').textContent=notes[id];
+ };
+});
+nav.firstChild.click();
+</script></html>

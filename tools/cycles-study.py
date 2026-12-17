@@ -142,6 +142,9 @@ box((.98, -.105, .994), (.24, .32, .055), ink, .02)
 box((0, 1.31, .52), (.8, .68, .14), wood, .03)
 box((0, 1.6, 1.03), (.64, .11, 1.07), wood, .04)
 box((0, 1.53, 1.19), (.46, .035, .52), silk, .02)
+if os.getenv('YMY_DESK') == '1':
+    from desk_v1 import setup as desk_setup
+    desk_setup(scene, str(sys.argv[1]) if len(sys.argv) > 1 else '92')
 for location, power, size in [((-2.97, .2, 2.5), 410, 3), ((1, -2, 2.9), 155, 2)]:
     bpy.ops.object.light_add(type="AREA", location=location)
     lamp = bpy.context.object

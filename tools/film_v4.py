@@ -134,6 +134,7 @@ def render(scene,cam,shot,heads,sun):
         root=Path(os.environ['YMY_V83'])/str(width)/str(shot)
     root.mkdir(parents=True,exist_ok=True)
     spray_haiyan=None
+    fuhai_update=None
     if sun is None:
         study(scene)
     else:
@@ -183,6 +184,10 @@ def render(scene,cam,shot,heads,sun):
     if os.getenv('YMY_V10') and shot==8:
         from v10_history import clock as clock_detail
         clock_detail()
+    if os.getenv('YMY_FUHAI')=='1' and shot==16:
+        from fuhai_v1 import water as fuhai_water, setup as fuhai_setup
+        fuhai_water(scene)
+        fuhai_update=fuhai_setup(scene,shot)
     bpy.context.view_layer.update()
     if shot==11:
         cam.data.lens*=1.22
@@ -191,6 +196,7 @@ def render(scene,cam,shot,heads,sun):
         f=int(arg)
         scene.frame_set(f)
         if os.getenv('YMY_V83') and shot in (13,16):move(f)
+        if fuhai_update: fuhai_update(f)
         t=f/(203 if shot==11 else 209)
         u=t*t*(3-2*t)
         if heads:

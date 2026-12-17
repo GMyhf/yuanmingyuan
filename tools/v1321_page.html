@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>16 舟行福海贴水水面 · V13.21</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,44px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:4px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 重建样片　/　V13.21</header>
+<h1>16 舟行福海：贴水水面（第二轮推广 · 水面类）</h1>
+<p>把大水法水面做法推广到 16 舟行福海贴水机位：<code>tools/fuhai_v1.py</code>（<code>YMY_FUHAI=1</code> 且 shot==16 时由 <code>film_v4.py</code> 调用）——水面材质叠加三级涟漪法线（涌浪 .34 / 细波 2.6 / 碎波 7.5，各向异性拉伸）、粗糙度 .081→.055、IOR 1.333 提升倒影清晰度；沿船体水线凸包（<code>tools/fuhai_boatline.json</code>，离线由 out/cycles/16.json 算得）加白色水线泡沫带与两圈外扩涟漪；读取 Boatman 竹篙浸水端点，加三圈交替扩散的入水涟漪。船只、人物、建筑、光照沿用 V8.3 正片。3 张 3840×2160、64 samples，三机队列（sulab 空闲卡优先 + 两台 Mac）。</p>
+<nav></nav>
+<section>
+<figure><figcaption id="capB">V8.3 正片</figcaption><a id="aB"><img alt="前"></a></figure>
+<figure><figcaption id="capA">V13.21 水面样片</figcaption><a id="aA"><img alt="后"></a></figure>
+</section>
+<p id="note"></p>
+<p><a href="compare.jpg">三对并排对照</a>　<a href="details.jpg">水面局部放大</a>　<a href="validation.json">校验记录</a>　<a href="sources.md">依据</a>　<a href="render.log">渲染日志</a></p>
+<script>
+const pairs=__PAIRS__, M=__METRICS__;
+const notes={
+'16/0054':'帧 54：船在左前、码头居中；水面由暗绿哑光改为清晰反映石阶/石灯/船身的细波倒影，船底白色水线泡沫与竹篙入水涟漪。',
+'16/0084':'帧 84：镜头前推中段。',
+'16/0105':'帧 105：船贴近左下；石阶倒影、船周涟漪。'};
+const nav=document.querySelector('nav');
+pairs.forEach(([s,f])=>{
+ const id=s+'/'+f, b=document.createElement('button'); b.textContent=id+'  Δ>8 px '+M[id].over8+' ('+(M[id].share8*100).toFixed(2)+'%)'; nav.append(b);
+ b.onclick=()=>{
+  for(const it of nav.children) it.setAttribute('aria-pressed',it===b);
+  document.querySelector('#aB').href=document.querySelector('#aB').firstChild.src='../../out/v83-film/3840/'+s+'/'+f+'.png';
+  document.querySelector('#aA').href=document.querySelector('#aA').firstChild.src='3840/'+s+'/'+f+'.png';
+  document.querySelector('#note').textContent=notes[id];
+ };
+});
+nav.firstChild.click();
+</script></html>

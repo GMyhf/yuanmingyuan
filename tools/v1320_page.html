@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>海晏堂十二生肖喷流水效 · 720p 动态样段 · V13.20</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,40px) serif;margin:0}a{color:#176271}
+video{width:100%;display:block;margin:.6em 0}img{width:100%;display:block}
+</style>
+<header>圆明园 · 重建样片　/　V13.20</header>
+<h1>海晏堂十二生肖喷流水效：镜头 17 帧 63–110 连续运动验证（720p 48 帧）</h1>
+<p>V13.19 静帧样片的动态验证：镜头 17 十二辰连续 48 帧（1280×720、20 samples、24 fps），左为 V8.3 基线、右为加水效版（同一机位/光照，仅多 <code>tools/haiyan_v1.py</code> 粒子层）。检查破碎水串与飞滴是否随时间连续流动、无闪烁跳变。</p>
+<figure><figcaption>并排对照视频（左 V8.3 基线 / 右 V13.19 水效）</figcaption><a href="flight_compare.mp4"><video controls playsinline src="flight_compare.mp4"></video></a></figure>
+<p><a href="flight_haiyan.mp4">仅水效版</a>　<a href="flight_base.mp4">基线版</a>　<a href="details.jpg">连续四帧局部（上基线 / 下水效）</a>　<a href="contact.jpg">接触表</a>　<a href="validation.json">校验与时间稳定性统计</a>　<a href="sources.md">依据</a>　<a href="render.log">渲染日志</a></p>
+<table id="tbl" border="1" cellspacing="0" cellpadding="4"></table>
+<script>
+const M=__METRICS__;
+const rows=[
+ ['指标','水效版','基线版'],
+ ['相邻帧平均绝对差（均值）',M.dt_hi.mean,M.dt_base.mean],
+ ['相邻帧差 中位/最大',M.dt_hi.median+' / '+M.dt_hi.max,M.dt_base.median+' / '+M.dt_base.max],
+ ['相邻帧差 标准差',M.dt_hi.stdev,M.dt_base.stdev],
+ ['尖峰比（最大/中位）',M.spike_hi,M.spike_base],
+ ['与 V8.3 同帧差 >8 像素数（均值）',M.pair_over8.mean,'—']];
+for(const row of rows){const tr=document.createElement('tr');for(const c of row){const e=document.createElement(row===rows[0]?'th':'td');e.textContent=c;tr.append(e);}document.querySelector('#tbl').append(tr);}
+</script></html>

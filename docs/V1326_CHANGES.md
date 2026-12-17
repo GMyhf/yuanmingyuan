@@ -33,6 +33,8 @@
 - 14:55 启动（pid 写入 out/v1326/queue.pid，日志 out/v1326/render.log）：sulab 空闲卡 GPU-2d78（双进程）+ M4 Max 立即接单（镜头 8 起），Studio 视利用率随后加入；sulab 其余 3 卡被他人任务占用（未抢占）。
 - 渲染预计数小时（视 sulab 空闲卡数）。已启动脱离会话的自动收尾 watcher：`tools/v1326_watch_and_assemble.sh`（out/v1326/auto.pid、日志 out/v1326/auto.log）——检测到 `out/v1326/collected` 后自动依次执行 `v1326_assemble.sh`（M4 Max 合成 + 混流 + 校验 + 回传成片）与 `v1326_finish.py`（1884 帧校验），完成后写 `out/v1326/film.done`。
 - 15:15 起 sulab 原空闲卡 GPU-2d78 被他人任务占用（外部 pid 2020412，util 100%），按规则让卡后三机中仅 M4 Max + Studio 出力（约 10 帧/分）；队列每 20 秒复查，sulab 任一卡释放会自动回归。
+- 15:38 起 sulab 多张卡陆续释放（GPU-2d78 / e2b6 / 9833），队列自动接管各 2 进程，加上两台 Mac 共 8 worker，速度升至约 14 帧/分。
+- **16:30 事故与恢复**：sulab 主机突然不可达（ssh 255 → 随后 ping/端口全超时）；旧队列（pid 98980）因 lost worker 抛错退出，watcher 记录 queue missing。处理：停止旧 watcher → 给 `v83_queue.py` 加韧性（启动时宿主不可达只记日志不中断；lost worker 帧回队并要求恢复后核验远端旧进程）→ 16:32 重启队列（pid 12155）与 watcher（pid 12156），已完成 846 帧不重渲；sulab 恢复前由 M4 Max + Studio 继续，队列每 20 秒探测 sulab，恢复后自动回归并拉回漏帧。
 
 ## 边界
 

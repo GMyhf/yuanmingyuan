@@ -268,8 +268,11 @@ def mac(h):
     return bool(values) and max(map(int,values))<35 and '/cycles-' not in raw
 allframes={(s,f) for s,fs in plan.items() for f in fs}
 for h in ('max','sulab'):
-    read(h,f'mkdir -p {base}')
-    if not sync(h):raise RuntimeError(h)
+    try:
+        read(h,f'mkdir -p {base}')
+        if not sync(h):log('initial sync failed',h)
+    except Exception as e:
+        log('host unreachable at start',h,e)
 done=scan()
 pending=allframes-done
 threading.Thread(target=collect,daemon=True).start()
@@ -354,8 +357,8 @@ while pending or workers:
         remote_pids.pop(k,None)
         del workers[k]
         if w[2] is not None:
-            log('lost worker; check remote before resuming',k,w[1:3])
-            raise RuntimeError(k)
+            log('lost worker; requeue frame',k,w[1:3])
+            pending.add((w[1],w[2]))
         nextgpu=nextmac=0
         continue
     assert f==w[2]

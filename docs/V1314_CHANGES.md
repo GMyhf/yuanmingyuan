@@ -2,7 +2,7 @@
 
 [交互对照](../out/v1314/index.html) · [局部对照](../out/v1314/details.jpg) · [全部对照](../out/v1314/compare.jpg) · [决定与回归记录](../out/v1314/resolution.json) · [依据](../refs/V1314.md)
 
-按 V13.13「下一项」为 9 项 post-1790 指向做带三机 before/after 的分期决定：**在 `src/sites/changchun/qichun.js` 调用 `includeDated`，默认 1790 视图不再构建这 9 处**——清夏斋、蔚藻堂、含晖楼、澄心堂、湛清轩、畅和堂、招凉榭（嘉庆“绮春园三十景”题咏名单，1796 朝代分界）、展诗应律（嘉庆六年 1801）、鉴碧亭（嘉庆十六年 1811）。同 V13.1／V13.4 先例；`period=all-recorded` 仍可看全部。边界：不主张 1790 年原址为空地；5 项未取得（绿满轩、镜绿亭、延寿寺、福海沿岸与三岛、谐奇趣南湖）保留；既有 hidden 7 项与 `includeDated` 对象不变。
+按 V13.13「下一项」为 9 项 post-1790 指向做带三机 before/after 的分期决定：**在 `src/sites/changchun/qichun.js` 调用 `includeDated`，默认 1790 视图不再构建这 9 处**——清夏斋、蔚藻堂、含晖楼、澄心堂、湛清轩、畅和堂、招凉榭（嘉庆“绮春园三十景”题咏名单，1796 朝代分界）、展诗应律（嘉庆六年 1801）、鉴碧亭（嘉庆十六年 1811；其接坡与桥在亭 builder 内，随亭一并隐藏——V13.15 复核更正）。同 V13.1／V13.4 先例；`period=all-recorded` 仍可看全部。边界：不主张 1790 年原址为空地；5 项未取得（绿满轩、镜绿亭、延寿寺、福海沿岸与三岛、谐奇趣南湖）保留；既有 hidden 7 项与 `includeDated` 对象不变。
 
 ## 三机 before／after（`node tools/v1314_check.mjs`，断言通过）
 

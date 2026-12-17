@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>三园总图与可游览路线核对 · V13.15</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,48px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:5px}
+.atlas{background:#0e1a1f;border-radius:6px;padding:6px}
+</style>
+<header>圆明园 · 乾隆晚期工作模型　/　V13.15</header>
+<h1>三园总图与可游览路线核对（审查轮，模型零改动）</h1>
+<p>带标注三园总图（园界 OUTLINE、园墙 WALL_CORNERS、景群锚点、8 桥、18 接坡、20 机位）＋6 个总图审查机位＋全园鸟瞰。10/10 断言通过；快照 src 与仓库一致。</p>
+<figure class="atlas"><figcaption>带标注三园总图（out/v1315/atlas.svg → atlas.png，2600×1900）</figcaption><a href="atlas.png"><img src="atlas.png" alt="三园总图"></a></figure>
+<nav></nav>
+<figure><figcaption id="cap"></figcaption><a><img alt="审查机位"></a></figure>
+<p id="note"></p>
+<p><a href="views.jpg">其余机位总览</a>　<a href="check.json">校验结果</a>　<a href="globe.json">总图量测</a>　<a href="sources.md">依据</a>　<a href="validation.json">渲染记录</a></p>
+<script>
+const views=__JOBS__;
+const notes=[
+'三园总图俯视：三园相对关系、园界闭合与子园分区。',
+'中轴俯视：大宫门—正大光明—前湖—九州清晏—后湖—上下天光。',
+'长春园俯视：长春园湖、含经堂区（x=1690 轴）与西洋楼一带。',
+'福海俯瞰：蓬岛瑶台居中、方壶半岛在东北、沿岸驳岸与桥。',
+'园界西南角：SOUTHWEST 斜段（工作折线）与正觉寺。',
+'园界北界与西洋楼：北墙 z=−780 与西洋楼北缘。',
+'全园鸟瞰（导览 11 回归）。'];
+const nav=document.querySelector('nav');
+views.forEach(({name,id},i)=>{
+ const b=document.createElement('button');b.textContent=id+' '+name;nav.append(b);
+ b.onclick=()=>{
+  for(const item of nav.children)item.setAttribute('aria-pressed',item===b);
+  const a=document.querySelector('figure:not(.atlas) a');
+  a.href=a.firstChild.src='before/frames/'+id+'.png';
+  document.querySelector('#cap').textContent=id+' '+name;
+  document.querySelector('#note').textContent=notes[i];
+ };
+});
+nav.firstChild.click();
+</script></html>

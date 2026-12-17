@@ -3,9 +3,9 @@ from pathlib import Path
 import subprocess as sp,json,time,queue,threading,shlex,fcntl
 import sys
 root=Path(sys.argv[1]) if len(sys.argv)>1 else Path('out/v132')
-assert str(root) in ('out/v132','out/v133/before','out/v133/after','out/v134/before','out/v134/after','out/v134/detail','out/v135/before','out/v135/after','out/v136/before','out/v136/after','out/v136/final','out/v137/before','out/v137/after','out/v138/before','out/v138/after','out/v139/before','out/v139/after','out/v1310/before','out/v1310/after','out/v1314/before','out/v1314/after')
+assert str(root) in ('out/v132','out/v133/before','out/v133/after','out/v134/before','out/v134/after','out/v134/detail','out/v135/before','out/v135/after','out/v136/before','out/v136/after','out/v136/final','out/v137/before','out/v137/after','out/v138/before','out/v138/after','out/v139/before','out/v139/after','out/v1310/before','out/v1310/after','out/v1314/before','out/v1314/after','out/v1315/before')
 # V13.8 按用户要求三机并行、sulab 优先：不套用 V13.2 起的冷启动抑制，Mac 等 sulab worker 就绪后再补位。
-V138=root.parent.name in ('v138','v139','v1310','v1314')
+V138=root.parent.name in ('v138','v139','v1310','v1314','v1315')
 V138_GRACE=240          # sulab worker 未就绪时，Mac 最多等待的秒数
 V138_GPU_WORKERS=2      # 同时最多两个 sulab 进程（V12.4 八进程曾出现内存压力）
 V138_STUDIO_UTIL=60     # Studio 参与阈值（默认 35）；本轮要求三机都用

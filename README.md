@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V13.30 完整4K正片已完成](docs/V1330_PRODUCTION.md)** · [观看MP4](out/v1330-film/yuanmingyuan-v1330-4k.mp4) · [成片与校验页](out/v1330-film/index.html) —— 2026-12-18 01:56完成；3840×2160、24fps、2220帧、92.5秒，原双音轨逐字节一致。新增1246帧、复用8张已审4K与1002张旧源帧，远端/本地解码、SHA与源帧对齐检查通过；未发布release。
+**[V13.30 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1330)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1330/yuanmingyuan-v1330-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1330/yuanmingyuan-v1330-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1330/SHA256SUMS.txt) · [制作记录](docs/V1330_PRODUCTION.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与原片逐字节一致。已发布为最新release `cycles-v1330`，含10镜预览与技术校验摘要。
 
 **[V13.29 明确选片与整片准备](docs/V1329_CHANGES.md)** · [20秒选定方案](out/v1329-review/V13.29-selected-cut-preview.mp4) · [书屋→案头连续检查](out/v1329-review/Study-to-desk-continuity.mp4) · [评审与生产清单](out/v1329-review/index.html) —— 六个修订镜头首尾已检查；完整旧开场保留，2秒新版大水法不替代正式时长。1002张可复用源帧已核对，六镜头1254帧待采用修订场景；未启动整片或发布。
 

@@ -183,3 +183,5 @@ V13.30 完整4K生产已获用户授权（“begin the next step”，承接明�
 V13.30 已验证启动：两N卡(11/4)、M4(13)、Studio(91)均有首张4K输出；源PNG尺寸/CRC与首帧对照通过。org.yuanmingyuan.v1330.watch独立60秒三机进程/RSS/GPU/帧并集监测支持code/<shot>路径，watch.json为实际监测，主队列仍20秒看N卡。run/watch均由launchd持久管理，不依赖聊天会话；完成自动M4合成、Studio校验并生成finish.done，不发布。后续请查status.html/json和日志推进原任务，勿重新启动同一队列或再次把生产授权记成pending。
 
 V13.30 正片已完成（2026-12-18 01:56）：新增1246帧sulab722/Max469/Studio55，复用8张已审4K+1002旧源；01:36:56 collected，01:56:17最终验证。out/v1330-film/yuanmingyuan-v1330-4k.mp4为706361303字节、3840×2160/24fps/2220帧/92.5秒；原双音轨逐字节一致，回传SHA/两端解码/10镜对齐/尾帧检查通过，finish.done已写，status=complete，run.log为PRODUCTION_COMPLETE，无failure/recovery标记。当前无待续渲任务，勿重启生产队列；未发布、未推送或发送邮件。成片及校验页out/v1330-film/index.html。
+
+V13.30 已按用户“release, commit and push”发布（2026-12-18）：GitHub latest为cycles-v1330，生产标签提交6a76383；附件4K/1080p/预览/V13.30-validation.json/SHA256SUMS.txt五项均经GitHub大小和SHA核对。4K706361303字节、1080p119790611字节，均92.5秒双音轨且AAC码流不变。发布结果见out/v1330-film/publication.json和docs/V1330_RELEASE.md；不要把历史生产阶段的release_authorized=false或validation中的生成时未发布标记当作当前状态。无待渲染/待发布任务，旧版release保留，后续修改另立版本。

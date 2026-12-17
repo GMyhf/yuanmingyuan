@@ -31,7 +31,8 @@
 ## 启动记录
 
 - 14:55 启动（pid 写入 out/v1326/queue.pid，日志 out/v1326/render.log）：sulab 空闲卡 GPU-2d78（双进程）+ M4 Max 立即接单（镜头 8 起），Studio 视利用率随后加入；sulab 其余 3 卡被他人任务占用（未抢占）。
-- 渲染预计数小时（视 sulab 空闲卡数）；完成后运行 `bash tools/v1326_assemble.sh` 与 `python3 tools/v1326_finish.py`。
+- 渲染预计数小时（视 sulab 空闲卡数）。已启动脱离会话的自动收尾 watcher：`tools/v1326_watch_and_assemble.sh`（out/v1326/auto.pid、日志 out/v1326/auto.log）——检测到 `out/v1326/collected` 后自动依次执行 `v1326_assemble.sh`（M4 Max 合成 + 混流 + 校验 + 回传成片）与 `v1326_finish.py`（1884 帧校验），完成后写 `out/v1326/film.done`。
+- 15:15 起 sulab 原空闲卡 GPU-2d78 被他人任务占用（外部 pid 2020412，util 100%），按规则让卡后三机中仅 M4 Max + Studio 出力（约 10 帧/分）；队列每 20 秒复查，sulab 任一卡释放会自动回归。
 
 ## 边界
 

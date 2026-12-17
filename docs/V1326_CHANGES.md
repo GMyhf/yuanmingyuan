@@ -1,6 +1,6 @@
 # V13.26 第七轮：按段重渲并拼入正片（V13.19–V13.25 六轮推广成果落地）
 
-**状态：渲染进行中（队列已启动，out/v1326）。** 完成后补全结果与成片校验。
+**状态：已完成。** 1884 帧全部重渲并合成新正片 `out/v1326/yuanmingyuan-v1326-4k.mp4`（3840×2160、2220 帧、92.5 s、双音轨）。
 
 ## 范围
 
@@ -42,4 +42,19 @@
 
 ## 边界
 
-- 未发布；不改动 V8.3 旧正片；全部重渲帧在新目录 out/v1326；三机队列运行中，勿重复启动。
+## 结果
+
+- **帧**：`out/v1326/3840/<shot>/` 共 1884 帧（8/17/13/16/5/4/91/92 各 210，11 为 204），`tools/v1326_finish.py` 校验通过（63 张抽样尺寸/亮度）；`out/v1326/validation.json`。
+- **成片**：`out/v1326/yuanmingyuan-v1326-4k.mp4`，443,986,788 字节；ffprobe：3840×2160、2220 帧、24 fps；音轨 1（中文解说）与音轨 2（原声）各 92.5 s；远端与本地双重校验通过。
+- **报告页**：`out/v1326/index.html` + `compare.jpg`（9 组同帧对照：8/118、17/126、13/105、16/54、5/105、4/105、11/105、91/105、92/36，左旧右新）。
+- **时间线**：14:55 启动 → 16:30 sulab OOM/重启中断 → 16:32/16:45/16:50 三次韧性重启（最终 pid 14868）→ 18:40:45 COLLECTED → 18:59 FILM_DONE → 19:00 回传并校验完成。
+
+## 合成阶段的两处修正
+
+- `tools/v1326_assemble.sh` 的远端 heredoc 未设 PATH，`cycles-film.py` 调 `ffmpeg` 报 `FileNotFoundError`（非登录 shell 无 `/opt/homebrew/bin`）→ 远端脚本加 `export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin`。
+- `tools/v1326_watch_and_assemble.sh` 用 `python3` 调 `v1326_finish.py` 缺 PIL → 改为 `uv run --offline --no-project --with pillow --with numpy python …`；本次因 watcher 已在 18:54 因上一步失败退出，合成由手工重跑（`out/v1326/assemble.log`）。
+- `tools/v1326_finish.py` 的 render.err 断言放宽为「只允许 16:30 那一次 lost worker Traceback」（历史事故记录，见上）。
+
+## 边界
+
+- 未发布；V8.3 旧正片与 `out/v83-film` 未改动；新帧与成片均在 `out/v1326`；三机队列已退出（1884 帧齐备），勿重复启动。

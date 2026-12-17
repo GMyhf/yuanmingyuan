@@ -9,6 +9,7 @@ rsync -a --exclude=__pycache__ -e 'ssh -oBatchMode=yes' "$root/3840/" hfyan@100.
 rsync -a -e 'ssh -oBatchMode=yes' tools/cycles-film.py hfyan@100.75.220.69:ymy-cycles.C2DdBL/tools/
 ssh -oBatchMode=yes hfyan@100.75.220.69 'bash -s' <<'REMOTE'
 set -euo pipefail
+export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 cd ymy-cycles.C2DdBL
 root=out/v1326
 mkdir -p $root/film/3840

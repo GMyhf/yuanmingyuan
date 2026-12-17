@@ -19,6 +19,6 @@ done
 echo "$(date '+%F %T') collected; assembling" >> "$log"
 bash tools/v1326_assemble.sh >> "$log" 2>&1 || { echo "$(date '+%F %T') assemble failed" >> "$log"; exit 1; }
 echo "$(date '+%F %T') assemble ok; validating frames" >> "$log"
-python3 tools/v1326_finish.py >> "$log" 2>&1 || { echo "$(date '+%F %T') finish failed" >> "$log"; exit 1; }
+uv run --offline --no-project --with pillow --with numpy python tools/v1326_finish.py >> "$log" 2>&1 || { echo "$(date '+%F %T') finish failed" >> "$log"; exit 1; }
 touch out/v1326/film.done
 echo "$(date '+%F %T') ALL_DONE" >> "$log"

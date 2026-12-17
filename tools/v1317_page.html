@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>大水法花坛裁边 1 m（观水法石板贴合）· V13.17</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,48px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:5px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 乾隆晚期工作模型　/　V13.17</header>
+<h1>大水法绣花花坛南端裁 1 m：与观水法石板北缘齐平贴合</h1>
+<p>三组审查机位 + 五张导览机位同机位对照（冻结调色，16 spp）· 点击图像查看原图。<code>src/xiyang/dashuifa.js</code>：绣花花坛局部 z₁ 52→51（世界 z −554→−555），两花坛与观水法石板（北缘 −555）由重叠 1 m 改为齐平贴合；花坛区以外几何与观水法逐字节不变。另附「导览与影片映射表」<a href="guide-film-map.json">guide-film-map.json</a>。</p>
+<nav></nav>
+<section><figure><figcaption>修改前 · V13.16 模型</figcaption><a><img alt="前"></a></figure>
+<figure><figcaption>修改后 · V13.17 模型</figcaption><a><img alt="后"></a></figure></section>
+<p id="note"></p>
+<p><a href="details.jpg">局部放大对照</a>　<a href="compare.jpg">审查机位对照</a>　<a href="tours.jpg">导览机位对照</a>　<a href="check.json">校验结果</a>　<a href="resolution.json">几何与回归记录</a>　<a href="sources.md">依据</a>　<a href="validation.json">渲染记录</a></p>
+<script>
+const views=__JOBS__;
+const notes=[
+'观水法望大水法（v139 审查 12 号机位同参）：花坛南缘从观水法石板下退出 1 m，花带纹样随花坛进深 26→25 重排。',
+'花坛与观水法石板交界近景：修改前草坪（高 4 cm）与边篱压上石板 1 m；修改后石裙边与石板北缘同线贴合，边篱中心在界线上。',
+'大水法花坛俯瞰：东西两花坛同步裁定；伞形高树、绿篱墙与石龛不动。',
+'导览 9 大水法：记录变化（花坛南缘与花带纹样）。',
+'导览 18 大水法石作：记录变化（两侧花坛近景边缘）。',
+'导览 8 海晏堂西面：回归，不涉及花坛，像素一致。',
+'导览 10 远瀛观：回归，像素一致。',
+'导览 17 海晏堂兽首：回归，像素一致。'];
+const nav=document.querySelector('nav');
+views.forEach(({name,id},i)=>{
+ const b=document.createElement('button');b.textContent=id+" "+name;nav.append(b);
+ b.onclick=()=>{
+  for(const item of nav.children)item.setAttribute('aria-pressed',item===b);
+  document.querySelectorAll('figure a').forEach((a,j)=>{const stage=j?'after':'before';a.href=a.firstChild.src=stage+'/frames/'+id+'.png';});
+  document.querySelector('#note').textContent=notes[i];
+ };
+});
+nav.firstChild.click();
+</script></html>

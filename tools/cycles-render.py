@@ -116,12 +116,13 @@ def build(parts, is_water):
     attr.data.foreach_set("color", colors.ravel())
     mat = (water if is_water else material).copy()
     if v5 and shot not in (9,90):
-        if os.getenv("YMY_V8"): mat["family"]=family or "other"
+        if os.getenv("YMY_V8") or os.getenv("YMY_REVIEW"): mat["family"]=family or "other"
         from look_v5 import shade
         if family == "zodiac-bronze":
             mat["zodiac"] = True
         else:
-            shade(mat, family)
+            shade(mat, "stone" if family=="rock" else family)
+    if family=='rock' or (os.getenv('YMY_REVIEW') and shot==11 and family=='leaf'):mesh.polygons.foreach_set('use_smooth',np.ones(len(mesh.polygons),dtype=bool))
     mesh.materials.append(mat)
     attach("Garden", mesh).matrix_world = axis
 
@@ -145,8 +146,8 @@ if clock:
     assert len(levels) == 6
 parts = []
 count = 0
-# V13.24：镜头 13 勤政亲贤游廊两侧水池在清单里是 custom 网格（53 片，统一水色）——此前归入 other 家族成平涂无反射，计入水面
-wet = {"waterSurface", "fountainPool"} | ({"custom"} if shot == 13 else set())
+# V13.27: custom root-contact quads are WebGL shading helpers, not water.
+wet = {"waterSurface", "fountainPool"}
 last_water = False
 family = None
 if v5:
@@ -163,8 +164,16 @@ for vertices, indices, instances, name, roof in sorted(manifest["meshes"], key=l
         continue
     if shot == 90 and (name.startswith(("xy", "fountain", "bronze")) or name in wet or name == "jet"):
         continue
+    # Legacy exports encode WebGL root-contact shader planes as custom quads.
+    # They are not water: ignore only the verified 4-vertex horizontal proxy.
+    if shot==13 and name=='custom':
+        cp=unpack(vertices,6)
+        if len(cp)==4 and np.ptp(cp[:,1])<1e-5:
+            print('REVIEW_SKIP_CONTACT',instances[1]//19,flush=True)
+            continue
     is_water = name in wet
     group = classify(name, is_water) if v5 else None
+    if os.getenv('YMY_REVIEW') and shot in (4,11) and name.startswith(('stoneTaihu','stoneHuangshi')):group='rock'
     if name == "zodiacHead" and os.getenv("YMY_V7_SAMPLE") == "1":
         group = "zodiac-bronze"
     if os.getenv("YMY_V8") and name=="zodiacBody": group="stone"
@@ -195,6 +204,16 @@ for vertices, indices, instances, name, roof in sorted(manifest["meshes"], key=l
             if 3<height<23 and len(sites)<450 and (shot==5 or np.linalg.norm([x,h,z])<95):
                 if int(abs(x*43+z*23))%4==0:
                     tree_site((x,-z,h-.12),height*1.08)
+        if os.getenv('YMY_REVIEW_1328') and shot==11 and family=='leaf':
+            from v1328_scene import register_tree
+            if register_tree(positions-origin,name,row[12:15]-origin):continue
+        if os.getenv('YMY_REVIEW') and shot in (4,11) and family=='leaf':
+            from v1327_scene import leaf_cloud
+            lp,lf,lc=leaf_cloud(positions-origin,name,shot)
+            parts.append((lp+origin,lf+count,lc));count+=len(lp)
+            if count>=180000:
+                build(parts,False);parts=[];count=0
+            continue
         # In the aerial shot, replace opaque cards and coarse crown proxies
         # with leaf clusters even beyond the normal 270 m detail cutoff.
         if shot == 5 and family == "leaf" and name.endswith("-bb"):

@@ -50,6 +50,7 @@ for index, (_, label, _) in enumerate(route):
     chapters.extend(["[CHAPTER]", "TIMEBASE=1/24", f"START={sum(lengths[:index])}",
                      f"END={sum(lengths[:index+1])}", f"title={label}"])
 timeline = 'out/time-v83.txt' if v83 else "out/time-v7.txt" if v7 else "out/time-v61.txt" if v61 else "out/time-v6.txt" if v6 else "out/time-v5.txt" if v5 else "out/time-v4.txt" if animated else "out/time-v3.txt" if preview else "out/time.txt"
+timeline = os.getenv('YMY_FILM_TIMELINE', timeline)
 Path(timeline).write_text("\n".join(chapters)+"\n")
 command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24",
            "-s", "3840x2160", "-r", str(fps), "-i", "-", "-i", "out/score.wav",
@@ -59,6 +60,10 @@ command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "
            "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac",
            "-af", "afade=t=out:st=88.5:d=4", "-b:a", "192k", "-movflags", "+faststart",
            os.getenv('YMY_FILM_PICTURE','out/v83-picture.mp4') if v83 else "out/yuanmingyuan-v7-4k.mp4" if v7 else "out/yuanmingyuan-v6.1-4k.mp4" if v61 else "out/yuanmingyuan-v6-4k.mp4" if v6 else "out/yuanmingyuan-v5-4k.mp4" if v5 else "out/yuanmingyuan-v4-4k.mp4" if animated else "out/yuanmingyuan-v3-preview-4k.mp4" if preview else "out/yuanmingyuan-cycles-4k.mp4"]
+# Optional review-approved assembly settings; legacy builds retain their defaults.
+if os.getenv('YMY_FILM_ENCODER')=='libx264':
+    at=command.index('-c:v');command[at+1]='libx264'
+    at=command.index('-b:v');command[at:at+2]=['-crf',os.getenv('YMY_FILM_CRF','16'),'-preset','slow','-threads','8']
 previous = None
 with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
     for index, (shot, label, description) in enumerate(route):
@@ -112,7 +117,7 @@ with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
                 image = cv2.imread(str(path))
                 if image is None or image.shape != (2160,3840,3):
                     raise ValueError(path)
-                if v6 and shot==4:
+                if v6 and shot==4 and os.getenv('YMY_FILM_LEGACY_GRADE','1')=='1':
                     if frame==0:
                         black=30+76*np.exp(-np.linspace(0,1,2160,dtype='f')[:,None,None]*4.1)
                     image=np.clip((image-black)*235/(235-black),0,255).astype('uint8')

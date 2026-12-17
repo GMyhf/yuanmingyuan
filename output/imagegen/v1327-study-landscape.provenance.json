@@ -1,0 +1,10 @@
+{
+  "mode": "imagegen bundled CLI fallback; user-provided API endpoint",
+  "model": "gpt-image-2",
+  "size": "1024x1536",
+  "quality": "medium",
+  "output": "output/imagegen/v1327-study-landscape.png",
+  "render_asset": "out/v1327/assets/landscape-generated.png",
+  "historical_status": "Generated decorative illustration, not evidence of original furnishings",
+  "prompt": "A vertical Chinese ink landscape painting on warm ivory silk, intended as a flat framed-art texture for a historical study room. Refined layered mountains, pine trees, a small lakeside pavilion, mist and ample negative space; restrained ink and pale mineral-green washes, fine brushwork and subtle paper fibers. Entire image is the flat artwork, straight-on, no frame, no furniture, no photographic lighting, no writing, no seals, no signature. This is an original decorative illustration, not a copy or claim of an actual historical palace furnishing."
+}

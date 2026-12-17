@@ -86,7 +86,7 @@ for side in (-1, 1):
     box((side*1.15, 2.82, 1.88), (.065, .13, 3.76), gold)
 box((0, 2.84, 2.12), (1.59, .07, 2.58), blue)
 box((0, 2.79, 2.12), (1.38, .05, 2.28), paper)
-for level in range(3):
+for level in range(0 if os.getenv("YMY_REVIEW") else 3):
     for step in range(20):
         east = -.62 + step*.065
         height = .37+.26*level+.23*math.sin(step*.43+level*2)

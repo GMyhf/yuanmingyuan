@@ -1,9 +1,10 @@
 """Studio owns all unclaimed frames. One in-flight frame per worker, no speculative copies."""
-import subprocess as sp,sys,time,os,re,threading,queue,fcntl,shlex
+import subprocess as sp,sys,time,os,re,threading,queue,fcntl,shlex,json,statistics
 from pathlib import Path
 boat='--v91-boat' in sys.argv
 desk='--desk' in sys.argv
-film2='--film2' in sys.argv
+review=json.loads(Path(sys.argv[sys.argv.index('--review')+1]).read_text()) if '--review' in sys.argv else None
+film2='--film2' in sys.argv or review is not None
 fuhai='--fuhai' in sys.argv
 haiyanmotion='--haiyan-motion' in sys.argv
 haiyan=haiyanmotion or '--haiyan' in sys.argv
@@ -104,10 +105,18 @@ elif v92:plan={13:[156],92:[168],16:[54],5:[162]}
 elif boat:plan={16:[54]}
 elif v9:plan={9:[264],17:[126],13:[156],92:[168],16:[54],5:[162]}
 elif '--reach' in sys.argv:plan={16:range(24,96)}
+if review:
+    root=Path(review['root'])
+    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film'))
+    if review.get('production'):
+        sp.run([sys.executable,'tools/v1327_gate.py',review['approval_root']],check=True)
+    width=int(review['width'])
+    plan={int(k):v for k,v in review['plan'].items()}
 base=root/str(width)
 base.mkdir(parents=True,exist_ok=True)
 lock=(root/'lock').open('w')
 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+if review:(root/'started').touch()
 hosts={'sulab':('sulabuser@100.100.56.83','yanhongfei/yuanmingyuan-v2','~/.conda/envs/yanhongfei_yuanmingyuan_v2/bin/python'),
        'max':('hfyan@100.75.220.69','ymy-cycles.C2DdBL','.venv/bin/python'),
        'studio':('','.','nice -n 12 out/studio-env/bin/python')}
@@ -130,6 +139,9 @@ def collect():
         time.sleep(16 if film else 5)
 events=queue.Queue()
 workers={}
+served={}
+startup_seconds={}
+frame_seconds={}
 remote_pids={}
 # CUDA contexts appear only after scene construction. Reserve the physical card
 # on the shared Studio coordinator before launching either of its two slots.
@@ -170,6 +182,12 @@ def launch(key,h,s):
             env='env YMY_V83='+str(root)+' YMY_V4=1 YMY_FUHAI=1 CYCLES_DEVICE=GPU'+extra
         elif s in (91,92):
             env='env YMY_V83='+str(root)+' YMY_V4=1 YMY_V5=1 YMY_DESK=1 CYCLES_DEVICE=GPU'+extra
+    if review:
+        env+=' YMY_REVIEW=1 YMY_REVIEW_ASSETS=out/v1327/assets'
+        if s in (4,11):env+=' YMY_V5=1'
+        revision=review.get('shot_revisions',{}).get(str(s),review.get('revision'))
+        if revision in ('1328','1329'):env+=' YMY_REVIEW_1328=1 YMY_REVIEW_NEW_ASSETS=out/v1328/assets'
+        if revision=='1329':env+=' YMY_REVIEW_1329=1'
     script='v104' if v104 else 'study' if (s==92 or (desk and s==91) or (film2 and s==91)) else 'render'
     if v9:env+=' YMY_V9=1'
     if plants11:env+=' YMY_V11_PLANTS=1'
@@ -212,17 +230,23 @@ def launch(key,h,s):
     if v92:env+=' YMY_V92=1'
     if v91:env+=' YMY_V91=1'
     src=str(root/'code') if (v9 or haiyan or fuhai or desk or film2) else 'tools'
+    if review:src=review.get('code_roots',{}).get(str(s),src)
     cmd=f'{env} {hosts[h][2]} -u {src}/cycles-{script}.py {s} {width} {48 if film2 else 64 if desk else 64 if fuhai else 20 if haiyanmotion else 64 if haiyan else 64 if still1217 or still1218 else 32 if v1217 else 64 if v1214 else 20 if v1213 else 64 if v1212 else 128 if v126 else 20 if v125 else 12 if v124 else 20 if v104 else 10 if motion102 else 64 if v9 else 48 if film else 6} --queue'
-    if h=='sulab':
+    if review:
+        cmd=cmd.replace(f' {width} 48 --queue',f' {width} {int(review["samples"])} --queue')
+    if h=='max' and review and review.get('production'):
+        cmd='/usr/bin/caffeinate -i '+cmd
+    if h=='sulab' or (review and review.get('production')):
         cmd='sh -c '+shlex.quote('echo V83_PID $$; exec '+cmd)
     p=sp.Popen(command(h,cmd),stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,bufsize=1)
     threading.Thread(target=reader,args=(key,p),daemon=True).start()
     workers[key]=[p,s,None,False,0]
+    served[key]=0
     log('start',key,s)
 def gpu():
     rows=read('sulab','nvidia-smi --query-gpu=uuid,memory.used,utilization.gpu --format=csv,noheader,nounits').splitlines()
     apps=read('sulab','nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader,nounits').splitlines()
-    ours=set(remote_pids.values())
+    ours={pid for key,pid in remote_pids.items() if key.startswith('GPU-')}
     log('gpu',rows,apps,'render pids',sorted(ours))
     available=[]
     for row in rows:
@@ -253,13 +277,14 @@ def gpu():
             pid,rss=line.split()
             resident[pid]=int(rss)/2**20
     # V13.26：film2 单进程常驻约 4–8 GiB；sulab 同机常有他人 VLLM 任务。16:30 发生 OOM（kernel 杀 17.6 GB python）：
-    # film2 每卡仅 1 进程，并按 MemAvailable 预留每新进程 12 GiB、主机留 16 GiB（不把连接失败当空闲）。
+    # film2 每卡仅1进程、全机最多2个，预留27 GiB/新进程、主机留24 GiB。
     floor=27.
     keep=24. if film2 else 10.
     peak=max([floor,*resident.values()])
     reserve_gib=sum(max(0,peak-resident.get(remote_pids.get(k),0)) for k in active)
     capacity=max(0,int((free-keep-reserve_gib)//peak))
     if capacity<len(ordered):log('RAM guard: available GiB',round(free,1),'new slots',capacity)
+    if film2:capacity=min(capacity,max(0,2-len(active)))
     return ordered[:capacity]
 def mac(h):
     if v1221:
@@ -282,6 +307,7 @@ done=scan()
 pending=allframes-done
 threading.Thread(target=collect,daemon=True).start()
 nextgpu=nextmac=0
+nextstatus=0
 idle=[]
 macs=[]
 
@@ -290,6 +316,10 @@ while pending or workers:
         if not any(k.split('.')[0]==card for k in workers):
             reservations.pop(card).close()
     now=time.monotonic()
+    if review and review.get('production') and now>=nextstatus:
+        nextstatus=now+15
+        payload={'time':time.strftime('%F %T'),'completed_updated_frames':len(done),'synced_updated_frames':len(scan()),'total_updated_frames':len(allframes),'unclaimed':len(pending),'workers':{k:{'host':k if k in hosts else 'sulab','pid':remote_pids.get(k),'shot':w[1],'frame':w[2],'yield_after_frame':w[3]} for k,w in workers.items()}}
+        temp=root/'progress.json.tmp';temp.write_text(json.dumps(payload,indent=2));temp.replace(root/'progress.json')
     if now>=nextgpu:
         nextgpu=now+20
         try:idle=gpu()
@@ -310,7 +340,7 @@ while pending or workers:
                         for w in workers.values())>=len(pending):break
         h=key if key in hosts else 'sulab'
         order=({'studio':[92,13,16,17,8,9,5],'max':[13,16,17,8,9,5,92]}.get(h,[9,17,8,5,16,13,92]) if film else ([13,16] if h!='sulab' else [16,13]))
-        if film2:order=[8,17,13,16,5,4,11,91,92]
+        if film2:order=list(review.get('host_order',{}).get(h,list(plan))) if review else [8,17,13,16,5,4,11,91,92]
         elif desk:order=[92,91]
         elif fuhai:order=[13]
         elif haiyanmotion:order=[17]
@@ -321,6 +351,11 @@ while pending or workers:
             if v10:order={'studio':[92,9,8,5],'max':[8,9,5,92]}.get(h,[5,9,8,92])
             order=[9] if v101 else [s for s in order if not any(v[1]==s for v in workers.values())]
             if not any(a in order for a,b in pending):continue
+        if review:
+            order=[a for a in order if (review.get('parallel_small_shots') and sum(x==a for x,y in pending)>sum(w[1]==a and w[2] is None for w in workers.values())) or sum(x==a for x,y in pending)>=5 or not any(w[1]==a for w in workers.values())]
+            if not any(a in order for a,b in pending):continue
+        if review and review.get('spread_shots'):
+            order.sort(key=lambda a:sum(w[1]==a for w in workers.values()))
         remaining={s:sum(a==s for a,b in pending) for s in order}
         s=next(s for s in order if remaining[s])
         if film:
@@ -329,12 +364,22 @@ while pending or workers:
             if h=='sulab' and any(remaining[a]>=12 for a in order):
                 s=next(a for a in order if remaining[a]>=12)
 
-        if not v101 and sum(a==s for a,b in pending)<(5 if film else 9) and any(v[1]==s for v in workers.values()):
+        if not v101 and not (review and review.get('parallel_small_shots')) and sum(a==s for a,b in pending)<(5 if film else 9) and any(v[1]==s for v in workers.values()):
             log(key,'skip tail, startup more expensive');continue
         # V11 heavy scene: sulab cold starts took 120s vs 2s/frame on warm Metal.
         if not (v1214 or v126 or (v1212 and not v1213)) and (motion111 or v124) and h=='sulab' and 'max' in workers and len(pending)<(12 if v125 else 36):
             log(key,'skip late load: M4 remaining estimate below sulab startup')
             continue
+        if review and startup_seconds.get((h,s)):
+            # Measured first-frame cost includes scene loading. Do not reserve a
+            # tail frame for a cold worker when warm peers can finish sooner.
+            warm=[(k,w) for k,w in workers.items() if w[1]==s and served.get(k,0)>1 and not w[3] and not w[0].stdin.closed]
+            rate=sum(1/statistics.median(frame_seconds[(k if k in hosts else 'sulab',s)][-8:]) for k,w in warm if frame_seconds.get((k if k in hosts else 'sulab',s)))
+            remaining=sum(a==s for a,b in pending)+sum(w[1]==s and w[2] is not None for w in workers.values())
+            cold=statistics.median(startup_seconds[(h,s)])
+            if rate and cold>=remaining/rate:
+                log(key,'skip measured cold start',s,'startup seconds',round(cold,1),'warm finish seconds',round(remaining/rate,1))
+                continue
         if h=='sulab' and not reserve(key):
             log(key,'reserved by another queue')
             continue
@@ -359,14 +404,28 @@ while pending or workers:
     except queue.Empty:continue
     w=workers[k]
     if f is None:
+        if review and review.get('production') and w[2] is not None:
+            # An SSH failure does not prove the remote worker stopped. Preserve
+            # ownership and stop dispatch; a recovery must first verify all PIDs.
+            incident={'time':time.strftime('%F %T'),'worker':k,'shot':w[1],'frame':w[2],'pid':remote_pids.get(k),'reason':'Worker stream closed before frame completion; no automatic reassignment','workers':{key:{'pid':remote_pids.get(key),'shot':ww[1],'frame':ww[2]} for key,ww in workers.items()}}
+            (root/'recovery-required.json').write_text(json.dumps(incident,indent=2))
+            for ww in workers.values():
+                try:ww[0].stdin.close()
+                except (OSError,ValueError):pass
+            raise SystemExit('Production queue stopped safely; verify old worker exit and sync files before resuming')
         remote_pids.pop(k,None)
         del workers[k]
+        served.pop(k,None)
         if w[2] is not None:
             log('lost worker; requeue frame',k,w[1:3])
             pending.add((w[1],w[2]))
         nextgpu=nextmac=0
         continue
     assert f==w[2]
+    elapsed=time.monotonic()-w[4]
+    hk=(k if k in hosts else 'sulab',w[1])
+    (startup_seconds if served.get(k,0)==0 else frame_seconds).setdefault(hk,[]).append(elapsed)
+    served[k]=served.get(k,0)+1
     done.add((w[1],f));w[2]=None
     log('done',k,w[1],f,round(time.monotonic()-w[4],2),len(done),'/',len(allframes))
 while scan()!=allframes:

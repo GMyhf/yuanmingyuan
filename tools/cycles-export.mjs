@@ -60,6 +60,9 @@ try {
       const geo = obj.geometry;
       const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
       if (!mat?.visible || mat.opacity === 0) continue;
+      // WebGL multiplicative contact shadows have no physical surface.
+      // Cycles computes these from geometry; exporting the quad creates fake pools.
+      if (geo.attributes.aCt || obj.name === 'veg:contact') continue;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       const transforms = [];
       const matrix = new THREE.Matrix4();

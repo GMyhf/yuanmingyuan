@@ -189,6 +189,13 @@ def render(scene,cam,shot,heads,sun):
         fuhai_water(scene, wide=shot in (4,5,11,13))
         if shot==16:
             fuhai_update=fuhai_setup(scene,shot)
+    review_update=None
+    if os.getenv('YMY_REVIEW'):
+        from v1327_scene import setup as review_setup
+        review_update=review_setup(scene,cam,shot,sun)
+        if os.getenv('YMY_REVIEW_1328'):
+            from v1328_scene import refine
+            refine(scene,cam,shot,sun)
     bpy.context.view_layer.update()
     if shot==11:
         cam.data.lens*=1.22
@@ -238,6 +245,7 @@ def render(scene,cam,shot,heads,sun):
             cam.location=Vector((24-8*u,-125+12*u,-26+3*u))
             cam.rotation_euler=(Vector((-15,178,-129))-cam.location).to_track_quat('-Z','Y').to_euler()
             cam.data.lens=48
+        if review_update:review_update(f)
         path=root/f'{f:04}.png'
         temp=root/f'.{f:04}.png'
         scene.render.filepath=str(temp.absolute())

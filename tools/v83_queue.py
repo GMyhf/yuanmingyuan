@@ -239,6 +239,7 @@ def gpu():
             available.extend(slots)
     # Give each free physical device a first job before filling second slots.
     ordered=sorted(available,key=lambda slot:slot.endswith('.2'))
+    if film2 and len([k for k in workers if k.startswith('GPU-')])>=2:return []
     if not (v124 or film2) or not ordered:return ordered
     # Reserve the unallocated portion of each loading worker's peak RSS.
     # MemAvailable already excludes resident pages. Leave room for the host.
@@ -253,8 +254,8 @@ def gpu():
             resident[pid]=int(rss)/2**20
     # V13.26：film2 单进程常驻约 4–8 GiB；sulab 同机常有他人 VLLM 任务。16:30 发生 OOM（kernel 杀 17.6 GB python）：
     # film2 每卡仅 1 进程，并按 MemAvailable 预留每新进程 12 GiB、主机留 16 GiB（不把连接失败当空闲）。
-    floor=12. if film2 else 27.
-    keep=16. if film2 else 10.
+    floor=27.
+    keep=24. if film2 else 10.
     peak=max([floor,*resident.values()])
     reserve_gib=sum(max(0,peak-resident.get(remote_pids.get(k),0)) for k in active)
     capacity=max(0,int((free-keep-reserve_gib)//peak))

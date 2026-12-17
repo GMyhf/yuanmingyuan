@@ -35,6 +35,9 @@
 - 15:15 起 sulab 原空闲卡 GPU-2d78 被他人任务占用（外部 pid 2020412，util 100%），按规则让卡后三机中仅 M4 Max + Studio 出力（约 10 帧/分）；队列每 20 秒复查，sulab 任一卡释放会自动回归。
 - 15:38 起 sulab 多张卡陆续释放（GPU-2d78 / e2b6 / 9833），队列自动接管各 2 进程，加上两台 Mac 共 8 worker，速度升至约 14 帧/分。
 - **16:30 事故与恢复**：sulab 主机突然不可达（ssh 255 → 随后 ping/端口全超时）；旧队列（pid 98980）因 lost worker 抛错退出，watcher 记录 queue missing。处理：停止旧 watcher → 给 `v83_queue.py` 加韧性（启动时宿主不可达只记日志不中断；lost worker 帧回队并要求恢复后核验远端旧进程）→ 16:32 重启队列（pid 12155）与 watcher（pid 12156），已完成 846 帧不重渲；sulab 恢复前由 M4 Max + Studio 继续，队列每 20 秒探测 sulab，恢复后自动回归并拉回漏帧。
+- **16:46 sulab 恢复（已重启）**：`uptime` 显示 up 0 min——16:30 的 OOM 之后主机崩溃/重启，他人 VLLM 任务（9 小时+）与我们 6 个 worker 一并消失；磁盘帧未丢（sulab 仍有 8:86/17:69/13:128/16:117，本地已同步 871/1884）。新队列（pid 13959，带 film2 防护：每卡 1 进程 + MemAvailable 预留 12 GiB/进程、留 16 GiB）立即在 4 张空卡各起 1 个 shot 5 worker。
+- **OOM 受害者归属**：内核杀的 python 是 pid **1626260**（anon-rss 17.6 GB、total-vm 37.9 GB、UID 1000、oom_score_adj 0），而当时我们的 6 个 worker pid 为 **2078156/2078421/2078808/2079093/2079383/2079643**；1626260 的 pid 还早于 VLLM EngineCore（1858951/1858961/1858971，约 05:43 启动），说明它是更早就存在的长驻 python（VLLM 侧或他人任务），**不是本项目的 cycles-render 进程**。但触发因素很可能是我们 16:27:39–16:28:15 六个 worker 同时加载镜头 5 重场景造成的内存峰值（各卡显存 2.5→15 GB），内核按 rss 选了最大者。重启后 `journalctl -k -b -1` 无权限/无留存，无法再取完整 oom 报告。
+- 防复发已生效：film2 每卡 1 进程 + RAM guard；后续重镜头（5/4/11）加载期亦受该约束。
 
 ## 边界
 

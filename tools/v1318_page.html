@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>灰瓦亮点连续移动镜头检验 · V13.18</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,48px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:5px}
+table{border-collapse:collapse;margin:.6em 0}td,th{border:1px solid #9db8ae;padding:.2em .6em;text-align:left}
+</style>
+<header>圆明园 · 乾隆晚期工作模型　/　V13.18</header>
+<h1>灰瓦亮点连续移动镜头检验（审查轮，模型零改动）</h1>
+<p>结论：灰瓦亮点是<b>近景布瓦材质（tile-grey-close）筒瓦上的地衣圆斑</b>（CLOSE_COLOR），锚定在瓦面世界坐标。沿镂月开云前院屋面 16 帧匀速推轨（3.05 m，16 spp 与 1 spp 运动帧等效各一组），亮点随屋面局部光流一致移动（局部一致性中位 ≈0.5 px）、数量与峰值亮度稳定（±1%）、无闪烁与漂移；不是漏缝或采样走样。</p>
+<figure><figcaption id="cap"></figcaption><a><img alt="移动帧"></a></figure>
+<nav></nav>
+<p id="note"></p>
+<figure><figcaption>16 帧推轨接触表（16 spp，m01–m16）</figcaption><a href="motion.jpg"><img src="motion.jpg" alt="接触表"></a></figure>
+<p><a href="motion.gif">动图 motion.gif</a>　<a href="track.jpg">最亮亮点 16 帧跟踪条带</a>　<a href="details.jpg">诊断对照与亮点放大</a>　<a href="analysis.json">分析数据</a>　<a href="check.json">校验结果（14/14）</a>　<a href="resolution.json">量测记录</a>　<a href="sources.md">依据</a>　<a href="validation.json">渲染记录</a></p>
+<table id="tbl"></table>
+<script>
+const views=__JOBS__, S=__SUMMARY__;
+const notes={
+m:'16 spp 静止质量帧（每帧独立渲染）：亮点连通域 203–238 个；跨帧局部一致性中位 '+S.m.localConsistency.median+' px（p90 '+S.m.localConsistency.p90+'），峰值亮度比 '+S.m.peakRatio.p10+'–'+S.m.peakRatio.p90+'。',
+q:'1 spp 运动帧等效（单样本无抖动，与交互 moving 帧同路径）：亮点 221–252 个；局部一致性中位 '+S.q.localConsistency.median+' px（p90 '+S.q.localConsistency.p90+'），峰值亮度比 '+S.q.peakRatio.p10+'–'+S.q.peakRatio.p90+'。'};
+const nav=document.querySelector('nav');
+const groups=[['m',16],['q',16]];
+for(const [g,n] of groups){
+ for(let k=1;k<=n;k++){
+  const id=g+String(k).padStart(2,'0');
+  const v=views.find(x=>x.id===id);
+  const b=document.createElement('button');b.textContent=id+' '+(v?v.name:'');nav.append(b);
+  b.onclick=()=>{
+   for(const item of nav.children)item.setAttribute('aria-pressed',item===b);
+   const a=document.querySelector('figure a');
+   a.href=a.firstChild.src='before/frames/'+id+'.png';
+   document.querySelector('#cap').textContent=id+' '+v.name+' · 相机 '+v.camera.pos.map(x=>x.toFixed(1)).join(', ')+' → '+v.camera.target.map(x=>x.toFixed(1)).join(', ');
+   document.querySelector('#note').textContent=notes[g];
+  };
+ }
+}
+const rows=[['指标','16 spp（m）','1 spp（q）'],['亮点数/帧',S.m.nMin+'–'+S.m.nMax+'（均 '+S.m.nMean+'）',S.q.nMin+'–'+S.q.nMax+'（均 '+S.q.nMean+'）'],['跨帧匹配率',S.m.matchFracMean,S.q.matchFracMean],['局部一致性中位/p90 px',S.m.localConsistency.median+' / '+S.m.localConsistency.p90,S.q.localConsistency.median+' / '+S.q.localConsistency.p90],['峰值亮度比 p10/中位/p90',S.m.peakRatio.p10+' / '+S.m.peakRatio.median+' / '+S.m.peakRatio.p90,S.q.peakRatio.p10+' / '+S.q.peakRatio.median+' / '+S.q.peakRatio.p90],['最亮点跟踪帧数',S.m.track.length+'/16',S.q.track.length+'/16'],['诊断：close 材质 ROI >220 px','2074（close:false 92）','—']];
+for(const r of rows){const tr=document.createElement('tr');for(const c of r){const e=document.createElement(r===rows[0]?'th':'td');e.textContent=c;tr.append(e);}document.querySelector('#tbl').append(tr);}
+nav.firstChild.click();
+</script></html>

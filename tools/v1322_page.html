@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>5 方壶 · 4 蓬岛 大水面样片 · V13.22</title>
+<style>
+body{background:#f4f0e4;color:#183e38;font:16px/1.7 system-ui;margin:3vw auto;width:94%;max-width:1520px}
+h1{font:600 clamp(26px,4vw,44px) serif;margin:0}a{color:#176271}
+nav{display:flex;gap:.5em;flex-wrap:wrap;margin:1em 0}
+button{font:inherit;cursor:pointer;border:1px solid #56827a;border-radius:4px;padding:.3em .8em;background:none;color:inherit}
+button[aria-pressed=true]{background:#174b41;color:white}
+section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+img{width:100%;display:block}figure{margin:0}figcaption{margin-bottom:4px}
+@media(max-width:750px){section{grid-template-columns:1fr}}
+</style>
+<header>圆明园 · 重建样片　/　V13.22</header>
+<h1>5 方壶胜境 · 4 蓬岛瑶台：大水面（第二轮推广 · 水面类收尾）</h1>
+<p>把 16 舟行福海的水面做法扩展到 4/5 鸟瞰大水面：<code>tools/fuhai_v1.py</code> <code>water(scene, wide=True)</code>——更大尺度三级涟漪法线（涌浪 .14 / 细波 .9 / 碎波 3.2，各向异性拉伸，Bump Distance .030）、电介质水面（Metallic 0、IOR 1.333、Roughness .045）让掠射角反射天空/岸上建筑、俯视处见深青水色；<code>film_v4.py</code> 在 <code>YMY_FUHAI=1</code> 且 shot∈(4,5) 时调用。<b>镜头 5</b>沿用 V8.3 正片帧（out/v83-film/3840/5）作对照；<b>镜头 4</b> 正片帧来自 V4 轮（out/v4/3840/4，V7/V8.3 复用），故以 V4 同环境（<code>YMY_V4=1</code>）渲染以保证差异只来自水面。4 张 3840×2160、64 samples，三机队列（sulab 空闲卡优先）。</p>
+<nav></nav>
+<section>
+<figure><figcaption id="capB">正片（5：V8.3；4：V4）</figcaption><a id="aB"><img alt="前"></a></figure>
+<figure><figcaption id="capA">V13.22 大水面样片</figcaption><a id="aA"><img alt="后"></a></figure>
+</section>
+<p id="note"></p>
+<p><a href="compare.jpg">四对并排对照</a>　<a href="details.jpg">水面局部放大</a>　<a href="validation.json">校验记录</a>　<a href="sources.md">依据</a>　<a href="render.log">渲染日志</a></p>
+<script>
+const pairs=__PAIRS__, M=__METRICS__;
+const notes={
+'5/0105':'镜头 5 方壶胜境 帧 105（俯视方壶岛与环水）：水面多尺度细波与略亮水色，倒影层次增加。',
+'5/0168':'镜头 5 帧 168：同机位后半段。',
+'4/0105':'镜头 4 蓬岛瑶台 帧 105（俯瞰三岛与福海）：远岸方壶宫群与长堤树影倒映更清晰，水色由深沉单一变得有深浅层次。',
+'4/0168':'镜头 4 帧 168：后半段。'};
+const nav=document.querySelector('nav');
+pairs.forEach(([s,f])=>{
+ const id=s+'/'+f, b=document.createElement('button'); b.textContent=id+'  Δ>8 px '+M[id].over8+' ('+(M[id].share8*100).toFixed(2)+'%)'; nav.append(b);
+ b.onclick=()=>{
+  for(const it of nav.children) it.setAttribute('aria-pressed',it===b);
+  const base=s==='5'?'../../out/v83-film/3840/5':'../../out/v4/3840/4';
+  document.querySelector('#aB').href=document.querySelector('#aB').firstChild.src=base+'/'+f+'.png';
+  document.querySelector('#aA').href=document.querySelector('#aA').firstChild.src='3840/'+s+'/'+f+'.png';
+  document.querySelector('#note').textContent=notes[id];
+ };
+});
+nav.firstChild.click();
+</script></html>

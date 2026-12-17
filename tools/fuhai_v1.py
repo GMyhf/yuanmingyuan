@@ -31,11 +31,35 @@ def _haze(name, opacity, color=(.92, .96, .98), rough=.06):
     return mat
 
 
-def water(scene):
-    """三级涟漪法线 + 更清晰的反射：只作用于 family='water' 的福海/水池材质。"""
+def _is_water(m):
+    if m.get('family') == 'water':
+        return True
+    if m.get('family'):
+        return False
+    if not m.use_nodes:
+        return False
+    bs = m.node_tree.nodes.get('Principled BSDF')
+    if not bs:
+        return False
+    if bs.inputs['Metallic'].default_value < .4:
+        return False
+    if not (0.04 < bs.inputs['Roughness'].default_value < 0.16):
+        return False
+    base = bs.inputs['Base Color']
+    if not base.links:
+        return False
+    src = base.links[0].from_node
+    return src.type == 'VERTEX_COLOR' and getattr(src, 'layer_name', '') == 'Tint'
+
+
+def water(scene, wide=False):
+    """三级涟漪法线 + 更清晰的反射：只作用于水面材质（family='water'，或无 family 标记但为初始水面复制材质的 4/5 号 V4 路径）。
+    wide=True（4 蓬岛 / 5 方壶 大水面）使用更大尺度的涌浪/细波，减少远距高频走样。"""
+    S = (.14, .9, 3.2) if wide else (.34, 2.6, 7.5)
+    B = .030 if wide else .020
     n = 0
     for m in bpy.data.materials:
-        if not m.use_nodes or m.get('family') != 'water':
+        if not m.use_nodes or not _is_water(m):
             continue
         tree = m.node_tree
         bs = tree.nodes.get('Principled BSDF')
@@ -70,17 +94,17 @@ def water(scene):
             link(b, s.inputs[1])
             return s.outputs[0]
 
-        h = add(add(scaled(noise(.34, (1.15, .52, 1.0), 3), .52),
-                    scaled(noise(2.6, (.42, 1.45, 1.0), 5), .34)),
-                scaled(noise(7.5, (1.8, .50, 1.0), 3), .14))
+        h = add(add(scaled(noise(S[0], (1.15, .52, 1.0), 3), .50),
+                    scaled(noise(S[1], (.42, 1.45, 1.0), 5), .35)),
+                scaled(noise(S[2], (1.8, .50, 1.0), 3), .15))
         bump = node('Bump')
-        bump.inputs['Distance'].default_value = .020
+        bump.inputs['Distance'].default_value = B
         bump.inputs['Strength'].default_value = .42
         link(h, bump.inputs['Height'])
         link(bump.outputs[0], bs.inputs['Normal'])
-        bs.inputs['Roughness'].default_value = .055
+        bs.inputs['Roughness'].default_value = .045 if wide else .055
         bs.inputs['IOR'].default_value = 1.333
-        bs.inputs['Metallic'].default_value = .52
+        bs.inputs['Metallic'].default_value = 0.0 if wide else .52
         n += 1
     print('[fuhai] water materials enhanced:', n, flush=True)
 

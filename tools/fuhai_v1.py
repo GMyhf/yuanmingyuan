@@ -167,6 +167,10 @@ def setup(scene, shot):
 
     def bamboo_tip(scene):
         for o in scene.objects:
+            if o.type == 'MESH' and o.get('actor_role') == 'pole' and o.get('axis_ring_size'):
+                n=int(o['axis_ring_size']);mw=o.matrix_world;Vector=__import__('mathutils').Vector
+                ends=[mw @ Vector(np.array([v.co[:] for v in o.data.vertices[start:start+n]]).mean(0)) for start in (0,n)]
+                return tuple(min(ends,key=lambda p:p.z))
             if o.type == 'CURVE' and o.data.materials and o.data.materials[0].name == 'Bamboo':
                 best = None
                 mw = o.matrix_world

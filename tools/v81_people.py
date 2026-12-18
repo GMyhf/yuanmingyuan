@@ -6,7 +6,10 @@ from dashuifa_v6 import mesh
 from opening_v2 import material, curves
 
 def figure(pos,yaw,color,scale=1,boat=False):
-    human=bool(os.getenv('YMY_V92'))
+    if os.getenv('YMY_V1333'):
+        from v1333_people import figure as revised_figure
+        return revised_figure(pos,yaw,color,scale,boat)
+    human=bool(os.getenv('YMY_V92') or os.getenv('YMY_V1331'))
     fine=bool(os.getenv('YMY_V82'))
     motion=bool(os.getenv('YMY_V83'))
     stride=1 if scale==1 else -1
@@ -74,24 +77,41 @@ def figure(pos,yaw,color,scale=1,boat=False):
         hand=(.31-s*.107,.33+s*.105,1.15+s*.218) if boat else (s*.025,.218,1.026)
         elbow=(s*.236,.14,1.065+s*.087) if boat else (s*.211,.063,1.025)
         shoulder=(s*.153,.037,1.295)
-        oval(cloth,*shoulder,.091,.099,.096)
-        tube(cloth,[shoulder,elbow,hand],[.092,.084,.054 if boat else .086])
-        if motion:
-            u=np.linspace(0,1,28)
-            arm=np.array(shoulder)+u[:,None]*(np.array(elbow)-shoulder)
-            tube(cloth,arm,.098-.009*u+.005*np.sin(28*u))
-            oval(cloth,*elbow,.091,.092,.09)
-        else:oval(cloth,*elbow,.086,.085,.087)
-        oval(skin,*hand,.047,.049,.049)
-        if fine:
-            u=np.linspace(0,1,24)
-            sleeve=np.array(elbow)+u[:,None]*(np.array(hand)-elbow)
-            tube(cloth,sleeve,.092-(.032 if boat else .005)*u+.005*np.sin(u*34))
-            tube(dark,sleeve[-6:-2],.069 if boat else .095)
-            tube(gold,sleeve[-5:-3],.071 if boat else .097)
+        if os.getenv('YMY_V1331'):
+            from v1331_people import sleeve,hand as detailed_hand
             if boat:
-                for j in range(4):
-                    oval(skin,hand[0]+.032,hand[1]+.012,hand[2]-.027+j*.017,.023,.037,.011)
+                from v1331_grip import build as pole_hand
+                _,wrist=pole_hand(hand,elbow,s,skin)
+                def lean_point(point):
+                    q=np.array(point,float)
+                    if q[1]<.29 and q[2]>.8:q[1]+=.19*(q[2]-.8)*min(1,(.29-q[1])/.14)
+                    return q
+                sleeve(cloth,lean_point(shoulder),lean_point(elbow),wrist,boat)
+            else:
+                sleeve(cloth,shoulder,elbow,hand,boat)
+                detailed_hand(hand,elbow,s,skin,boat)
+        else:
+            oval(cloth,*shoulder,.091,.099,.096)
+            tube(cloth,[shoulder,elbow,hand],[.092,.084,.054 if boat else .086])
+            if motion:
+                u=np.linspace(0,1,28)
+                arm=np.array(shoulder)+u[:,None]*(np.array(elbow)-shoulder)
+                tube(cloth,arm,.098-.009*u+.005*np.sin(28*u))
+                oval(cloth,*elbow,.091,.092,.09)
+            else:oval(cloth,*elbow,.086,.085,.087)
+            if os.getenv('YMY_V1331'):
+                from v1331_people import hand as detailed_hand
+                detailed_hand(hand,elbow,s,skin,boat)
+            else:oval(skin,*hand,.047,.049,.049)
+            if fine:
+                u=np.linspace(0,1,24)
+                sleeve=np.array(elbow)+u[:,None]*(np.array(hand)-elbow)
+                tube(cloth,sleeve,.092-(.032 if boat else .005)*u+.005*np.sin(u*34))
+                tube(dark,sleeve[-6:-2],.069 if boat else .095)
+                tube(gold,sleeve[-5:-3],.071 if boat else .097)
+                if boat and not os.getenv('YMY_V1331'):
+                    for j in range(4):
+                        oval(skin,hand[0]+.032,hand[1]+.012,hand[2]-.027+j*.017,.023,.037,.011)
     if boat:
         if motion:
             # Loose trouser legs, wrapped ankles and double-stitched cuffs.
@@ -129,7 +149,7 @@ def figure(pos,yaw,color,scale=1,boat=False):
         tube(gold,[(-.115,-.046,1.64),(.114,-.046,1.655)],.008)
         oval(material('Silk blossom',(.54,.095,.064)),.081,-.05,1.644,.036,.03,.03)
         form(dark,[(1.358,0,.052,.113,.094),(1.43,0,.052,.076,.077)])
-    if os.getenv('YMY_V91'):
+    if os.getenv('YMY_V91') or os.getenv('YMY_V1331'):
         from v91_detail import tailoring
         tailoring(boat,tube,oval,dark,gold,cloth,skin,hair)
     if fine:
@@ -144,6 +164,7 @@ def figure(pos,yaw,color,scale=1,boat=False):
             elif .09<z<.95 and abs(x)>.04:
                 v[1]+=stride*.083*np.sin(7*x)*max(0,1-z/.95)
         for o in set(bpy.context.scene.objects)-before:
+            if boat and os.getenv('YMY_V1331') and o.name.startswith(('Detailed hand','Detailed continuous sleeve')):continue
             if o.type=='MESH':
                 for v in o.data.vertices:pose(v.co)
             elif o.type=='CURVE' and o.data.materials[0].name!='Bamboo':

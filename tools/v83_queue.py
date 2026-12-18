@@ -107,7 +107,7 @@ elif v9:plan={9:[264],17:[126],13:[156],92:[168],16:[54],5:[162]}
 elif '--reach' in sys.argv:plan={16:range(24,96)}
 if review:
     root=Path(review['root'])
-    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film'))
+    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film','out/v1331','out/v1332','out/v1333','out/v1334','out/v1335','out/v1336','out/v1337','out/v1338','out/v1339','out/v1340','out/v1341','out/v1342','out/v1343','out/v1344','out/v1345','out/v1346','out/v1347','out/v1348','out/v1349','out/v1350'))
     if review.get('production'):
         sp.run([sys.executable,'tools/v1327_gate.py',review['approval_root']],check=True)
     width=int(review['width'])
@@ -183,11 +183,21 @@ def launch(key,h,s):
         elif s in (91,92):
             env='env YMY_V83='+str(root)+' YMY_V4=1 YMY_V5=1 YMY_DESK=1 CYCLES_DEVICE=GPU'+extra
     if review:
-        env+=' YMY_REVIEW=1 YMY_REVIEW_ASSETS=out/v1327/assets'
+        if review.get('revision')!='1332':env+=' YMY_REVIEW=1 YMY_REVIEW_ASSETS=out/v1327/assets'
         if s in (4,11):env+=' YMY_V5=1'
         revision=review.get('shot_revisions',{}).get(str(s),review.get('revision'))
-        if revision in ('1328','1329'):env+=' YMY_REVIEW_1328=1 YMY_REVIEW_NEW_ASSETS=out/v1328/assets'
-        if revision=='1329':env+=' YMY_REVIEW_1329=1'
+        if revision in ('1328','1329','1331','1333','1334','1335','1336','1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):env+=' YMY_REVIEW_1328=1 YMY_REVIEW_NEW_ASSETS=out/v1328/assets'
+        if revision in ('1329','1331','1333','1334','1335','1336','1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):env+=' YMY_REVIEW_1329=1'
+        if revision in ('1331','1333','1334','1335','1336','1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):env+=' YMY_V1331=1 YMY_V1331_ASSETS=out/v1331/assets'
+        if revision in ('1334','1335','1336','1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):env+=' YMY_V1334=1'
+        if revision in ('1335','1336','1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):
+            env+=' YMY_CYCLES_SOURCE='+shlex.quote(review['cycles_source'])
+            if review.get('source_materials'):env+=' YMY_V1335_MATERIALS=1'
+        if revision in ('1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):env+=' YMY_V1337_CASES='+shlex.quote(review['composition_cases'])
+        if revision=='1333':env+=' YMY_V1333=1 YMY_V1333_ASSETS=out/v1333/assets-v3'
+        if revision=='1332':
+            mode=review['flicker_mode'];assert mode in ('imports','imports-sampling')
+            env+=' YMY_FLICKER_MODE='+mode
     script='v104' if v104 else 'study' if (s==92 or (desk and s==91) or (film2 and s==91)) else 'render'
     if v9:env+=' YMY_V9=1'
     if plants11:env+=' YMY_V11_PLANTS=1'
@@ -263,8 +273,11 @@ def gpu():
             available.extend(slots)
     # Give each free physical device a first job before filling second slots.
     ordered=sorted(available,key=lambda slot:slot.endswith('.2'))
-    if film2 and len([k for k in workers if k.startswith('GPU-')])>=2:return []
-    if not (v124 or film2) or not ordered:return ordered
+    limit=int(review.get('sulab_worker_limit',2)) if review else 2
+    assert 1<=limit<=4
+    trace_ram=bool(review and review.get('sulab_worker_limit'))
+    if film2 and len([k for k in workers if k.startswith('GPU-')])>=limit and not trace_ram:return []
+    if not (v124 or film2) or (not ordered and not trace_ram):return ordered
     # Reserve the unallocated portion of each loading worker's peak RSS.
     # MemAvailable already excludes resident pages. Leave room for the host.
     info=read('sulab','cat /proc/meminfo')
@@ -273,18 +286,20 @@ def gpu():
     ids=[remote_pids[k] for k in active if k in remote_pids]
     resident={}
     if ids:
-        for line in read('sulab','ps -o pid=,rss= -p '+','.join(ids)).splitlines():
+        for line in read('sulab','sh -c '+shlex.quote('ps -o pid=,rss= -p '+','.join(ids)+' || test $? -eq 1')).splitlines():
             pid,rss=line.split()
             resident[pid]=int(rss)/2**20
     # V13.26：film2 单进程常驻约 4–8 GiB；sulab 同机常有他人 VLLM 任务。16:30 发生 OOM（kernel 杀 17.6 GB python）：
     # film2 每卡仅1进程、全机最多2个，预留27 GiB/新进程、主机留24 GiB。
-    floor=27.
+    floor=float(review.get('sulab_load_reserve_gib',27)) if review else 27.
+    assert floor>=16.
     keep=24. if film2 else 10.
     peak=max([floor,*resident.values()])
     reserve_gib=sum(max(0,peak-resident.get(remote_pids.get(k),0)) for k in active)
     capacity=max(0,int((free-keep-reserve_gib)//peak))
     if capacity<len(ordered):log('RAM guard: available GiB',round(free,1),'new slots',capacity)
-    if film2:capacity=min(capacity,max(0,2-len(active)))
+    if review and review.get('sulab_worker_limit'):log('RAM budget',round(free,1),'resident GiB',{k:round(v,1) for k,v in resident.items()},'reserve per worker',peak,'worker limit',limit)
+    if film2:capacity=min(capacity,max(0,limit-len(active)))
     return ordered[:capacity]
 def mac(h):
     if v1221:
@@ -316,7 +331,7 @@ while pending or workers:
         if not any(k.split('.')[0]==card for k in workers):
             reservations.pop(card).close()
     now=time.monotonic()
-    if review and review.get('production') and now>=nextstatus:
+    if review and now>=nextstatus:
         nextstatus=now+15
         payload={'time':time.strftime('%F %T'),'completed_updated_frames':len(done),'synced_updated_frames':len(scan()),'total_updated_frames':len(allframes),'unclaimed':len(pending),'workers':{k:{'host':k if k in hosts else 'sulab','pid':remote_pids.get(k),'shot':w[1],'frame':w[2],'yield_after_frame':w[3]} for k,w in workers.items()}}
         temp=root/'progress.json.tmp';temp.write_text(json.dumps(payload,indent=2));temp.replace(root/'progress.json')
@@ -339,6 +354,7 @@ while pending or workers:
         if v101 and sum(w[2] is None and not w[3] and not w[0].stdin.closed
                         for w in workers.values())>=len(pending):break
         h=key if key in hosts else 'sulab'
+        if review and h not in review.get('allowed_hosts',list(hosts)):continue
         order=({'studio':[92,13,16,17,8,9,5],'max':[13,16,17,8,9,5,92]}.get(h,[9,17,8,5,16,13,92]) if film else ([13,16] if h!='sulab' else [16,13]))
         if film2:order=list(review.get('host_order',{}).get(h,list(plan))) if review else [8,17,13,16,5,4,11,91,92]
         elif desk:order=[92,91]
@@ -370,13 +386,13 @@ while pending or workers:
         if not (v1214 or v126 or (v1212 and not v1213)) and (motion111 or v124) and h=='sulab' and 'max' in workers and len(pending)<(12 if v125 else 36):
             log(key,'skip late load: M4 remaining estimate below sulab startup')
             continue
-        if review and startup_seconds.get((h,s)):
+        if review and (startup_seconds.get((h,s)) or review.get('startup_estimates_seconds',{}).get(h)):
             # Measured first-frame cost includes scene loading. Do not reserve a
             # tail frame for a cold worker when warm peers can finish sooner.
             warm=[(k,w) for k,w in workers.items() if w[1]==s and served.get(k,0)>1 and not w[3] and not w[0].stdin.closed]
             rate=sum(1/statistics.median(frame_seconds[(k if k in hosts else 'sulab',s)][-8:]) for k,w in warm if frame_seconds.get((k if k in hosts else 'sulab',s)))
             remaining=sum(a==s for a,b in pending)+sum(w[1]==s and w[2] is not None for w in workers.values())
-            cold=statistics.median(startup_seconds[(h,s)])
+            cold=statistics.median(startup_seconds[(h,s)]) if startup_seconds.get((h,s)) else float(review['startup_estimates_seconds'][h])
             if rate and cold>=remaining/rate:
                 log(key,'skip measured cold start',s,'startup seconds',round(cold,1),'warm finish seconds',round(remaining/rate,1))
                 continue
@@ -389,12 +405,28 @@ while pending or workers:
         p,s,f,stop,_=w
         if f is not None or p.stdin.closed:continue
         todo=sorted(b for a,b in pending if a==s)
+        if review and review.get('frame_priority'):
+            host=k if k in hosts else 'sulab'
+            preferred=review['frame_priority'].get(host,{}).get(str(s),[])
+            todo.sort(key=lambda n:(0,preferred.index(n)) if n in preferred else (1,n))
         if v1216 and not v1217:todo.sort(key=lambda n:(n!=345,n))
         if v1213 and not v1214 and todo:
             todo.sort(key=lambda n:(n<348,n))
             if k=='studio' and len(todo)<10 and sum(not a[3] and not a[0].stdin.closed for a in workers.values())>=5:
                 log('Studio skip tail: warm peers finish before another Studio frame')
                 stop=True
+        if review and review.get('tail_balance') and todo and len(todo)<12 and not stop:
+            from render_tail_estimate import completion_seconds
+            host=k if k in hosts else 'sulab';own=frame_seconds.get((host,s),[]);peers=[]
+            for other,ow in workers.items():
+                if other==k or ow[1]!=s or ow[3] or ow[0].stdin.closed:continue
+                samples=frame_seconds.get((other if other in hosts else 'sulab',s),[])
+                if not samples:continue
+                speed=statistics.median(samples[-8:]);delay=max(0,speed-(time.monotonic()-ow[4])) if ow[2] is not None else 0
+                peers.append((delay,speed))
+            eta=completion_seconds(peers,len(todo))
+            if own and eta is not None and statistics.median(own[-8:])>eta*1.10:
+                log('tail release idle worker',k,'next frame seconds',round(statistics.median(own[-8:]),1),'warm peers finish seconds',round(eta,1),'unclaimed',len(todo));stop=True;w[3]=True
         if stop or not todo:
             p.stdin.close();continue
         f=todo[0]
@@ -404,7 +436,7 @@ while pending or workers:
     except queue.Empty:continue
     w=workers[k]
     if f is None:
-        if review and review.get('production') and w[2] is not None:
+        if review and (review.get('production') or review.get('fail_on_worker_error')) and w[2] is not None:
             # An SSH failure does not prove the remote worker stopped. Preserve
             # ownership and stop dispatch; a recovery must first verify all PIDs.
             incident={'time':time.strftime('%F %T'),'worker':k,'shot':w[1],'frame':w[2],'pid':remote_pids.get(k),'reason':'Worker stream closed before frame completion; no automatic reassignment','workers':{key:{'pid':remote_pids.get(key),'shot':ww[1],'frame':ww[2]} for key,ww in workers.items()}}

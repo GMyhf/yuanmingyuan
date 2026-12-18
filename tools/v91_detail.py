@@ -31,7 +31,7 @@ def tailoring(boat,tube,oval,dark,gold,cloth,skin,hair):
     for sign in (-1,1):
         oval(hair,sign*.036,.165,1.544,.016,.004,.004)
         tube(hair,[(sign*.016,.168,1.561),(sign*.039,.163,1.565),(sign*.059,.15,1.558)],.003)
-    if not __import__("os").getenv("YMY_V92"):oval(skin,0,.171,1.518,.012,.013,.022)
+    if not (__import__("os").getenv("YMY_V92") or __import__("os").getenv("YMY_V1331")):oval(skin,0,.171,1.518,.012,.013,.022)
     if boat:
         # Wind-creased short jacket, tied behind the waist.
         oval(dark,-.078,-.123,.995,.048,.032,.026)

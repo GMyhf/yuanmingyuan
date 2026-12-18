@@ -49,7 +49,10 @@ def fountain(heads):
         p[:,:,2:]+=5*t*(1-t)
         if os.getenv('YMY_V81'):
             # Third head on the +Y bank: keep the jet below the snake's eyes.
-            p[2,:,2:]-=3.9*t[2]*(1-t[2])
+            if os.getenv('YMY_V1331'):
+                from v1331_water import snake_coefficient
+                p[2,:,2:]+=(snake_coefficient(starts[2],ends[2])-5)*t[2]*(1-t[2])
+            else:p[2,:,2:]-=3.9*t[2]*(1-t[2])
         phase=t*49-f*.86+np.arange(12)[:,None,None]
         p[:,:,0:1]+=.026*t*np.sin(phase)
         tangent=np.gradient(p,axis=1)
@@ -196,6 +199,23 @@ def render(scene,cam,shot,heads,sun):
         if os.getenv('YMY_REVIEW_1328'):
             from v1328_scene import refine
             refine(scene,cam,shot,sun)
+    repair_update=None
+    if os.getenv('YMY_V1331'):
+        from v1331_scene import setup as repair_setup
+        repair_update=repair_setup(scene,cam,shot,sun)
+    if os.getenv('YMY_FLICKER_MODE') and os.getenv('YMY_FLICKER_MODE')!='probe':
+        from v1332_flicker import setup as flicker_setup
+        flicker_setup(scene,shot)
+    if os.getenv('YMY_V1334'):
+        from v1334_landscape import setup as landscape_setup
+        landscape_setup(scene,cam,shot)
+    if os.getenv('YMY_V1335_MATERIALS'):
+        from v1335_materials import setup as source_material_setup
+        source_material_setup(scene,shot)
+    composition_update=None
+    if os.getenv('YMY_V1337_CASES'):
+        from v1337_scene import setup as composition_setup
+        composition_update=composition_setup(scene,cam,shot)
     bpy.context.view_layer.update()
     if shot==11:
         cam.data.lens*=1.22
@@ -246,6 +266,15 @@ def render(scene,cam,shot,heads,sun):
             cam.rotation_euler=(Vector((-15,178,-129))-cam.location).to_track_quat('-Z','Y').to_euler()
             cam.data.lens=48
         if review_update:review_update(f)
+        if repair_update:repair_update(f)
+        if composition_update:composition_update(f)
+        if os.getenv('YMY_V1334') and shot==11:
+            from v1334_landscape import frame_audit
+            frame_audit(scene,cam,f)
+        if os.getenv('YMY_FLICKER_MODE')=='probe':
+            from v1332_probe import inspect
+            inspect(scene,cam,shot,f)
+            continue
         path=root/f'{f:04}.png'
         temp=root/f'.{f:04}.png'
         scene.render.filepath=str(temp.absolute())

@@ -4,6 +4,9 @@ import bpy
 from math import pi, sin, cos
 
 def rig(shot):
+    if __import__('os').getenv('YMY_V1333'):
+        from v1333_motion import rig as revised_rig
+        return revised_rig(shot)
     actors=[]
     for root in bpy.context.scene.objects:
         if not root.name.startswith(('Boatman','Palace attendant')): continue
@@ -20,8 +23,14 @@ def rig(shot):
                     role='foot'
                 if shot==16:
                     if name.startswith('Bamboo'):role='pole'
-                    elif z.min()>.85 and z.max()<1.45 and y.mean()>.105:role='grip'
-                parts.append((points,p,role,obj.data if mesh else None))
+                    elif obj.name.startswith('Detailed hand'):role='grip'
+                    elif not __import__('os').getenv('YMY_V1331') and z.min()>.85 and z.max()<1.45 and y.mean()>.105:role='grip'
+                weights=None
+                if shot==16 and __import__('os').getenv('YMY_V1331'):
+                    if obj.get('v1331_pole_grip'):role='rigid_grip'
+                    if mesh and 'pole_weight' in obj.data.attributes:
+                        weights=np.empty(len(points));obj.data.attributes['pole_weight'].data.foreach_get('value',weights)
+                parts.append((points,p,role,obj.data if mesh else None,weights))
         actors.append((root,root.location.copy(),parts))
     assert len(actors)==(2 if shot==13 else 1)
     def update(f):
@@ -37,7 +46,7 @@ def rig(shot):
             # Rotate the bamboo around the immersed end; both hands follow it.
             a=.108+.079*sin(t*2.32-.62)
             lift=.075*max(0,cos(t*2.32-.62))**3
-            for points,p,role,data in parts:
+            for points,p,role,data,weights in parts:
                 q=p.copy()
                 x,y,z=p[:,:3].T
                 if shot==13:
@@ -58,6 +67,8 @@ def rig(shot):
                     # Lean from the hips; soften the transition at the shoulder.
                     lean=np.clip((z-.69)/.8,0,1)
                     w=1 if role=='pole' or (role=='grip' and y.mean()>.19 and np.ptp(y)<.14) else np.clip((y-.094)/.086,0,1) if role=='grip' else 0
+                    if role=='rigid_grip':w=1
+                    if weights is not None:w=weights
                     q[:,1]+=(1-w)*lean*(.115*sin(t*2.32-.62)) + w*((y+.374)*(cos(a)-1)+(z+.31)*sin(a))
                     q[:,2]+=(1-w)*lean*(-.027*sin(t*2.32-.62)) + w*((z+.31)*(cos(a)-1)-(y+.374)*sin(a)+lift)
                 points.foreach_set('co',q.ravel())

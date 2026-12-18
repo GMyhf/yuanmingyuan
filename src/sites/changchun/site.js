@@ -221,7 +221,13 @@ export class CSite {
       const fz = mz + main.depth / 2;
       this.court(x - mW * 0.32, fz - 0.5, x + mW * 0.32, fz + 3.2, 'paving', { fp: false });
       this.court(x - 1.3, fz + 3.2, x + 1.3, gz0 - 0.4, 'path', { fp: false });
-      if (o.wings !== false) { const wzc = (fz + gz0) / 2 + 0.5; this.court(x - w / 2 + 6, wzc - 1.1, x + w / 2 - 6, wzc + 1.1, 'path', { fp: false }); }
+      if (o.wings !== false) {
+        const wzc = (fz + gz0) / 2 + 0.5;
+        // Keep a single top surface at the crossing. Overlapping coplanar boxes
+        // produced black intersections in the V13.34 Studio renders.
+        this.court(x - w / 2 + 6, wzc - 1.1, x - 1.3, wzc + 1.1, 'path', { fp: false });
+        this.court(x + 1.3, wzc - 1.1, x + w / 2 - 6, wzc + 1.1, 'path', { fp: false });
+      }
     }
     if (main.tower) this.tower(x, mz, 'S', { ...main, bays: mHalf, tower: undefined }, { slots: !!o.slots, text: o.mainName, name: o.mainName || this.name });
     else this.hall(x, mz, 'S', { ...main, bays: mHalf }, { slots: !!o.slots, text: o.mainName, name: o.mainName || this.name });

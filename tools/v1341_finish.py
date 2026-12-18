@@ -1,0 +1,20 @@
+"""One near-view comparison plus the frozen B-camera still; no promotion."""
+from pathlib import Path
+import json,hashlib
+from PIL import Image,ImageDraw
+r=Path('out/v1341-review');r.mkdir(exist_ok=True);assert Path('out/v1341-stills/collected').exists()
+paths={'before':Path('out/v1339-stills/3840/11/0153.png'),'after':Path('out/v1341-stills/3840/11/0153.png'),'near-before':Path('out/v1341-local/1920/11/0001.png'),'near-after':Path('out/v1341-local-v3/1920/11/0002.png'),'near-first':Path('out/v1341-local/1920/11/0002.png')};manifest={}
+for name,p in paths.items():
+ im=Image.open(p);im.load();assert im.size==((1920,1080) if name.startswith('near') else (3840,2160));im=im.convert('RGB');im.resize((1600,900)).save(r/f'{name}.jpg',quality=96)
+ if name in ('before','after'):im.crop((1150,1440,1610,1740)).save(r/f'{name}-crop.png')
+ manifest[name]={'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+a=json.loads(paths['before'].with_suffix('.v1337.json').read_text());b=json.loads(paths['after'].with_suffix('.v1337.json').read_text())
+for key in ('matrix_world','lens','exposure','world_strength','scene_time','landscape_audit'):assert a[key]==b[key],key
+c=json.loads(paths['near-before'].with_suffix('.local.json').read_text());d=json.loads(paths['near-after'].with_suffix('.local.json').read_text());assert c['camera']==d['camera']
+for label,names in [('full',('before','after')),('near',('near-before','near-after'))]:
+ im=Image.new('RGB',(1920,564),'#182024');draw=ImageDraw.Draw(im)
+ for i,name in enumerate(names):im.paste(Image.open(r/f'{name}.jpg').resize((960,540)),(960*i,24));draw.text((960*i+8,5),name,fill='white')
+ im.save(r/f'{label}-comparison.jpg',quality=96)
+validation={'sources':manifest,'controlled_B_camera_time_lighting_exposure':'passed','vegetation_placement_equal':True,'near_camera_equal':True,'near_environment':'isolated terrain/water/stone structure, not production scene','structure_check':json.loads(Path('out/v1341-source-v3/structure-validation.json').read_text()),'runtime':b['enhancement_audit']['v1341_structure'],'human_visual_acceptance':'not_recorded','visual_assessment':'pending','motion_started':False,'full_film_started':False,'candidate_promoted':False};(r/'validation.json').write_text(json.dumps(validation,ensure_ascii=False,indent=2))
+(r/'index.html').write_text('''<!doctype html><html lang="zh"><meta charset="utf-8"><title>V13.41 护岸承托结构</title><style>body{max-width:1600px;margin:24px auto;padding:20px;background:#182024;color:#eee;font:17px/1.8 system-ui}img{max-width:100%;display:block}a{color:#9bd4ff}.crop{display:inline-block;vertical-align:top;margin-right:10px}</style><h1>一段护岸：连续底层、错缝上层与背衬土体</h1><p>以V13.39为基准，替换同段20块石头，修订版为26块双层结构。原地形、水网格、树群、建筑、B机位和光照保持不变；未复用V13.40几何。仅审查样片，未推广、未动态或全片。</p><p><a href="../../docs/V1341_STRUCTURE_REVIEW.md">复核记录</a> · <a href="validation.json">技术检查</a> · <a href="local-decision.json">近看取舍</a></p><h2>B机位：左V13.39，右候选</h2><img src="full-comparison.jpg"><div style="position:relative;aspect-ratio:16/9;overflow:hidden"><img src="before.jpg" style="width:100%;height:100%"><img id="wipe" src="after.jpg" style="position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 0 0 50%)"></div><label>左改前／右改后 <input type="range" aria-label="前后分界" min="0" max="100" value="50" style="width:70%" oninput="document.getElementById('wipe').style.clipPath='inset(0 0 0 '+this.value+'%)'"></label><p><a href="../v1339-stills/3840/11/0153.png">基准4K原图</a> · <a href="../v1341-stills/3840/11/0153.png">候选4K原图</a></p><h2>同区域460×300原像素裁切</h2><img class="crop" src="before-crop.png"><img class="crop" src="after-crop.png"><h2>隔离近看：检查承托关系，不代替正片验收</h2><p>仅显示原岸坡局部、石块、背衬及简化水面，省略树木与建筑；两图机位一致。近看源图1920×1080，不是4K正片帧。</p><img src="near-comparison.jpg"><a href="../v1341-local/1920/11/0001.png">近看基准原图</a> · <a href="../v1341-local-v3/1920/11/0002.png">近看修订原图</a><details><summary>未采用的首轮近看</summary><p>上层过低、退入过深，原岸坡三角面穿出并遮挡石层。未用于B机位。</p><img src="near-first.jpg"></details></html>''')
+print('V1341_PACKAGED_STRUCTURE_AND_B_CAMERA')

@@ -62,6 +62,11 @@ class Arc:
     def __init__(self, i, start, end):
         self.i = i; self.start = start; self.end = end
         self.snake = (i == 2 and os.getenv('YMY_V81'))
+        self.coefficient=1.1 if self.snake else 5.0
+        if self.snake and os.getenv('YMY_V1331'):
+            from v1331_water import snake_coefficient,metrics
+            self.coefficient=snake_coefficient(start,end)
+            print('V1331_SNAKE',metrics(start,end),flush=True)
         u = np.linspace(0, 1, 257)
         p = self.p(u)
         d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
@@ -70,17 +75,13 @@ class Arc:
     def p(self, u):
         u = np.asarray(u, float)
         p = self.start + u[..., None] * (self.end - self.start)
-        p[..., 2] += 5 * u * (1 - u)
-        if self.snake:
-            p[..., 2] -= 3.9 * u * (1 - u)
+        p[..., 2] += self.coefficient * u * (1 - u)
         return p
 
     def tangent(self, u):
         u = np.asarray(u, float)
         t = np.broadcast_to(self.end - self.start, np.shape(u) + (3,)).copy()
-        t[..., 2] += 5 * (1 - 2 * u)
-        if self.snake:
-            t[..., 2] -= 3.9 * (1 - 2 * u)
+        t[..., 2] += self.coefficient * (1 - 2 * u)
         return t / np.maximum(np.linalg.norm(t, axis=-1, keepdims=True), 1e-9)
 
 

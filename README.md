@@ -2,6 +2,22 @@
 
 **[V13.30 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1330)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1330/yuanmingyuan-v1330-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1330/yuanmingyuan-v1330-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1330/SHA256SUMS.txt) · [制作记录](docs/V1330_PRODUCTION.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与原片逐字节一致。已发布为最新release `cycles-v1330`，含10镜预览与技术校验摘要。
 
+**[正片六项统一收尾](docs/FILM_VISUAL_ACCEPTANCE.md)** · [本机统一审查](out/film-visual-review/closeout.html) · [V13.50整体景观候选](docs/V1350_FULL_LANDSCAPE.md) —— V13.31–V13.50修订与对照已整理；当前优先收敛海晏堂与人物问题，暂停追加片尾微细节。视觉通过后才冻结必要重渲与合成清单，尚未发布新的正片。`out/` 中的样片和审查页为本地产物，不包含在源码仓库中。
+
+**[V13.37 构图×景观四组静帧](docs/V1337_COMPOSITION_REVIEW.md)** · [本机对照页](out/v1337-review/index.html) —— B构图主景/纵深更明确，但全园覆盖减少；补植仅局部改善，整体模型感未通过。四张4K静帧，未动态、未整片或发布。
+
+**[V13.36 含经堂局部静帧试验：未通过](docs/V1336_HANJINGTANG_REVIEW.md)** · [本机原像素对照](out/v1336-review/index.html) —— 主殿檐下/门窗/台基细化、源法线恢复及前院铺地试验；尺度与机位保持，但主殿在现有4K全景仅约137像素宽，视觉收益有限。未制作动态、不推广候选、未整片或发布。
+
+**[V13.35 源几何与建筑材质小样](docs/V1335_SOURCE_REVIEW.md)** · [本机对照页](out/v1335-review/index.html) —— 基于旧成片布局重新导出去除23处甬路共面重叠，Studio/N卡142同帧验证通过；恢复34类材质的匹配UV/aux/源参数与屋瓦剪边。修订4K静帧、两秒原生4K动态及对照已出，原路口48帧黑像素均0，帧数/解码/机位检查通过；整体模型感仍未通过，未整片或发布。
+
+**[V13.34 片尾材质与景观候选](docs/V1334_AERIAL_REVIEW.md)** · [本机对照页](out/v1334-review/index.html) —— 恢复屋瓦主色、地表源掩膜与有落点检查的林下灌丛；同机位4K静帧、两秒原生4K动态及局部对照已出；连续帧发现共面路口黑块，保留原帧并完成3张N卡复核选片，生成器已修待重新导出。片尾整体视觉仍未通过，未整片或发布。
+
+**[V13.33 人物专项候选](docs/V1333_PEOPLE_REVIEW.md)** · [本机静帧与四秒动态对照](out/v1333-review/index.html) —— 连续衣身/袖面、固定布料纹理、头颈与发套、步态接地和入水涟漪兼容；4张4K静帧与两段2秒1080p动态。结构检查通过，写实程度仍需视觉判断，未整片或发布。
+
+**[V13.32 海晏堂／方壶闪烁专项](docs/V1332_FLICKER_REVIEW.md)** · [本机原生4K与局部对照](out/v1332-review/index.html) —— 已完成各两秒原生4K验证：剔除误导入的接触阴影实体，恢复方壶匾额与金属／石座材质。保留残余纹理变化和反光的检查记录；仅局部样片，未替换正式片。
+
+**[V13.31 握杆、树根与书屋局部修订](docs/V1331_REPAIR.md)** · [本机六秒对照](out/v1331-repair-review/index.html) —— 握杆与开窗逻辑改善；人物写实度、树池细节及片尾全景仍需完善，未通过全片视觉验收。
+
 **[V13.29 明确选片与整片准备](docs/V1329_CHANGES.md)** · [20秒选定方案](out/v1329-review/V13.29-selected-cut-preview.mp4) · [书屋→案头连续检查](out/v1329-review/Study-to-desk-continuity.mp4) · [评审与生产清单](out/v1329-review/index.html) —— 六个修订镜头首尾已检查；完整旧开场保留，2秒新版大水法不替代正式时长。1002张可复用源帧已核对，六镜头1254帧待采用修订场景；未启动整片或发布。
 
 **[V13.28 片尾与书屋二次修订，待视觉验收](docs/V1328_CHANGES.md)** · [20秒一致性短序列](out/v1328-review/V13.28-sequence-preview.mp4) · [4秒修改对照](out/v1328-review/V13.28-two-shots-compare.mp4) · [评审页](out/v1328-review/index.html) —— 新树实例、书册、毛笔与材质已出3张4K静帧和2段2秒动态；仅样片，未重渲或发布全片。

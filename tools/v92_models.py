@@ -2,6 +2,7 @@
 from pathlib import Path
 import numpy as np
 import bpy
+import os
 assets=Path('out/v92/assets').resolve()
 sites=[]
 
@@ -29,7 +30,7 @@ def grove(scene,shot):
 
 def anatomy(boat,skin,dark,hair,oval):
     from dashuifa_v6 import mesh
-    raw=(assets/'base.obj').read_text()
+    raw=((Path(os.environ['YMY_V1331_ASSETS'])/'human-base.obj') if os.getenv('YMY_V1331') else (assets/'base.obj')).read_text()
     points=np.array([l.split()[1:4] for l in raw.splitlines() if l.startswith('v ')],float)
     body=raw.split('\ng body\n')[1].split('\ng ')[0]
     faces=[[int(t.split('/')[0])-1 for t in l.split()[1:]] for l in body.splitlines() if l.startswith('f ')]

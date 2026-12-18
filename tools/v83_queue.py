@@ -107,9 +107,13 @@ elif v9:plan={9:[264],17:[126],13:[156],92:[168],16:[54],5:[162]}
 elif '--reach' in sys.argv:plan={16:range(24,96)}
 if review:
     root=Path(review['root'])
-    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film','out/v1331','out/v1332','out/v1333','out/v1334','out/v1335','out/v1336','out/v1337','out/v1338','out/v1339','out/v1340','out/v1341','out/v1342','out/v1343','out/v1344','out/v1345','out/v1346','out/v1347','out/v1348','out/v1349','out/v1350'))
+    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film','out/v1331','out/v1332','out/v1333','out/v1334','out/v1335','out/v1336','out/v1337','out/v1338','out/v1339','out/v1340','out/v1341','out/v1342','out/v1343','out/v1344','out/v1345','out/v1346','out/v1347','out/v1348','out/v1349','out/v1350','out/v1351-'))
     if review.get('production'):
-        sp.run([sys.executable,'tools/v1327_gate.py',review['approval_root']],check=True)
+        if root==Path('out/v1351-film'):
+            assert review==json.loads((root/'plan.json').read_text())
+            sp.run([sys.executable,'tools/v1351_film.py','check'],check=True)
+        else:
+            sp.run([sys.executable,'tools/v1327_gate.py',review['approval_root']],check=True)
     width=int(review['width'])
     plan={int(k):v for k,v in review['plan'].items()}
 base=root/str(width)
@@ -183,7 +187,7 @@ def launch(key,h,s):
         elif s in (91,92):
             env='env YMY_V83='+str(root)+' YMY_V4=1 YMY_V5=1 YMY_DESK=1 CYCLES_DEVICE=GPU'+extra
     if review:
-        if review.get('revision')!='1332':env+=' YMY_REVIEW=1 YMY_REVIEW_ASSETS=out/v1327/assets'
+        if review.get('shot_revisions',{}).get(str(s),review.get('revision'))!='1332':env+=' YMY_REVIEW=1 YMY_REVIEW_ASSETS=out/v1327/assets'
         if s in (4,11):env+=' YMY_V5=1'
         revision=review.get('shot_revisions',{}).get(str(s),review.get('revision'))
         if revision in ('1328','1329','1331','1333','1334','1335','1336','1337','1338','1339','1340','1341','1342','1343','1344','1345','1346','1347','1348','1349','1350'):env+=' YMY_REVIEW_1328=1 YMY_REVIEW_NEW_ASSETS=out/v1328/assets'
@@ -243,7 +247,8 @@ def launch(key,h,s):
     if review:src=review.get('code_roots',{}).get(str(s),src)
     cmd=f'{env} {hosts[h][2]} -u {src}/cycles-{script}.py {s} {width} {48 if film2 else 64 if desk else 64 if fuhai else 20 if haiyanmotion else 64 if haiyan else 64 if still1217 or still1218 else 32 if v1217 else 64 if v1214 else 20 if v1213 else 64 if v1212 else 128 if v126 else 20 if v125 else 12 if v124 else 20 if v104 else 10 if motion102 else 64 if v9 else 48 if film else 6} --queue'
     if review:
-        cmd=cmd.replace(f' {width} 48 --queue',f' {width} {int(review["samples"])} --queue')
+        spp=review.get('shot_samples',{}).get(str(s),review["samples"])
+        cmd=cmd.replace(f' {width} 48 --queue',f' {width} {int(spp)} --queue')
     if h=='max' and review and review.get('production'):
         cmd='/usr/bin/caffeinate -i '+cmd
     if h=='sulab' or (review and review.get('production')):
@@ -292,6 +297,11 @@ def gpu():
     # V13.26：film2 单进程常驻约 4–8 GiB；sulab 同机常有他人 VLLM 任务。16:30 发生 OOM（kernel 杀 17.6 GB python）：
     # film2 每卡仅1进程、全机最多2个，预留27 GiB/新进程、主机留24 GiB。
     floor=float(review.get('sulab_load_reserve_gib',27)) if review else 27.
+    if root==Path('out/v1351-film') and not any(workers[k][1]==11 for k in active):
+        # The first four distinct long shots precede the heavy aerial in N-card order.
+        if sum(sum(a==s for a,b in pending)>=12 and not any(w[1]==s for w in workers.values())
+               for s in (8,13,16,5,17))>=4-len(active):
+            floor=18.
     assert floor>=16.
     keep=24. if film2 else 10.
     peak=max([floor,*resident.values()])

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,json,hashlib
 import cv2,numpy as np
 from PIL import Image,ImageDraw
-root=Path(sys.argv[1]);label=sys.argv[2];out=Path('out/v1332-review')/label;out.mkdir(parents=True,exist_ok=True)
+root=Path(sys.argv[1]);label=sys.argv[2];out=Path(sys.argv[3])/label if len(sys.argv)>3 else Path('out/v1332-review')/label;out.mkdir(parents=True,exist_ok=True)
 plan=json.loads((root/'plan.json').read_text())
 regions={8:{'front_road':(850,1920,2800,2120),'right_road':(3500,1300,3820,1600)},5:{'roof':(1400,1000,2400,1450),'trees':(350,450,1250,1100),'shore':(2300,1400,3200,1750)}}
 rows=[]
@@ -15,6 +15,10 @@ def temporal(images):
   flow=cv2.calcOpticalFlowFarneback(b,a,None,.5,3,21,3,7,1.5,0);yy,xx=np.mgrid[:b.shape[0],:b.shape[1]].astype('f');warp=cv2.remap(a,xx+flow[:,:,0],yy+flow[:,:,1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT);d=np.abs(b.astype('f')-warp.astype('f'));mae.append(float(d[8:-8,8:-8].mean()))
  return {'motion_compensated_mae_mean':float(np.mean(mae)),'motion_compensated_mae_max':max(mae),'motion_compensated_mae_per_pair':mae,'isolated_bright_pixels':bright,'isolated_bright_mean':float(np.mean(bright)),'mean_gray':mean}
 for k,frames in plan['plan'].items():
+ frames=sorted(frames)
+ if root.name=='v1351-garden':
+  frames=[f for f in frames if 96<=f<=143]
+  assert frames==list(range(96,144))
  s=int(k);store={name:{'before':[],'after':[]} for name in regions[s]}
  for f in frames:
   pair=[]

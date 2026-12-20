@@ -60,6 +60,13 @@ command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "
            "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac",
            "-af", "afade=t=out:st=88.5:d=4", "-b:a", "192k", "-movflags", "+faststart",
            os.getenv('YMY_FILM_PICTURE','out/v83-picture.mp4') if v83 else "out/yuanmingyuan-v7-4k.mp4" if v7 else "out/yuanmingyuan-v6.1-4k.mp4" if v61 else "out/yuanmingyuan-v6-4k.mp4" if v6 else "out/yuanmingyuan-v5-4k.mp4" if v5 else "out/yuanmingyuan-v4-4k.mp4" if animated else "out/yuanmingyuan-v3-preview-4k.mp4" if preview else "out/yuanmingyuan-cycles-4k.mp4"]
+v1352 = v83 and os.getenv('YMY_FILM_CUT') == '1352'
+if v1352:
+    # Copy the two approved tracks directly; no intermediate score or audio encode.
+    command[command.index('out/score.wav')] = os.getenv('YMY_FILM_AUDIO_SOURCE','out/v1351-film/yuanmingyuan-v1351-4k.mp4')
+    i = command.index('1:a')
+    command[i:i+1] = ['1:a:0', '-map', '1:a:1']
+    command[command.index('-c:a'):command.index('-movflags')] = ['-c:a', 'copy', '-movie_timescale', '1000']
 # Optional review-approved assembly settings; legacy builds retain their defaults.
 if os.getenv('YMY_FILM_ENCODER')=='libx264':
     at=command.index('-c:v');command[at+1]='libx264'
@@ -108,6 +115,14 @@ with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
         draw.rectangle((0, 48, 12, 231), fill="#b64729")
         for position, text, face in [((54, 6), label, title), ((60, 168), description, caption)]:
             draw.text(position, text, font=face, fill="#fff2d5", stroke_width=2, stroke_fill="#34281e")
+        x0,y0=182,1730
+        if v1352 and shot in (16,92):
+            from v1352_titles import title as reviewed_title
+            overlay,x0,y0=reviewed_title(shot,True)
+            if shot==92:x0,y0=935,90
+            bounds=overlay.getbbox()
+            assert x0+bounds[2]<=3840 and y0+bounds[3]<=2160
+            overlay=overlay.crop((0,0,bounds[2],bounds[3]))
         rgba = np.array(overlay)
         mask = rgba[:, :, 3:4].astype("float32") / 255
         letters = rgba[:, :, 2::-1].astype("float32")
@@ -139,7 +154,7 @@ with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
                 cv2.addWeighted(previous, 1-blend, image, blend, 0, dst=image)
             alpha = max(0, min(1, (frame-30)/15, (145-frame)/20))
             if alpha:
-                region = image[1730:2030, 182:1582]
+                region = image[y0:y0+overlay.height, x0:x0+overlay.width]
                 region[:] = region*(1-mask*alpha)+letters*mask*alpha
             if index == 0 and frame < 24:
                 cv2.convertScaleAbs(image, dst=image, alpha=frame/24)

@@ -61,3 +61,10 @@ DASHUIFA_MOVIE=out/v3-final/3840/dashuifa.mp4 python tools/cycles-film.py --v3-p
 - Poly Haven Tree Small 02：https://polyhaven.com/a/tree_small_02 ，资产许可 https://polyhaven.com/license 。从 https://api.polyhaven.com/files/tree_small_02 获取 blend / 1k 与全部依赖，主文件保存为 out/v92/assets/tree.blend，贴图放 textures/，HM08 放同级 base.obj。实例用于冠层表现，不证明原园树种。
 - MIT Visualizing Cultures 三册：https://visualizingcultures.mit.edu/garden_perfect_brightness/gallery/index.htm 、https://visualizingcultures.mit.edu/garden_perfect_brightness_02/gallery/index.htm 、https://visualizingcultures.mit.edu/garden_perfect_brightness_03/gallery/index.htm 。加 Wikimedia Commons 逐张来源，见 V92-catalog.csv。保留研究用途，不据此推定统一开放许可。
 - Chrome 通过 Studio 的 Clash Verge HTTP 代理 127.0.0.1:7897 补采 Commons。运行 uv run --with pillow tools/heritage.py、node tools/heritage_chrome.mjs、uv run --with pillow tools/heritage_index.py；完整目录 out/heritage/。历史采集清单以 V92-catalog.csv 为准。六镜头考证见 V92-GUIDE.md；全景及局部对比见 out/v92。
+
+- V13.55 舟行船夫：沿用上列 HM08 基础网格，加入 MakeHuman 官方仓库 `makehuman/data/targets/macrodetails/` 下 `asian-male-young.target`（57%）和 `asian-male-old.target`（43%），两份文件头均注明 CC0。来源及锁定的 SHA-256 见 `tools/v1355_model.py`，原文件含声明保留在 `out/v1355-human/`。头颈、头皮与双手使用形态数据，手部依骨节重新摆位，衣装、斗笠、躯干运动和竹篙沿用项目资产。不是历史人物扫描或身份复原。
+
+- V13.58 穿廊试样：Poly Haven [Island Tree 01](https://polyhaven.com/a/island_tree_01)，Rob Tuytel（扫描及处理）、Rico Cilliers（清理及处理），CC0。沿用 out/v1344/catalog 的记录和 assets-clean/island_tree_01.blend，清理版哈希锁定于 tools/v1358.py。仅对照整株形态，不能据此认定历史树种。
+- V13.58 船夫：MakeHuman [Skins 02](https://static.makehumancommunity.org/assets/assetpacks/skins02.html) 中 Mindfront 的 Aksel，使用 [CC0 包](https://files.makehumancommunity.org/asset_packs/skins02/skins02_cc0.zip) 中 diffuse、NRM、SPEC 三张图。压缩包哈希和 HM08 逐面 UV 对应见 tools/v1358_cast.py；仅头、手使用，保留既有成人形态及撑篙动作。
+
+- V13.59 穿廊：Poly Haven [Chinese Hackberry Bark](https://polyhaven.com/a/chinese_hackberry_bark)，Charlotte Baglioni，CC0。使用 out/v12/library/chinese_hackberry_bark 的 4K Diffuse 和 Displacement，来源及 SHA-256 见 verified.json。按 1.8 米世界坐标投影到 V13.58 的树干，仅材质试验，不据此推断园内树种。

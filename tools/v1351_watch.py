@@ -10,7 +10,7 @@ own=[]
 roots={code for plan in cfg['plans'].values() for code in plan.get('code_roots',{}).values()}
 for line in s.check_output(['ps','-eo','pid,rss,args'],text=True).splitlines():
  p=line.split(None,2)
- if len(p)==3 and '/code/cycles-' in p[2] and ('out/v1351-' in p[2] or any(code+'/cycles-' in p[2] for code in roots)) and 'python' in p[2].split()[0].lower():own.append({'pid':int(p[0]),'rss_kib':int(p[1]),'command':p[2]})
+ if len(p)==3 and '/cycles-' in p[2] and (any(code+'/cycles-' in p[2] for code in roots) or any(name+'/code/cycles-' in p[2] for name in cfg['roots'])) and 'python' in p[2].split()[0].lower():own.append({'pid':int(p[0]),'rss_kib':int(p[1]),'command':p[2]})
 frames={}
 for name,d in cfg['plans'].items():
  width=d['width'];frames[name]=sum((Path(name)/str(width)/shot/f'{f:04}.png').exists() for shot,fs in d['plan'].items() for f in fs)

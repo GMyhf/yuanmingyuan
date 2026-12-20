@@ -107,9 +107,18 @@ elif v9:plan={9:[264],17:[126],13:[156],92:[168],16:[54],5:[162]}
 elif '--reach' in sys.argv:plan={16:range(24,96)}
 if review:
     root=Path(review['root'])
-    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film','out/v1331','out/v1332','out/v1333','out/v1334','out/v1335','out/v1336','out/v1337','out/v1338','out/v1339','out/v1340','out/v1341','out/v1342','out/v1343','out/v1344','out/v1345','out/v1346','out/v1347','out/v1348','out/v1349','out/v1350','out/v1351-'))
+    assert str(root).startswith(('out/v1327','out/v1328','out/v1329','out/v1330-film','out/v1331','out/v1332','out/v1333','out/v1334','out/v1335','out/v1336','out/v1337','out/v1338','out/v1339','out/v1340','out/v1341','out/v1342','out/v1343','out/v1344','out/v1345','out/v1346','out/v1347','out/v1348','out/v1349','out/v1350','out/v1351-','out/v1352-','out/v1353-','out/v1354-','out/v1355-','out/v1356-','out/v1357-','out/v1358-','out/v1359-','out/v1360-','out/v1362-full'))
     if review.get('production'):
-        if root==Path('out/v1351-film'):
+        if root==Path('out/v1362-full'):
+            assert review==json.loads((root/'plan.json').read_text())
+            sp.run([sys.executable,'tools/v1362_film.py','check'],check=True)
+        elif root==Path('out/v1355-film'):
+            assert review==json.loads((root/'plan.json').read_text())
+            sp.run([sys.executable,'tools/v1355_film.py','check'],check=True)
+        elif root==Path('out/v1352-film'):
+            assert review==json.loads((root/'plan.json').read_text())
+            sp.run([sys.executable,'tools/v1352_film.py','check'],check=True)
+        elif root==Path('out/v1351-film'):
             assert review==json.loads((root/'plan.json').read_text())
             sp.run([sys.executable,'tools/v1351_film.py','check'],check=True)
         else:

@@ -1,0 +1,233 @@
+{
+  "movie_sha256": "0f06fad07efcde4708edd673b713e0fe1ae9d47b13bcce99bec4545762ef03c7",
+  "new_unique_frames": 420,
+  "reviewed_4k_reused": 0,
+  "unchanged_frames": 1836,
+  "all_source_frames": 2256,
+  "opening_overlap": 36,
+  "output_frames": 2220,
+  "duration": 92.5,
+  "hosts": {
+    "max": 122,
+    "sulab": 265,
+    "studio": 33
+  },
+  "source_alignment": [
+    {
+      "shot": 9,
+      "frame": 192,
+      "rgb_mae": 1.7268530172968106,
+      "adjacent_mae": [
+        4.054782423482511,
+        4.046174607767489
+      ]
+    },
+    {
+      "shot": 8,
+      "frame": 168,
+      "rgb_mae": 2.0070663740997943,
+      "adjacent_mae": [
+        7.352943913966049,
+        7.280686808770576
+      ]
+    },
+    {
+      "shot": 17,
+      "frame": 168,
+      "rgb_mae": 1.9977949781378601,
+      "adjacent_mae": [
+        7.579122058256173,
+        7.494314919302983
+      ]
+    },
+    {
+      "shot": 13,
+      "frame": 168,
+      "rgb_mae": 2.101745836548354,
+      "adjacent_mae": [
+        9.132799358603394,
+        9.202234800990226
+      ]
+    },
+    {
+      "shot": 91,
+      "frame": 168,
+      "rgb_mae": 1.6303614486882716,
+      "adjacent_mae": [
+        4.541702795460391,
+        4.52113884066358
+      ]
+    },
+    {
+      "shot": 92,
+      "frame": 168,
+      "rgb_mae": 1.532715044688786,
+      "adjacent_mae": [
+        5.452156032986111,
+        5.393768968621399
+      ]
+    },
+    {
+      "shot": 16,
+      "frame": 168,
+      "rgb_mae": 2.070586500128601,
+      "adjacent_mae": [
+        2.6651521508487654,
+        2.6204742155349794
+      ]
+    },
+    {
+      "shot": 4,
+      "frame": 168,
+      "rgb_mae": 2.5059096900720164,
+      "adjacent_mae": [
+        8.418668459040639,
+        8.350428039801955
+      ]
+    },
+    {
+      "shot": 5,
+      "frame": 168,
+      "rgb_mae": 2.561277448238169,
+      "adjacent_mae": [
+        7.603369984567901,
+        7.558649771733539
+      ]
+    },
+    {
+      "shot": 11,
+      "frame": 150,
+      "rgb_mae": 2.222367340213477,
+      "adjacent_mae": [
+        4.893108402456276,
+        4.842444259580762
+      ]
+    }
+  ],
+  "audio_bitstreams_equal": [
+    {
+      "track": 0,
+      "sha256": "cf329b7477e17e2e9c3c55381928ae1e193a666544bccf072c06eede54f9c737",
+      "bitstream_equal": true
+    },
+    {
+      "track": 1,
+      "sha256": "be384fde6f645e9fbcf44b44f8a9c00fac788c440905d8a986e1c694dcfa8ae0",
+      "bitstream_equal": true
+    }
+  ],
+  "chapters": [
+    {
+      "id": 0,
+      "time_base": "1/1000",
+      "start": 0,
+      "start_time": "0.000000",
+      "end": 14000,
+      "end_time": "14.000000",
+      "tags": {
+        "title": "大水法"
+      }
+    },
+    {
+      "id": 1,
+      "time_base": "1/1000",
+      "start": 14000,
+      "start_time": "14.000000",
+      "end": 22750,
+      "end_time": "22.750000",
+      "tags": {
+        "title": "海晏堂"
+      }
+    },
+    {
+      "id": 2,
+      "time_base": "1/1000",
+      "start": 22750,
+      "start_time": "22.750000",
+      "end": 31500,
+      "end_time": "31.500000",
+      "tags": {
+        "title": "十二辰"
+      }
+    },
+    {
+      "id": 3,
+      "time_base": "1/1000",
+      "start": 31500,
+      "start_time": "31.500000",
+      "end": 40250,
+      "end_time": "40.250000",
+      "tags": {
+        "title": "穿廊"
+      }
+    },
+    {
+      "id": 4,
+      "time_base": "1/1000",
+      "start": 40250,
+      "start_time": "40.250000",
+      "end": 49000,
+      "end_time": "49.000000",
+      "tags": {
+        "title": "长春书屋"
+      }
+    },
+    {
+      "id": 5,
+      "time_base": "1/1000",
+      "start": 49000,
+      "start_time": "49.000000",
+      "end": 57750,
+      "end_time": "57.750000",
+      "tags": {
+        "title": "案上春秋"
+      }
+    },
+    {
+      "id": 6,
+      "time_base": "1/1000",
+      "start": 57750,
+      "start_time": "57.750000",
+      "end": 66500,
+      "end_time": "66.500000",
+      "tags": {
+        "title": "舟行福海"
+      }
+    },
+    {
+      "id": 7,
+      "time_base": "1/1000",
+      "start": 66500,
+      "start_time": "66.500000",
+      "end": 75250,
+      "end_time": "75.250000",
+      "tags": {
+        "title": "蓬岛瑶台"
+      }
+    },
+    {
+      "id": 8,
+      "time_base": "1/1000",
+      "start": 75250,
+      "start_time": "75.250000",
+      "end": 84000,
+      "end_time": "84.000000",
+      "tags": {
+        "title": "方壶胜境"
+      }
+    },
+    {
+      "id": 9,
+      "time_base": "1/1000",
+      "start": 84000,
+      "start_time": "84.000000",
+      "end": 92500,
+      "end_time": "92.500000",
+      "tags": {
+        "title": "万园之园"
+      }
+    }
+  ],
+  "local_decode_passed": true,
+  "release_published": false
+}

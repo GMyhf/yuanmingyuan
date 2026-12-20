@@ -1,10 +1,8 @@
 # 圆明园 · 二十景漫游
 
-**[V13.62 · 4K 发布候选](docs/V1362_RC.md)**（2026-12-20）—— 穿廊与舟行福海补渲 420 帧，完成全片复审及双音轨校验。尚未发布，正式下载仍为 V13.51。
+**[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 
-**[V13.51 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1351)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1351/yuanmingyuan-v1351-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1351/yuanmingyuan-v1351-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1351/SHA256SUMS.txt) · [制作记录](docs/V1351_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与原片逐字节一致。发布标签 `cycles-v1351`，含10镜预览与技术校验摘要。
-
-**[六项视觉修订](docs/FILM_VISUAL_ACCEPTANCE.md)** · [上一版 V13.30](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1330) —— 海晏堂铺路与水弧、穿廊树池和人物、书屋开窗与移椅、舟行船夫、方壶亮点及片尾景观均已纳入 V13.51。
+**[V13.62 制作与复审](docs/V1362_RC.md)** · [上一版 V13.51](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1351) · [六项视觉修订](docs/FILM_VISUAL_ACCEPTANCE.md) —— 穿廊与舟行福海补渲 420 帧，更新树木、船夫服饰和握篙细节。
 
 **[V13.37 构图×景观四组静帧](docs/V1337_COMPOSITION_REVIEW.md)** · [本机对照页](out/v1337-review/index.html) —— B构图主景/纵深更明确，但全园覆盖减少；补植仅局部改善，整体模型感未通过。四张4K静帧，未动态、未整片或发布。
 

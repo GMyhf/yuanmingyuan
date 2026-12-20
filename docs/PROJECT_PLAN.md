@@ -1,6 +1,6 @@
 # 圆明园重建总计划
 
-[V13.62 发布候选](V1362_RC.md) 已完成穿廊、舟行福海补渲与最终 MP4 复审。下一步为发布决策；当前正式版仍为 V13.51。
+[V13.62 正片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362) 已发布 4K 和 1080p 两版。穿廊、舟行福海补渲 420 帧，完成全片复审与双音轨校验。见[发布说明](V1362_RELEASE.md)和[制作记录](V1362_RC.md)。
 
 [V13.51 正片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1351) 已完成六项视觉修订、三机补渲、4K 合成和双音轨校验。见[制作及发布说明](V1351_RELEASE.md)和[逐项验收记录](FILM_VISUAL_ACCEPTANCE.md)。
 

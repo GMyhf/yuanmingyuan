@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "serve": "node tools/serve.mjs",
-    "render": "node tools/render.mjs"
+    "render": "node tools/render.mjs",
+    "check": "node tools/check.mjs"
   },
   "dependencies": {
     "pngjs": "^7.0.0",

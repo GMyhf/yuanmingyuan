@@ -55,7 +55,7 @@ addCircle/addRect/addPath/isFree）、`engine.slots`（挂点：lantern、lion�
 - 所有受光材质由 `engine.prepareScene()` 自动注入大气与级联阴影——不要自己调用 CSM，不要设置 scene.fog。
 - 自定义 ShaderMaterial 默认不受光；需要大气时引入 `ATMO_GLSL` 和 `...atmoUniforms()`（core/atmosphere.js），
   调用 `atmoApply(col, worldPos)`；完全自控的网格设 `mesh.userData.noPatch = true`。
-- 共享材质族在 `src/materials/<family>.js`：stone、marble（汉白玉）、metal（铜/鎏金）、foliage、plaster
+- 共享材质族在 `src/materials/<family>.js`：stone、marble（汉白玉）、metal（铜/鎏金）、foliage
   已从 athenaion 移植。新材质族（琉璃瓦 `glazed.js`、彩画 `painted.js`、木作油饰 `lacquer.js`、
   青砖 `brick.js`）由 chinese-arch 代理拥有，其他人只引用不修改。
 - 线性 HDR 光照；色调映射和调色在后处理（`src/core/pipeline.js`）。不要预先做色调映射。

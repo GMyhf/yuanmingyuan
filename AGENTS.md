@@ -25,9 +25,9 @@
 
 ## 当前状态
 
-V13.62 已完成并发布（标签 `cycles-v1362`），见 [发布记录](docs/V1362_RELEASE.md)。没有待渲染或待发布任务。
+V14.0 已于 2026-12-22 发布 1080p 版（标签 `cycles-v140`），见 [发布说明](docs/V140_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V13.62（`cycles-v1362`）含 4K 与解说。
 
-V14 电影感方向、声音以环境声为主、遗址薄雪、先 1080p 定剪均已获用户认可，分镜见 [V140_STORYBOARD](docs/V140_STORYBOARD.md)。遗址四镜和八镜动态已获用户认可；24 镜完整低清预演已获认可。1080p 定剪已于 2026-12-22 渲完并合成（`out/v140-1080` 已 `collected`，勿重启；第一版 `out/v140-1080-film`）；第 11、12、21 镜修正短样已渲完合成（`out/v140-fix-short` 已 `collected`，勿重启），已获认可并换进第二版成片 `out/v140-1080-film-2/v140-1080p.mp4`，待用户审看；环境声已定稿，见 [V140_SOUND](docs/V140_SOUND.md)；4K 渲染、提交与发布未授权。
+没有待渲染任务。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
 ## 历史记录
 

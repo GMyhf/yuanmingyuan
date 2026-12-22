@@ -1,7 +1,7 @@
 """V14 动态预演：按分镜时长运动，第 7–9 镜用 PR #2 样片，其余在此渲染。每帧只由帧号决定，可拆给不同机器。
 python v140_previs.py <输出目录> <宽> <采样> <分镜号> <帧号...|--queue>   --queue 时从标准输入逐个领帧
 正片加环境变量 V140_BLUR=1：机位、船和人物按 180° 快门取运动模糊；第 11、12 镜的水滴按自身速度取拖影；布料、枝叶是逐帧网格，无拖影"""
-import math, os, sys, time
+import ast, json, math, os, re, sys, time
 from pathlib import Path
 import bpy
 import numpy as np
@@ -515,6 +515,16 @@ def main():
     scene.render.motion_blur_shutter, scene.render.motion_blur_position = .5, 'CENTER'
     bpy.context.preferences.edit.keyframe_new_interpolation_type = 'LINEAR'
     scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = width, width * 9 // 16, 100
+    if os.environ.get('V140_CROP') == '1':       # 只渲 2.39:1 成片窗口，上下各留 3% 余量给光晕；图幅不变，窗外为黑
+        code = Path(__file__).parent              # 合成脚本依赖 PIL，渲染环境没有，只读它的裁切表
+        SHIFT = ast.literal_eval(re.search(r'^SHIFT = (\{.*\})', (code / 'v140_full_film.py').read_text(), re.M)[1])
+        NOTES = json.loads((code / 'v140_test_notes.json').read_text())
+        h = width * 9 // 16
+        keep = round(width / 2.39 / 2) * 2
+        top = int((h - keep) * SHIFT.get(n, NOTES.get(str(n), {}).get('shift', .5)))
+        scene.render.use_border, scene.render.use_crop_to_border = True, False
+        scene.render.border_min_x, scene.render.border_max_x = 0, 1
+        scene.render.border_min_y, scene.render.border_max_y = max(0, 1 - (top + keep) / h - .03), min(1, 1 - top / h + .03)
     scene.render.image_settings.file_format, scene.render.image_settings.color_mode = 'PNG', 'RGB'
     print('READY', n, flush=True)
     for line in sys.stdin if sys.argv[5] == '--queue' else sys.argv[5:]:

@@ -1,0 +1,261 @@
+{
+  "generated/9.bin": {
+    "bytes": 3951236,
+    "sha256": "916b628872b785e403973720e4cb51e9440dc7741dd96f5c5e165349a3ba2c33"
+  },
+  "generated/9.json": {
+    "bytes": 921,
+    "sha256": "f143b297f0ef26aece428194bff7a5c004992068fdef0a8df5cb21a53a58b348"
+  },
+  "generated/animal-deer-l0-v4.bin": {
+    "bytes": 8957444,
+    "sha256": "1dbb2730958c3a19cafc9c0a9494406702766443d59f9e5a8f12a6021d914201"
+  },
+  "generated/animal-hound0-l0-v4.bin": {
+    "bytes": 6390916,
+    "sha256": "95eedd8fe4bf06b6269e5088db4ceb0253312031b62c415d1909da74a1728c3e"
+  },
+  "generated/animal-hound1-l0-v4.bin": {
+    "bytes": 7129076,
+    "sha256": "8990f9300c69bee2860e708570be95df718d6362156aeb2cf7ede328e0035a1f"
+  },
+  "generated/animal-hound2-l0-v4.bin": {
+    "bytes": 6580500,
+    "sha256": "b4e1ca61062a97498b7f0b745a2ce7767df6bbb4e095fd8a71efc4afb00ea825"
+  },
+  "materials/kloofendal_38d_partly_cloudy_puresky.hdr": {
+    "bytes": 5294817,
+    "sha256": "a24bde75b46707fb51770626fad7dbd6986eb80754e4b05bc76739d4f3122cd7",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_38d_partly_cloudy_puresky_2k.hdr"
+  },
+  "materials/marble_rock_01_Diffuse.jpg": {
+    "bytes": 3625410,
+    "sha256": "503b267f22292390430a53812bc8cbcb5c85d62bd4e439d2a50bcb7501158649",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_rock_01/marble_rock_01_diff_2k.jpg"
+  },
+  "materials/namaqualand_boulder_05/namaqualand_boulder_05.blend": {
+    "bytes": 4048991,
+    "sha256": "3af24b021cc4a48a7d6d0b19a27a6a7de8b81ca020772df48847608ecbb64310",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/namaqualand_boulder_05/namaqualand_boulder_05_1k.blend"
+  },
+  "materials/namaqualand_boulder_05/textures/namaqualand_boulder_05_diff_1k.jpg": {
+    "bytes": 867775,
+    "sha256": "58d1fba55e16a56fe2d6e016ac75bcddfbc3bb2273ca8c9127f1de497c54db2a",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/namaqualand_boulder_05/namaqualand_boulder_05_diff_1k.jpg"
+  },
+  "materials/namaqualand_boulder_05/textures/namaqualand_boulder_05_nor_gl_1k.exr": {
+    "bytes": 2245855,
+    "sha256": "18d92db610fca1075291c75b4abbeae0be3de6a4d29e3b6aeed9eb0443ae5389",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/namaqualand_boulder_05/namaqualand_boulder_05_nor_gl_1k.exr"
+  },
+  "materials/namaqualand_boulder_05/textures/namaqualand_boulder_05_rough_1k.exr": {
+    "bytes": 360916,
+    "sha256": "1d892dac500b2d8f3cd01764bc92dade54517778068a1c0d12b7876fc201b56b",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/namaqualand_boulder_05/namaqualand_boulder_05_rough_1k.exr"
+  },
+  "materials/old_sandstone_02_Diffuse.jpg": {
+    "bytes": 3149934,
+    "sha256": "6cb1d16af8cbcfccc72e1466e3f288f1e74a8befb1281460b8520ab754becb0a",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_sandstone_02/old_sandstone_02_diff_2k.jpg"
+  },
+  "materials/old_sandstone_02_Displacement.jpg": {
+    "bytes": 793210,
+    "sha256": "190c2dc83f8b0f53706d04f68d5665f2d5af22767402f07c090e8eced00e49c4",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/old_sandstone_02/old_sandstone_02_disp_2k.jpg"
+  },
+  "materials/qwantani_sunrise_puresky.hdr": {
+    "bytes": 4193865,
+    "sha256": "25dd4ac46b584706a6777b9fe69325eecdb9edb541a0ad2dcc18486349474c93",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/qwantani_sunrise_puresky_2k.hdr"
+  },
+  "materials/rock_07/rock_07.blend": {
+    "bytes": 1061620,
+    "sha256": "da8010774291c5d0acfbcc3b82b367be06c5ed0926640147de5f17371ef227d1",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/rock_07/rock_07_1k.blend"
+  },
+  "materials/rock_07/textures/rock_07_diff_1k.jpg": {
+    "bytes": 635452,
+    "sha256": "8ff1965aa1664cc4abcc0131c44ee2b97ab14d6e131d7a51429ff261eeb101c8",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_07/rock_07_diff_1k.jpg"
+  },
+  "materials/rock_07/textures/rock_07_nor_gl_1k.exr": {
+    "bytes": 1651547,
+    "sha256": "ecf06ffadebdae6897dca07cbaa484b4028be2bdf383253753ef60cebd284628",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/rock_07/rock_07_nor_gl_1k.exr"
+  },
+  "materials/rock_07/textures/rock_07_rough_1k.exr": {
+    "bytes": 374888,
+    "sha256": "b115b3985ffd08c2e96e48313ff47d2048ad70fe1a6237d9d0d0468ae2de0261",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/rock_07/rock_07_rough_1k.exr"
+  },
+  "materials/rock_09/rock_09.blend": {
+    "bytes": 841923,
+    "sha256": "bdd2db419cfa278c4f549a045126580cd0ae45e5245157bc3a849262164e5321",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/rock_09/rock_09_1k.blend"
+  },
+  "materials/rock_09/textures/rock_09_diff_1k.jpg": {
+    "bytes": 595103,
+    "sha256": "afb7ae5ae82238d304aba589391ac6bc87f7cf1dbfe50980c21f762cfdd87efd",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_09/rock_09_diff_1k.jpg"
+  },
+  "materials/rock_09/textures/rock_09_nor_gl_1k.exr": {
+    "bytes": 1610857,
+    "sha256": "a3cf215096742c692651643115dc4c9cb0befcb4d32a7b0ff70d20e3f25397ae",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/rock_09/rock_09_nor_gl_1k.exr"
+  },
+  "materials/rock_09/textures/rock_09_rough_1k.exr": {
+    "bytes": 482286,
+    "sha256": "78c12f545eac71000b7fc5312d3bde097074ddad43a0e756fc23101b413cb076",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/rock_09/rock_09_rough_1k.exr"
+  },
+  "materials/rock_pitted_mossy_Diffuse.jpg": {
+    "bytes": 4272323,
+    "sha256": "938e557db1ff4d67569e4bfef0c1afbd8539beb44fa281b14294faf12cead5f9",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_pitted_mossy/rock_pitted_mossy_diff_2k.jpg"
+  },
+  "materials/rock_pitted_mossy_Displacement.jpg": {
+    "bytes": 725941,
+    "sha256": "3f4a24db51bc87f3c03ccef2c341314b94a8d2f08cb03378e50c54ab6b30b22e",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_pitted_mossy/rock_pitted_mossy_disp_2k.jpg"
+  },
+  "materials/rock_pitted_mossy_Rough.jpg": {
+    "bytes": 2542167,
+    "sha256": "2127d7db21d0456f24f49824d1e8f611b2e45e0ef784e579c443e52892fb5ebe",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_pitted_mossy/rock_pitted_mossy_rough_2k.jpg"
+  },
+  "materials/tree_small_02/textures/tree_small_02_branch_diff_1k.png": {
+    "bytes": 1277270,
+    "sha256": "a93ce54213c4a98cd01cb5c5f7ab46b77defcd66e1dd082e6912f6e60632e630",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_branch_diff_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_branch_nor_gl_1k.png": {
+    "bytes": 5754879,
+    "sha256": "0338a1400391893fdf6c6cbd1c22a573d6ab2300ad771d4916184bf206e1a671",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_branch_nor_gl_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_branch_rough_1k.png": {
+    "bytes": 421614,
+    "sha256": "f285a54d141f30e39c7741e84a813c5cbccd9e9ee397af687176213f77d3e9a5",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_branch_rough_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_diff_1k.jpg": {
+    "bytes": 863246,
+    "sha256": "4e0093f407b3a1120a36de49a48ebe5a465a9a9b77e361c7a3e66866e115e404",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tree_small_02/tree_small_02_diff_1k.jpg"
+  },
+  "materials/tree_small_02/textures/tree_small_02_leaves_alpha_1k.png": {
+    "bytes": 264711,
+    "sha256": "4f143e2dda8a6a572f427ac378b92255d21761e4611de0d26e21816c01aa533b",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_alpha_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_leaves_diff_1k.png": {
+    "bytes": 2338424,
+    "sha256": "d3fc48522c76aa1f91076c6b86f302669822ebe4e2acabd67d42c4d57eaa5ba0",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_diff_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_leaves_nor_gl_1k.png": {
+    "bytes": 4903387,
+    "sha256": "fa4ad390f2e68b745db8f568cad64c3272696c5e01312ae564795e37724d79b8",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_nor_gl_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_leaves_rough_1k.png": {
+    "bytes": 1043665,
+    "sha256": "f005213467e38bcb355b00c9a6eb9896b8d810ee885d5c7fa308d9f3326ef602",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_rough_1k.png"
+  },
+  "materials/tree_small_02/textures/tree_small_02_nor_gl_1k.exr": {
+    "bytes": 2462999,
+    "sha256": "cf999e30663267b55b6fab43ca97c1e96176bdc67268e6c25854d53f15267d64",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/tree_small_02/tree_small_02_nor_gl_1k.exr"
+  },
+  "materials/tree_small_02/textures/tree_small_02_rough_1k.exr": {
+    "bytes": 978557,
+    "sha256": "1ed5ad24397c065beb2b2d3521470730f24e957cbd5fb323ad3f9b6d267b4585",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/tree_small_02/tree_small_02_rough_1k.exr"
+  },
+  "materials/tree_small_02/tree_small_02.blend": {
+    "bytes": 63805841,
+    "sha256": "af3fef6da3eb97057d9d4d3c4281c5944696b8d518715deddd8500482d30b1bd",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/tree_small_02/tree_small_02_1k.blend"
+  },
+  "vendor/dashuifa_detail.py": {
+    "bytes": 3931,
+    "sha256": "ad59fd0f22e3782b8801c3d521f392d2999efd9f5f237a5aa2e9a5f0b7f509a8"
+  },
+  "vendor/dashuifa_v6.py": {
+    "bytes": 16408,
+    "sha256": "3cfbb0693bde2d4994d83daf8a2e855af576e7ce7f5a72e8f3945d235a6e7ed9"
+  },
+  "vendor/look_v8.py": {
+    "bytes": 9277,
+    "sha256": "e39d23dd075ce7ff9ff165fe7dda24efd81ad65dfacd606b1197e11609b4a383"
+  },
+  "vendor/opening.py": {
+    "bytes": 5414,
+    "sha256": "62e4435befafe8fddb118b6bb305a78025688cbd1de9791f61e5cce6fe2d1255"
+  },
+  "vendor/opening_v2.py": {
+    "bytes": 9667,
+    "sha256": "ab03536f34fa6de107de4b30f884f4fc3935ebd5e6ebc6bd7529249657bb9236"
+  },
+  "vendor/opening_v3.py": {
+    "bytes": 10105,
+    "sha256": "b680997cbb291045db99be3d2006b4b257a3f2c65892b10fa8549c2ec21f1c9e"
+  },
+  "vendor/v102_detail.py": {
+    "bytes": 4324,
+    "sha256": "4e2ebe06837bc14414d29fe2a74e2b23cec82725f79edd67e768b78da0d8aba9"
+  },
+  "vendor/v103_detail.py": {
+    "bytes": 5889,
+    "sha256": "4cfdf25688ddcce953ab8ff22e77d931c2ab7d0e8fe9d93be117cecd6315a131"
+  },
+  "vendor/v105_fluid.py": {
+    "bytes": 5208,
+    "sha256": "166af804a4f93bf7477e323bf3caa0094f40e2a1534125f3ea56241cedfdf57f"
+  },
+  "vendor/v106_water.py": {
+    "bytes": 1384,
+    "sha256": "8d2c8c7bfdf38f80a16ab037048182f697f3eba539a68987352603a495575778"
+  },
+  "vendor/v109_detail.py": {
+    "bytes": 2645,
+    "sha256": "389938e133aeb813876f5b911b33de7fe0807de0c9684fdc5593c6e5b596fb79"
+  },
+  "vendor/v10_history.py": {
+    "bytes": 3902,
+    "sha256": "e34e65f442af04ca28ba10ff1c28f68085d11684c538b2b855b1625320351604"
+  },
+  "vendor/v11_assets.py": {
+    "bytes": 4079,
+    "sha256": "52fa1dc1fd91b22e005c23f5d1b6fc4385a87768d557c2a8fe03acdbdf5cbe5c"
+  },
+  "vendor/v1212_detail.py": {
+    "bytes": 4979,
+    "sha256": "16e0d4c1ce3aa8940f9ba0c74ba35d33f21c5962699fd238cb00063f88a998ed"
+  },
+  "vendor/v1214_cast.py": {
+    "bytes": 4131,
+    "sha256": "059e11d6e1aa125c16adfcab48b5429c224b6ae92f117d6456ef8f44c19d8e17"
+  },
+  "vendor/v1215_face.py": {
+    "bytes": 5943,
+    "sha256": "e8f70f0103a934046e29d833139843a2b6f8ef6fe83d008a2b1cd2c95f829694"
+  },
+  "vendor/v1216_hounds.py": {
+    "bytes": 8363,
+    "sha256": "0fdfef2dedd167085d37ce4ef5525965004a87b98581b3432ca842fb027e0dac"
+  },
+  "vendor/v122_detail.py": {
+    "bytes": 6172,
+    "sha256": "586e69dd8764788dc2dd89c0a6aed839dae7c710d19cb69e2c4bed41bf4b0512"
+  },
+  "vendor/v126_assets.py": {
+    "bytes": 2891,
+    "sha256": "4afcce0941615faed07e5261c60c53d923b5c3408c89194966fae6796b6ef4e9"
+  },
+  "vendor/v91_detail.py": {
+    "bytes": 3087,
+    "sha256": "a472f3b69daaf9642f310fda219302ebb1445e010d7c717fbfc3c9230d8cc9e0"
+  }
+}

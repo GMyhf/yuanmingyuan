@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import v140_gait
 from v140_sound import AT, TOTAL
 
 SR = 48000
@@ -83,6 +84,14 @@ def steps(x):
     return picks
 
 
+def cloth_shoe(x):
+    n = x.shape[1]
+    f = np.fft.rfftfreq(n * 2, 1 / SR)
+    y = np.fft.irfft(np.fft.rfft(x, n * 2) * (1 / (1 + (f / 520) ** 4)) * (f > 60), n * 2)[:, :n]
+    y = y * np.minimum(1, np.arange(n) / (.028 * SR)) ** 1.5 * np.exp(-np.maximum(0, np.arange(n) / SR - .06) / .05)
+    return y / np.sqrt((y ** 2).mean() + 1e-12)
+
+
 def main():
     with ThreadPoolExecutor(6) as pool:
         S = dict(pool.map(lambda i: load(sys.argv[1], i), TAKE))
@@ -108,11 +117,14 @@ def main():
     walk = steps(S[205817])
     print('STEPS', len(walk), flush=True)
     assert len(walk) >= 12
-    for n, level, wet in ((13, -36, .45), (21, -31, .28)):
+    # 布鞋踩砖：原录音是皮鞋，去掉鞋跟的脆响，起音放缓；时刻取步态里脚跟着地的一刻
+    walk = [cloth_shoe(x) for x in walk]
+    for n, clock0, level, wet in ((13, 148, -45, .5), (21, 156, -41, .3)):
         foot = np.zeros((2, N))
-        for period, shift, pan in ((.66, .05, -.25), (.62, .36, .25)):
-            for x in np.arange(AT[n][0] + shift, AT[n][1] - .15, period):
-                put(foot, x, walk[rng.integers(len(walk))], db(level) * rng.uniform(.75, 1.1), pan)
+        for second, pan in ((False, -.22), (True, .22)):
+            for x in v140_gait.contacts(second, clock0, AT[n][1] - AT[n][0]):
+                if .05 < x < AT[n][1] - AT[n][0] - .15:
+                    put(foot, AT[n][0] + x - .012, walk[rng.integers(len(walk))], db(level - 2 * second) * rng.uniform(.7, 1.1), pan)
         out += hall(foot, .7, wet, n)[:, :N] * (clock < AT[n][1] + .5)
     # 落日归鸟、掌灯夜虫
     out += lay(S[353432], 17, 17, -44, .5, .1) + lay(S[353432], 18, 18, -34, .2, .6, 20)

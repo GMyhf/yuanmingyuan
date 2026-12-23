@@ -29,11 +29,11 @@ SHOTS = {
     6: (4, dict(eye=(915, 1.3, 62), aim=(832, 8.5, -50), lens=56, focus=(840, 6, -35), fstop=4, sun=(62, 6), power=11,
                 color=(1, .64, .38), size=.03, sky=.16, air=.0026, mist=(5, .016), ev=.35)),
     10: (8, dict(MORNING, eye=b(32.5, -6.5, -14.6), aim=b(57, 1.5, -7.6), lens=26, focus=b(56, 0, -8), fstop=5.6,
-                 sun=(186, 15), power=9, color=(1, .76, .50), sky=.05, air=.0025, ev=0)),
+                 sun=(218, 36), power=6.5, color=(1, .87, .70), sky=.07, air=.0012, ev=0)),
     11: (17, dict(MORNING, eye=b(37.2, 5.0, -14.2), aim=b(48.4, 10.6, -11.7), lens=70, focus=b(47.1, 10.5, -12.1), fstop=2.8,
-                  sun=(20, 18), power=11, color=(1, .80, .56), sky=.045, air=.002, ev=.1)),
+                  sun=(218, 36), power=6.5, color=(1, .87, .70), sky=.06, air=.001, ev=0)),
     12: (17, dict(MORNING, eye=b(43.2, 1.6, -14.55), aim=b(46.5, 4.5, -15.2), lens=58, focus=b(45.4, 4.6, -15.2), fstop=2.2,
-                  sun=(20, 20), power=9, color=(1, .84, .64), sky=.05, air=.001, ev=.2)),
+                  sun=(218, 36), power=6.5, color=(1, .87, .70), sky=.06, air=.0006, ev=0)),
     14: (13, dict(CASES[13, 150], eye=(101.7, 1.95, 475.95), aim=(98.4, 3.35, 476.75), lens=58, focus=(98.6, 3.45, 476.85), fstop=1.6, sky=.06, ev=.35,
                   lamps=[(99.5, 1.2, 476.6)], lamp_power=500, lamp_color=(1, .62, .36))),
     15: (91, dict(eye=b(2.35, -1.95, 1.5), aim=b(-1.7, .55, 1.32), lens=30, focus=b(-.4, 0, 1.05), fstop=2.8, floor=0,
@@ -256,29 +256,137 @@ def ripples(scene):
         p.use_smooth = True
 
 
+def grain(name, low, high, stretch, rough, coat=0, bump=.15):
+    """顺着 rest 坐标（沿轴、横向、横向）拉长的纤维纹。"""
+    m = dark(name, low, rough)
+    t = m.node_tree
+    bs = t.nodes['Principled BSDF']
+    at, size, no, ramp, bp = (t.nodes.new('ShaderNode' + x) for x in ('Attribute', 'VectorMath', 'TexNoise', 'ValToRGB', 'Bump'))
+    at.attribute_name, size.operation, size.inputs[1].default_value = 'rest', 'MULTIPLY', stretch
+    no.inputs['Scale'].default_value, no.inputs['Detail'].default_value = 1, 5
+    for e, q, c in zip(ramp.color_ramp.elements, (.32, .70), (low, high)):
+        e.position, e.color = q, (*c, 1)
+    bp.inputs['Strength'].default_value, bp.inputs['Distance'].default_value = bump, .0003
+    for a, c in ((at.outputs['Vector'], size.inputs[0]), (size.outputs[0], no.inputs['Vector']), (no.outputs[0], ramp.inputs[0]),
+                 (ramp.outputs[0], bs.inputs['Base Color']), (no.outputs[0], bp.inputs['Height']), (bp.outputs[0], bs.inputs['Normal'])):
+        t.links.new(a, c)
+    bs.inputs['Coat Weight'].default_value, bs.inputs['Coat Roughness'].default_value = coat, .22
+    return m
+
+
 def brush(scene):
-    """把笔筒里的一支笔复制出来，斜搁在诗卷上，留下笔影。"""
-    shaft = next(o for o in scene.objects if o.name.startswith('Review tapered bamboo shaft'))
-    pts = np.array([shaft.matrix_world @ v.co for v in shaft.data.vertices])
-    hair = min((o for o in scene.objects if o.name.startswith('Review tapered brush hair')),
-               key=lambda o: ((np.array([o.matrix_world @ v.co for v in o.data.vertices]).mean(0) - pts[pts[:, 2] > pts[:, 2].max() - .03].mean(0)) ** 2).sum())
-    low, high = pts[pts[:, 2] < pts[:, 2].min() + .02].mean(0), pts[pts[:, 2] > pts[:, 2].max() - .02].mean(0)
-    turn = Vector(high - low).normalized().rotation_difference(Vector((-.80, -.58, -.055)).normalized())
-    parts = []
-    for src in (shaft, hair):
-        o = src.copy()
-        o.data = src.data.copy()
-        for v in o.data.vertices:
-            v.co = Vector((.30, .30, 1.068)) + turn @ ((src.matrix_world @ v.co) - Vector(low))
-        parts.append(o)
-        o.matrix_world.identity()
-        scene.collection.objects.link(o)
+    """重做的毛笔：竹管带节、牛角笔斗和笔顶、丝绳挂圈，笔头逐根成毫，后半留毫色、前半蘸墨收尖。
+    搁在山形笔搁上，横陈于镜头前，看得见笔头侧面。尺寸按常见中楷（管长二十厘米、出锋四厘米）估，样式为示意，不是某件文物。"""
+    rng = np.random.default_rng(1744)
     paper = next(o for o in scene.objects if o.data and o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('Verse'))
     top = max((paper.matrix_world @ v.co).z for v in paper.data.vertices)
-    drop = min(v.co.z for o in parts for v in o.data.vertices) - top - .001
-    for o in parts:
-        o.location.z = -drop
-    scene['v14_tip'] = min((tuple(v.co) for o in parts for v in o.data.vertices), key=lambda q: q[2])
+    LONG, HAIR, R, saddle = .205, .040, .0046, .024
+    flat = np.array((-.973, .231))                           # 笔锋朝画面左侧，略向镜头
+    seat = LONG - .030                                       # 笔斗后方架在凹口
+    rise = (saddle + R - .0050) / seat
+    way = np.array((*(flat * math.sqrt(1 - rise ** 2)), rise))
+    tail = np.array((.195, .140, top + .0050))
+    n1 = np.array((-flat[1], flat[0], 0))
+    n2 = np.cross(way, n1)
+    world = lambda s, x, y: tail + np.asarray(s)[..., None] * way + np.asarray(x)[..., None] * n1 + np.asarray(y)[..., None] * n2
+
+    def lathe(name, s, r, mat, sides=72, color=None):
+        a = np.arange(sides) * math.tau / sides
+        s, r = np.asarray(s, float), np.asarray(r, float)
+        S, X, Y = np.repeat(s[:, None], sides, 1), r[:, None] * np.cos(a), r[:, None] * np.sin(a)
+        faces = [(i * sides + j, i * sides + (j + 1) % sides, (i + 1) * sides + (j + 1) % sides, (i + 1) * sides + j) for i in range(len(s) - 1) for j in range(sides)]
+        faces += [tuple(range(sides))[::-1], tuple(range((len(s) - 1) * sides, len(s) * sides))]
+        o = mesh(scene, name, world(S, X, Y).reshape(-1, 3), faces, mat)
+        o.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.stack((S, X, Y), -1).astype('f').ravel())
+        if color is not None:
+            o.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.repeat(color(s), sides, 0).astype('f').ravel())
+        o.data.shade_smooth()
+        return o
+    bamboo = grain('bamboo', (.36, .20, .075), (.62, .40, .175), (22, 1500, 1500), .38, .35)
+    horn = grain('horn', (.012, .008, .006), (.050, .028, .016), (60, 500, 500), .24, .5, .05)
+    s = np.unique(np.concatenate((np.linspace(0, LONG - .013, 90), .118 + np.linspace(-.004, .004, 33))))
+    d = s - .118                                             # 竹节：一道细棱，旁边浅槽
+    lathe('V14 brush shaft', s, R * (1.03 - .06 * s / LONG) + .00042 * np.exp(-(d / .0006) ** 2) - .00022 * np.exp(-((d - .0016) / .0008) ** 2), bamboo)
+    lathe('V14 brush ferrule', LONG - .013 + .0145 * np.array((0, .02, .06, .5, .90, .97, 1)), R * np.array((.97, 1.08, 1.13, 1.12, 1.17, 1.15, 1.04)), horn)
+    k = np.linspace(0, 1, 16)
+    lathe('V14 brush end', .001 - .0075 * k, R * (1.10 * np.sqrt(np.clip(1 - k ** 3, 0, 1)) + .001), horn)
+    # 丝绳挂圈，松松落在纸上
+    u = np.linspace(0, 1, 90)
+    loop = np.stack((tail[0] - way[0] * .0065 - flat[0] * .046 * np.sin(math.pi * u) - flat[1] * .015 * np.sin(math.tau * u),
+                     tail[1] - way[1] * .0065 - flat[1] * .046 * np.sin(math.pi * u) + flat[0] * .015 * np.sin(math.tau * u),
+                     top + .0008 + .0042 * np.exp(-np.minimum(u, 1 - u) * 16)), -1)
+    for turn in (0, math.pi):
+        c = bpy.data.curves.new('V14 brush cord', 'CURVE')
+        c.dimensions, c.bevel_depth, c.bevel_resolution = '3D', .00048, 3
+        sp = c.splines.new('POLY')
+        sp.points.add(len(u) - 1)
+        for q, p, w in zip(sp.points, loop, u * 190 + turn):
+            q.co = (p[0] + .0004 * math.cos(w), p[1] + .0004 * math.sin(w), p[2] + .0004 * math.sin(w), 1)
+        c.materials.append(dark('brush silk', (.20, .022, .016), .55))
+        scene.collection.objects.link(bpy.data.objects.new('V14 brush cord', c))
+    # 笔头：外形像笋尖，根部略收、中段微鼓、末端聚锋
+    def shape(h):
+        return .0043 * (1 + .36 * np.sin(math.pi * np.clip(h / .62, 0, 1)) ** 1.3) * np.clip(1 - h ** 2.1, 0, 1) ** .92
+
+    def tint(h, shift=0.):
+        w = np.clip((h - .34 - shift) / .16, 0, 1)[..., None]
+        w = w * w * (3 - 2 * w)
+        root = np.array((.50, .31, .145)) * (1 - .25 * np.clip(h, 0, 1)[..., None])
+        return np.concatenate((root * (1 - w) + np.array((.010, .009, .010)) * w, np.ones_like(w)), -1)
+    m = dark('brush hair', (.4, .25, .12), .40)
+    t = m.node_tree
+    at = t.nodes.new('ShaderNodeAttribute')
+    at.attribute_name = 'tint'
+    t.links.new(at.outputs['Color'], t.nodes['Principled BSDF'].inputs['Base Color'])
+    bend = lambda h: -.0016 * np.clip(h, 0, 2) ** 2.4            # 锋尖略垂
+    h = np.linspace(-.05, .985, 60)
+    core = lathe('V14 brush core', LONG + HAIR * h, np.maximum(shape(np.clip(h, 0, 1)) * .90, 5e-5), m, 48, lambda q: tint((q - LONG) / HAIR))
+    N, K, J = 5200, 30, 4
+    ang, deep = rng.uniform(0, math.tau, N)[:, None], rng.uniform(.90, 1.02, N)[:, None]
+    end = np.where(rng.random(N) < .72, rng.uniform(.93, 1.0, N), rng.uniform(.70, .93, N))[:, None]
+    g = np.linspace(-.04, 1, K)[None] * end
+    stray = (rng.random(N) < .035)[:, None] * rng.uniform(.0002, .0009, (N, 1)) * np.clip(g, 0, 1) ** 2
+    tuft = ang + .05 * np.sin(ang * 23) * np.clip(g, 0, 1) + rng.normal(0, .05, (N, 1)) * g       # 相邻的毫聚成细缕
+    r = shape(np.clip(g, 0, 1)) * deep * (1 + .035 * np.sin(ang * 23 + 1) * np.clip(g * 2, 0, 1)) + stray
+    fat = (rng.uniform(.000045, .000085, (N, 1)) * np.clip((end - g) / end * 5, .25, 1))[..., None]
+    q = np.arange(J) * math.tau / J
+    X = (r * np.cos(tuft))[..., None] + fat * np.cos(q)
+    Y = (r * np.sin(tuft) + bend(g))[..., None] + fat * np.sin(q)
+    v = world(np.repeat((LONG + HAIR * g)[..., None], J, 2), X, Y).reshape(-1, 3)
+    i, a = np.meshgrid(np.arange(K - 1), np.arange(J), indexing='ij')
+    one = np.stack((i * J + a, i * J + (a + 1) % J, (i + 1) * J + (a + 1) % J, (i + 1) * J + a), -1).reshape(-1, 4)
+    hairs = mesh(scene, 'V14 brush hairs', v.tolist(), (one + K * J * np.arange(N)[:, None, None]).reshape(-1, 4).tolist(), m)
+    c = np.repeat(tint(g, rng.normal(0, .045, (N, 1))) * np.append(np.full(3, 1.), 1), J, 1).reshape(N, K * J, 4) * np.concatenate((np.repeat(rng.uniform(.6, 1.35, (N, 1, 1)), 3, 2), np.ones((N, 1, 1))), 2)
+    hairs.data.attributes.new('tint', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', c.astype('f').ravel())
+    hairs.data.shade_smooth()
+    me = core.data                                           # 笔芯跟着锋尖一起垂
+    for vert in me.vertices:
+        along = (np.array(vert.co) - tail) @ way
+        vert.co += Vector(n2 * float(bend((along - LONG) / HAIR)))
+    scene['v14_tip'] = tuple(float(x) for x in world(np.array(LONG + HAIR * .45), np.array(0.), np.array(0.)))
+    # 笔搁：五峰山形，中间凹口托笔；前后面略鼓，底边外撇
+    n, m_ = 121, 25
+    x = np.linspace(-1, 1, n)
+    ridge = saddle + .016 * (1 - np.exp(-(x / .20) ** 2)) * (.72 + .28 * np.cos(x * 9.2)) - .020 * abs(x) ** 3.2
+    ridge *= np.sqrt(np.clip(1 - abs(x) ** 9, 0, 1))
+    ring = np.linspace(0, math.tau, m_, endpoint=False)
+    verts, faces, rest_ = [], [], []
+    c = tail + way * seat
+    for i in range(n):
+        for a in ring:
+            hh = (1 + math.sin(a)) / 2                       # 0 为底，1 为脊
+            half = .0105 * (1 - .52 * hh ** 1.5) * math.sqrt(max(0, 1 - abs(x[i]) ** 6)) + .0004
+            w = half * math.copysign(abs(math.cos(a)) ** .55, math.cos(a))
+            z = max(.0006, ridge[i]) * hh
+            verts.append((c[0] + n1[0] * x[i] * .046 + flat[0] * w, c[1] + n1[1] * x[i] * .046 + flat[1] * w, top + .0002 + z))
+            rest_.append((x[i] * .046, w, z))
+    for i in range(n - 1):
+        faces += [(i * m_ + j, i * m_ + (j + 1) % m_, (i + 1) * m_ + (j + 1) % m_, (i + 1) * m_ + j) for j in range(m_)]
+    faces += [tuple(range(m_))[::-1], tuple(range((n - 1) * m_, n * m_))]
+    o = mesh(scene, 'V14 brush rest', verts, faces, grain('brush rest', (.016, .006, .004), (.060, .022, .012), (45, 420, 420), .42, .25, .2))      # 紫檀色
+    o.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.array(rest_, 'f').ravel())
+    o.data.shade_smooth()
+    print('BRUSH', 'tip', [round(q, 3) for q in scene['v14_tip']], 'paper', round(top, 4), 'hairs', N, flush=True)
 
 
 def town_lights(scene):
@@ -311,7 +419,7 @@ def town_lights(scene):
         scene.collection.objects.link(o)
         if i < 90:
             lamp = bpy.data.lights.new('V14 window', 'POINT')
-            lamp.energy, lamp.color, lamp.shadow_soft_size = 160, (1, .48, .18), .5
+            lamp.energy, lamp.color, lamp.shadow_soft_size = 45, (1, .48, .18), .5
             x = bpy.data.objects.new('V14 window', lamp)
             x.location = at + Vector((0, 0, -.7))
             x.visible_glossy = False

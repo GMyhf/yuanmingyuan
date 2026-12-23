@@ -1,4 +1,5 @@
-"""V14 第 11、12 镜近景：十二生肖坐像换近景级网格，喷泉水柱与水滴重做。造型出自 src/sculpt/zodiac.js，未改；水滴形态为艺术处理。
+"""V14 第 11、12 镜近景：十二生肖坐像换近景级网格，喷泉水柱与水滴重做。造型出自 src/sculpt/zodiac.js；水滴形态为艺术处理。
+V14.1 把兽首抬起、转正，使口部朝向水柱（原来羊低头 17 度、偏 11 度，水却向上喷）。原像俯仰无从核对，属推定。
 打包石像（在有 generated/ 的机器上）：python v140_haiyan.py pack <场景旧顶点.npz> <generated 目录> <输出.npz>
 渲染时由 v140_previs 调用 statues(scene)、water(scene)。"""
 import json, struct, sys
@@ -7,6 +8,13 @@ import numpy as np
 
 G = 9.8
 LEVEL = -15.29                                   # 池面，与 haiyan_v1 的落点一致
+HEAD, NECK, SCALE = np.array((0, .8, .075)), np.array((0, .625, -.03)), 1.3      # zodiac.js 的颅中心、颈根和兽首放大
+KIND = ('rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig')
+NOD = -.16                                       # 抬头约 9 度；水柱出口约 26 度，嘴不必完全对齐
+# 各首原俯仰、原偏转、颈顶（局部）、颈半径，抄自 zodiac.js
+POSE = {'rat': (.1, .15, (-.045, -.07), .06), 'ox': (.15, -.1, (-.07, -.1), .075), 'tiger': (.08, 0, (-.06, -.07), .07), 'rabbit': (.12, .2, (-.045, -.07), .06),
+        'dragon': (0, .1, (-.05, -.09), .065), 'snake': (-.05, -.15, (-.03, -.075), .05), 'horse': (.4, .25, (-.055, -.12), .068), 'goat': (.3, -.2, (-.05, -.085), .06),
+        'monkey': (0, .1, (-.055, -.05), .06), 'rooster': (0, -.1, (-.065, -.035), .052), 'dog': (.1, -.25, (-.045, -.085), .06), 'pig': (.15, .12, (-.06, -.085), .08)}
 SHUTTER = .5                                     # 水滴拖影占 180° 快门位移的比例；全长近景里会细得看不见
 
 
@@ -46,9 +54,30 @@ def pack(old, folder, out):
         assert e < .001, (name, key, e)
         _, kind, _, _, part = key.split('-')
         near = geo(next(Path(folder).glob(f'zodiac-{kind}-l0-*-{part}.bin')))
-        store |= {f'{name}/co': (k * near['position'].astype(float) @ r.T + t).astype('f4'), f'{name}/tri': near['index'].astype('i4'), f'{name}/aux': near['aux']}
+        store |= {f'{name}/co': (k * near['position'].astype(float) @ r.T + t).astype('f4'), f'{name}/tri': near['index'].astype('i4'), f'{name}/aux': near['aux'],
+                  f'{name}/frame': np.column_stack((k * r, t)), f'{name}/kind': np.array([kind, part])}
         print(name, kind, part, len(v), '->', len(near['position']), round(e * 1000, 3), 'mm', flush=True)
     np.savez(out, **store)
+
+
+def raised(kind, p):
+    """兽首抬起转正：p 为 zodiac.js 的名义坐标（+y 上、+z 前）。绕颈顶转，颈部自领口起渐变，领口不动。"""
+    pitch, yaw, neck, radius = POSE[kind]
+    turn = lambda y, x: np.array(((np.cos(y), 0, np.sin(y)), (0, 1, 0), (-np.sin(y), 0, np.cos(y)))) @ np.array(((1, 0, 0), (0, np.cos(x), -np.sin(x)), (0, np.sin(x), np.cos(x))))
+    top = HEAD + turn(yaw, pitch) @ np.array((0, *neck)) * SCALE
+    axis = top - NECK
+    s = np.clip((p - NECK) @ axis / (axis @ axis), 0, 1)
+    away = np.linalg.norm(p - NECK - s[:, None] * axis, axis=1) / radius
+    w = np.maximum(s, np.clip((away - 1.25) / .6, 0, 1))
+    w = (w * w * (3 - 2 * w))[:, None]
+    # 分四小步插值旋转，避免大角度线性混合把颈部压扁
+    q = p.astype(float)
+    now = turn(yaw, pitch)
+    for i in range(1, 5):
+        to = turn(yaw * (1 - i / 4), pitch + (NOD - pitch) * i / 4)
+        q = q * (1 - w) + ((q - top) @ (to @ now.T).T + top) * w
+        now = to
+    return q
 
 
 def solid(scene, name, co, tri, mat):
@@ -68,7 +97,10 @@ def solid(scene, name, co, tri, mat):
     return o
 
 
-def statues(scene, pack='out/v140-fix11/zodiac.npz'):
+PACK = 'out/v141/zodiac.npz'
+
+
+def statues(scene, pack=PACK):
     import bpy
     data = np.load(pack)
     for name in sorted({k.split('/')[0] for k in data.files}):
@@ -76,6 +108,11 @@ def statues(scene, pack='out/v140-fix11/zodiac.npz'):
         mat = old.data.materials[0].copy()
         bronze = mat.get('family') == 'zodiac-bronze'
         co, aux = data[f'{name}/co'], data[f'{name}/aux'].astype('f') / 255
+        kind, part = data[f'{name}/kind']
+        if part == 'head':
+            m = data[f'{name}/frame']
+            local = np.linalg.solve(m[:, :3], (co - m[:, 3]).T).T
+            co = (raised(str(kind), local) @ m[:, :3].T + m[:, 3]).astype('f')
         o = solid(scene, 'V14 ' + name, co, data[f'{name}/tri'], mat)
         src = np.empty(len(old.data.vertices) * 4, 'f')
         old.data.color_attributes['Tint'].data.foreach_get('color', src)
@@ -200,6 +237,21 @@ def water(scene, seed=1411):
     miss = max(abs(path(np.full(96, i), u) - line[i]).max() for i in range(12))
     print('JETS', time.round(2), 'fit', round(float(miss), 4), 'thick', thick.min().round(4), thick.max().round(4), flush=True)
     assert miss < .03
+    # 兽首转正后口部移了位：水柱起点跟着移，落点不变
+    data, spouts, moved = np.load(PACK), json.loads((Path(__file__).parent / 'zodiac-spouts.json').read_text()), set()
+    for name in {k.split('/')[0] for k in data.files}:
+        kind, part = map(str, data[f'{name}/kind'])
+        if part != 'head':
+            continue
+        m, mouth = data[f'{name}/frame'], np.array([spouts[KIND.index(kind)]])
+        old, new = (mouth @ m[:, :3].T + m[:, 3])[0], (raised(kind, mouth) @ m[:, :3].T + m[:, 3])[0]
+        i = int(np.linalg.norm(p0 - old, axis=1).argmin())
+        d = new - old
+        print('MOUTH', kind, i, '原口距水柱', np.linalg.norm(p0[i] - old).round(3), '移动', d.round(3), flush=True)
+        assert i not in moved and np.linalg.norm(p0[i] - old) < .25
+        moved.add(i)
+        p0[i], a[i], bb[i] = p0[i] + d, a[i] - 2 * d, bb[i] + d
+    time = np.sqrt(-2 * bb[:, 2] / G)
     foot = path(np.arange(12), np.ones(12))
     rng = np.random.default_rng(seed)
     pearl, tri = ball()

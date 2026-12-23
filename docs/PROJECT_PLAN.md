@@ -1,5 +1,7 @@
 # 圆明园重建总计划
 
+[V14.1 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v141) 已发布 1080p 版，按观众反馈修改 V14.0，见[发布说明](V141_RELEASE.md)；4K 未渲。
+
 [V14.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v140) 已发布 1080p 版，24 镜、132.5 秒，见[发布说明](V140_RELEASE.md)；4K 未渲。
 
 [V13.62 正片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362) 已发布 4K 和 1080p 两版。穿廊、舟行福海补渲 420 帧，完成全片复审与双音轨校验。见[发布说明](V1362_RELEASE.md)和[制作记录](V1362_RC.md)。

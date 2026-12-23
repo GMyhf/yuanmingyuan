@@ -25,9 +25,9 @@
 
 ## 当前状态
 
-V14.0 已于 2026-12-22 发布 1080p 版（标签 `cycles-v140`），见 [发布说明](docs/V140_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V13.62（`cycles-v1362`）含 4K 与解说。
+V14.1 已于 2026-12-23 发布 1080p 版（标签 `cycles-v141`），见 [发布说明](docs/V141_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V14.0（`cycles-v140`）见 [发布说明](docs/V140_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
-没有待渲染任务。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
+发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
 ## 历史记录
 

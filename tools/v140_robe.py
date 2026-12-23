@@ -1,4 +1,4 @@
-"""V14 行人袍服：连续袍身加布料解算，替换旧的硬筒袍子。头、鞋、裤和步态沿用 v1333。
+"""V14 行人袍服：连续袍身加布料解算，替换旧的硬筒袍子。头、鞋、裤沿用 v1333，步态见 v140_gait。
 python v140_robe.py <缓存目录> <0 高个 | 1 矮个> <起始帧> <帧数>      帧号按步态时钟（24 fps）"""
 import math, sys, types
 from pathlib import Path
@@ -6,7 +6,7 @@ import bpy
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.modules.setdefault('dashuifa_v6', types.SimpleNamespace(mesh=None))
-from v1333_motion import foot_pose
+import v140_gait as gaits
 
 # 高度、半宽、半厚、前后中心
 BODY = np.array(((.15, .270, .222, 0), (.36, .252, .204, 0), (.65, .220, .170, .002), (.90, .180, .137, .010), (1.0, .166, .124, .012), (1.12, .177, .130, .018),
@@ -114,10 +114,7 @@ def posed_legs(parts, frame, second):
     out = []
     for side, p, _, role in parts:
         ankle = np.array((side * .075, 0, .055))
-        q, _ = foot_pose(p, side, ankle, frame, second)
-        # foot_pose 以踝点为基准换算到世界步位；大腿根部留在胯下
-        w = np.ones(len(p)) if role == 'foot' else np.clip((.74 - p[:, 2]) / .56, 0, 1)
-        out.append(p * (1 - w[:, None]) + q * w[:, None])
+        out.append((gaits.foot if role == 'foot' else gaits.leg)(p, side, ankle, frame, second))
     return np.concatenate(out)
 
 
@@ -223,22 +220,6 @@ def fabric(color, seed):
 OLD = ('continuous garment', 'cuff facing', 'draped sash', 'fitted hem', 'fitted sash', 'sash knot', 'collar seam', 'cloth fastening', 'resting', 'hair bun', 'side hair roll', 'hair pin')
 
 
-def gait(p, frame, second, strength=1):
-    """上身随步子的左右移重心、起伏、肩胯反向转动和微微前倾。"""
-    period = 1.24 if second else 1.32
-    phase = math.tau * (frame / 24 / period + (.32 if second else 0))
-    z = p[..., 2]
-    w = np.clip((z - .15) / .8, 0, 1) * strength
-    twist = (.050 * np.clip((z - 1.0) / .3, 0, 1) - .055 * np.clip((1.02 - z) / .3, 0, 1) * np.clip((z - .2) / .5, 0, 1)) * math.sin(phase + .6) * strength
-    twist = twist * np.clip(1 - (z - 1.40) / .08, .25, 1)                 # 头部基本朝前
-    q = p.copy()
-    y = p[..., 1] - .02
-    q[..., 0] = p[..., 0] * np.cos(twist) - y * np.sin(twist) + .014 * math.sin(phase) * w
-    q[..., 1] = .02 + p[..., 0] * np.sin(twist) + y * np.cos(twist) + .045 * np.clip(z - .9, 0, 1) * strength
-    q[..., 2] = z + .009 * (1 - math.cos(2 * phase)) * w
-    return q
-
-
 def dress(scene, cache):
     """换装并返回按步态帧号更新的函数。根节点朝向和前进由调用方负责。"""
     actors = []
@@ -301,7 +282,7 @@ def dress(scene, cache):
             # 三股辫贴着后背垂下，末梢随步子摆
             u = np.linspace(0, 1, 90)
             z = 1.545 - .66 * u
-            x = .020 * u ** 1.5 * math.sin(math.tau * frame / 24 / (1.24 if second else 1.32) - 1.1)
+            x = .020 * u ** 1.5 * math.sin(math.tau * gaits.cycle(frame, second) - 1.1)
             spine = cloth[(cloth[:, 1] < .02) & (abs(cloth[:, 0]) < .06) & (cloth[:, 2] > .8)]
             d2 = (z[:, None] - spine[None, :, 2]) ** 2 + (x[:, None] - spine[None, :, 0]) ** 2
             w = np.exp(-d2 / (2 * .02 ** 2)) + 1e-12
@@ -313,17 +294,15 @@ def dress(scene, cache):
             core = np.stack((x + thick * np.sin(b), y + thick * .55 * np.sin(2 * b), np.broadcast_to(z, b.shape)), -1)
             turn = np.arange(8) * math.tau / 8
             tube = core[:, :, None] + (thick[None, :, None] * .72)[..., None] * np.stack((np.cos(turn), np.sin(turn), np.zeros(8)), -1)
-            braid.data.vertices.foreach_set('co', gait(tube.reshape(-1, 3), frame, second).astype('f').ravel())
+            braid.data.vertices.foreach_set('co', gaits.body(tube.reshape(-1, 3), frame, second).astype('f').ravel())
             braid.data.update()
-            robe.data.vertices.foreach_set('co', gait(cloth, frame, second).astype('f').ravel())
+            robe.data.vertices.foreach_set('co', gaits.body(cloth, frame, second).astype('f').ravel())
             robe.data.update()
             for o, p, role in parts:
                 if role in ('foot', 'leg'):
-                    stepped, _ = foot_pose(p, int(o['side']), np.array(o['ankle']), frame, second)
-                    w = np.ones(len(p)) if role == 'foot' else np.clip((.72 - p[:, 2]) / .54, 0, 1)
-                    q = p * (1 - w[:, None]) + stepped * w[:, None]
+                    q = (gaits.foot if role == 'foot' else gaits.leg)(p, int(o['side']), np.array(o['ankle']), frame, second)
                 else:
-                    q = gait(p, frame, second)
+                    q = gaits.body(p, frame, second)
                 o.data.vertices.foreach_set('co', q.astype('f').ravel())
                 o.data.update()
     return update

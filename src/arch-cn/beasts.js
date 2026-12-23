@@ -141,6 +141,11 @@ const DEF = {
     ...sym((s) => C([s * 0.15, 0.52, -0.05], [s * 0.22, 0.62, -0.2], 0.035, 0.01)), ...mane(3, 0.55, 0.75, -0.18, -0.12, 0.045)],
     subs: [C([0, 0.46, 0.24], [0, 0.46, 0.42], 0.035)] }),
 };
+/** 走兽的 SDF 与包围盒，供 Cycles 近景按更细网格导出（tools/v141_beasts.mjs） */
+export function beastSDF(kind) {
+  const d = DEF[kind]();
+  return { sdf: unionSDF(d.prims, 0.035, d.subs || []), box: d.box || [[-0.32, -0.02, -0.5], [0.32, 1.12, 0.45]] };
+}
 /** 走兽顺序（仙人之后） */
 export const BEAST_ORDER = ['long', 'feng', 'shi', 'tianma', 'haima', 'suanni', 'yayu', 'xiezhi', 'douniu', 'hangshi'];
 

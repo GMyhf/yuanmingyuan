@@ -19,10 +19,9 @@ def finish(im, seed, shift=.5):
     glow = np.asarray(glow.resize(im.size, Image.Resampling.BICUBIC), 'f4') / 255
     x = np.asarray(im, 'f4') / 255
     x = 1 - (1 - x) * (1 - glow * np.array([.10, .07, .045], 'f4'))
-    g = np.random.default_rng(seed).normal(size=(im.height // 2, im.width // 2)).astype('f4')
-    g = np.asarray(Image.fromarray(g).resize(im.size, Image.Resampling.BICUBIC))
+    g = np.random.default_rng(seed).normal(size=im.size[::-1]).astype('f4')          # 单像素、极弱，只防色带；V14.0 的 2 像素颗粒看着像没降噪
     luma = x.mean(2, keepdims=True)
-    x += g[..., None] * .012 * (1 - abs(luma * 2 - 1) * .6)
+    x += g[..., None] * .0022 * (1 - abs(luma * 2 - 1) * .6)
     im = Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype('u1'))
     h = round(im.width / 2.39 / 2) * 2
     top = int((im.height - h) * shift)

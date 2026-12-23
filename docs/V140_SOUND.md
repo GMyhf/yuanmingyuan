@@ -6,13 +6,13 @@
 |---|---|---|---|
 | 冬风 | 1–3、24；13–23 轻垫底 | [637566](https://freesound.org/people/kyles/sounds/637566/) kyles | 冬日枯树林轻风 |
 | 湖水 | 4–6、17、19、20、22 | [568819](https://freesound.org/people/TRP/sounds/568819/) TRP | 湖边近距离小浪 |
-| 撑篙 | 4、5、19、22 | [700576](https://freesound.org/people/itinerantmonk108/sounds/700576/) itinerantmonk108 | 剑桥撑篙船，手机录，电平顶满，疑有失真 |
+| 撑篙 | 4、5、19、22 | [700576](https://freesound.org/people/itinerantmonk108/sounds/700576/) itinerantmonk108 | 剑桥撑篙船，手机录，电平顶满，疑有失真；V14.1 船改推桨，仍用此条 |
 | 木船 | 4、5、22 | [234361](https://freesound.org/people/martian/sounds/234361/) martian | 香港蒲台岛木船；避开开头说话声 |
 | 晨鸟 | 4–6、10、15、16 | [466242](https://freesound.org/people/richwise/sounds/466242/) richwise | 英国乡间日出前 |
 | 喷泉 | 3、7–9、11 | [457615](https://freesound.org/people/Pfannkuchn/sounds/457615/) Pfannkuchn | 柏林童话泉 |
 | 喷泉 | 11、12 | [863058](https://freesound.org/people/bassimat/sounds/863058/) bassimat | 水落石盆近录 |
 | 喷泉 | 9、10 | [460559](https://freesound.org/people/nickmaysoundmusic/sounds/460559/) nickmaysoundmusic | 庭院喷泉 |
-| 脚步 | 13、21 | [205817](https://freesound.org/people/Yuval/sounds/205817/) Yuval | 皮鞋走路面，切成单步后按两人步频重排 |
+| 脚步 | 13、21 | [205817](https://freesound.org/people/Yuval/sounds/205817/) Yuval | 皮鞋走路面，切成单步后按两人步频重排；V14.1 滤去鞋跟脆响、放轻，近布鞋，并对齐步态触地时刻 |
 | 蝉 | 13–16 | [451015](https://freesound.org/people/EduFigueres/sounds/451015/) EduFigueres | 北京天坛公园，只取开头无人声段 |
 | 窗边 | 15、16 | [717439](https://freesound.org/people/TRP/sounds/717439/) TRP | 多伦多清晨开窗，滤去车流低频 |
 | 归鸟 | 17、18 | [353432](https://freesound.org/people/Dave_Girtsman/sounds/353432/) Dave_Girtsman | 乌鸦群 |

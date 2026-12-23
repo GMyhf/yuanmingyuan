@@ -11,7 +11,10 @@ WIDTH, SAMPLES, BLUR = PLAN.get('width', 960), PLAN.get('samples', 24), int(PLAN
 FRAMES = ast.literal_eval(re.search(r'^FRAMES = (\{.*?\})', (ROOT / 'code/v140_previs.py').read_text(), re.S | re.M)[1])
 if 'frames' in PLAN:                             # 局部补渲：{"镜": 前多少帧}
     FRAMES = {int(k): v for k, v in PLAN['frames'].items()}
+START = {7: 108, 8: 192, 9: 240}                 # 大水法三镜走 v141_dashuifa.py，帧号沿用 film9 时间线
+SPAN = {n: range(START.get(n, 0), START.get(n, 0) + c) for n, c in FRAMES.items()}
 USE = PLAN.get('hosts', ['sulab', 'max', 'studio'])          # 用户指定机器时，不在表内的完全不连
+CAP = PLAN.get('cards', 5)                       # sulab 同时最多用几张卡，由用户指定
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4']
 HOSTS = {'sulab': ([*SSH, '-p', '2200', 'sulabuser@100.100.56.83'], 'yanhongfei/yuanmingyuan-v2', '~/.conda/envs/yanhongfei_yuanmingyuan_v2/bin/python'),
          'max': ([*SSH, 'hfyan@100.75.220.69'], 'ymy-cycles.C2DdBL', '/usr/bin/caffeinate -i .venv/bin/python'),
@@ -22,11 +25,11 @@ ORDER = {'max': SLOW + REST, 'studio': REST[::-1] + SLOW[::-1], 'sulab': SLOW + 
 CARDS = (f"[ -f {HOSTS['sulab'][1]}/{ROOT}/ready ] || {{ echo unsynced; exit 8; }}; "      # 代码与场景同步核对后才放 ready
          "nvidia-smi --query-compute-apps=pid,gpu_uuid --format=csv,noheader > /tmp/v140cards.$$ || exit 9; "
          "nvidia-smi --query-gpu=index,uuid,memory.used,utilization.gpu --format=csv,noheader,nounits | while IFS=', ' read i u m g; do "
-         "mine=0; other=0; for p in $(grep $u /tmp/v140cards.$$ | cut -d, -f1); do tr '\\0' ' ' < /proc/$p/cmdline | grep -q v140_previs.py && mine=1 || other=1; done; "
+         "mine=0; other=0; for p in $(grep $u /tmp/v140cards.$$ | cut -d, -f1); do tr '\\0' ' ' < /proc/$p/cmdline | grep -qE 'v140_previs.py|v141_dashuifa.py' && mine=1 || other=1; done; "
          "echo card $i $other $mine $m $g; done; rm -f /tmp/v140cards.$$; echo mem $(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo)")
 lock = threading.Lock()
 done = {n: {int(p.stem) for p in (ROOT / 'frames' / f'{n:02}').glob('[0-9]*.png')} for n in FRAMES}
-todo = {n: [f for f in [*range(0, c, 2), *range(1, c, 2)] if f not in done[n]] for n, c in FRAMES.items()}
+todo = {n: [f for f in [*s[::2], *s[1::2]] if f not in done[n]] for n, s in SPAN.items()}
 slots, leave, count, bad = {}, set(), {}, []
 
 
@@ -44,7 +47,7 @@ def work(slot, n):
     ssh, base, py = HOSTS[host]
     out = f'{ROOT}/{"frames" if host == "studio" else "local"}'
     card = f'CUDA_VISIBLE_DEVICES={slot[-1]} ' if host == 'sulab' else ''
-    cmd = f'cd {base}; mkdir -p {out}; {card}V140_BLUR={BLUR} {py} -u {ROOT}/code/v140_previs.py {out} {WIDTH} {SAMPLES} {n} --queue 2>&1'
+    cmd = f'cd {base}; mkdir -p {out}; {card}V140_BLUR={BLUR} {py} -u {ROOT}/code/{"v141_dashuifa.py" if n in START else "v140_previs.py"} {out} {WIDTH} {SAMPLES} {n} --queue 2>&1'
     p = sp.Popen([*ssh, cmd] if ssh else ['bash', '-c', cmd], stdin=sp.PIPE, stdout=sp.PIPE, text=True, errors='replace', bufsize=1)
     f, sent, tail = None, [], []
     try:
@@ -114,7 +117,7 @@ def main():
             slot = f'sulab.{i}'
             if other and slot in slots:
                 leave.add(slot)
-            elif not other and used < 500 and load < 10 and slot not in slots and mem > 50:
+            elif not other and used < 500 and load < 10 and slot not in slots and mem > 50 and sum(x.startswith('sulab') for x in list(slots)) < CAP:
                 start(slot)
                 mem -= 24
         for host in ('max', 'studio'):
@@ -125,7 +128,7 @@ def main():
         log('巡检', note, '已回传', sum(have.values()), '/', sum(FRAMES.values()), have, '在渲', dict(slots))
         (ROOT / 'state.json').write_text(json.dumps(dict(at=time.strftime('%T'), sulab=note, have=have, slots=slots, count=count, bad=bad), ensure_ascii=False))
         if not slots and not any(todo.values()):
-            missing = {n: [f for f in range(c) if not (ROOT / 'frames' / f'{n:02}' / f'{f:04}.png').exists()] for n, c in FRAMES.items()}
+            missing = {n: [f for f in s if not (ROOT / 'frames' / f'{n:02}' / f'{f:04}.png').exists()] for n, s in SPAN.items()}
             if not any(missing.values()):
                 (ROOT / 'collected').touch()
                 log('全部汇集', count, round((time.time() - began) / 60, 1), '分钟')

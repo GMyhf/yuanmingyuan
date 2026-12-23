@@ -5,8 +5,9 @@ import ast, json, math, os, re, sys, time
 from pathlib import Path
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import v140_gait
 import v140_test as still
 from v140_cine import CASES, place
 from v140_motion import drift_noise, setup_water
@@ -24,6 +25,9 @@ MOVE = {1: ((.30, 1.25, .05), (0, 0, .10)), 2: ((-1.0, .10, 0), (-.75, 0, .05)),
 # 廊下灯笼最近两对投光倍率：最近一对只亮灯罩，近柱不发红
 LANTERN_NEAR, LANTERN_MID = (float(x) for x in os.environ.get('V140_LANTERN', '0,1').split(','))
 DUSK = float(os.environ.get('V140_DUSK', '1.1'))      # 廊下开场多给的曝光（档），随点灯收回
+COURSE = math.cos(math.atan2(3.6, 5.4)), math.sin(math.atan2(3.6, 5.4))       # 福海小船的船头方向
+TURN = math.radians(float(os.environ.get('V140_TURN', -45)))                  # 第 4 镜：以船工为轴把船头转离石阶，沿岸驶向湖面
+AWAY = math.cos(math.atan2(3.6, 5.4) + TURN), math.sin(math.atan2(3.6, 5.4) + TURN)
 SAMPLE = {4: 16, 13: 13, 17: 5}                  # 沿用 v140_motion 样片机位与光线的三镜
 
 
@@ -33,10 +37,11 @@ def smooth(a, b, x):
 
 
 def flicker(t, on, seed):
-    """点灯：先窜亮、再稳住。"""
+    """点灯。"""
     if t < on:
         return 0
-    return smooth(on, on + .55, t) * (1 + .10 * math.exp(-(t - on) * 1.5) * math.sin(t * 23 + seed)) * (1 + .02 * math.sin(t * 7.3 + seed))
+    k = (t - on)                                 # 烛火：先一点小光，约一秒半慢慢旺起来
+    return (.12 * smooth(0, .25, k) + .88 * smooth(.2, 1.6, k)) * (1 + .015 * math.sin(k * 9.1 + seed) * math.sin(k * 5.3 + 2 * seed))
 
 
 def motes(scene):
@@ -56,87 +61,64 @@ def motes(scene):
     return update
 
 
-def flock(scene, cam):
-    for o in [o for o in scene.objects if o.name.startswith('V14 birds')]:
-        bpy.data.objects.remove(o)
-    rng = np.random.default_rng(18)
-    q = cam.matrix_world.to_quaternion()
-    eye = cam.matrix_world.translation.copy()
-    x, y, away = q @ Vector((1, 0, 0)), q @ Vector((0, 1, 0)), q @ Vector((0, 0, -1))
-    ahead = (x * .84 + away * .54).normalized()
-    wing = ahead.cross(y).normalized()
-    birds = [(np.array((-3.2 * abs(i - 4) + rng.normal(0, .7), 1.6 * (i - 4) + rng.normal(0, .6), rng.normal(0, .7))), rng.uniform(0, 6.3), rng.uniform(7.2, 9), rng.uniform(.9, 1.1)) for i in range(11)]
-    faces = []
-    for i in range(11):
-        n = 12 * i
-        faces += [(n, n + 1, n + 2), (n, n + 3, n + 1)]
-        for w in (4, 8):
-            faces += [(n + w, n + w + 1, n + w + 2), (n + w + 1, n + w + 3, n + w + 2)]
-    o = still.mesh(scene, 'V14 flock', np.zeros((132, 3)), faces, still.dark('flock', (.02, .02, .022)))
-
-    def fly(t):
-        pts = []
-        lead = eye + away * 175 + x * (-23 + 6.2 * t) + y * (6.8 + .25 * t)
-        for (back, side, up), phase, rate, size in birds:
-            c = lead + ahead * back + wing * side + y * (up + .1 * math.sin(t * 2 + phase))
-            a, d = .15 + .55 * math.sin(t * rate + phase), .05 + .95 * math.sin(t * rate + phase - .7)
-            pts += [c + ahead * .62 * size, c - ahead * .55 * size, c + wing * .1 * size, c - wing * .1 * size]
-            for s in (1, -1):
-                mid = wing * s * .5 * math.cos(a) + y * .5 * math.sin(a)
-                tip = mid + wing * s * .55 * math.cos(d) + y * .55 * math.sin(d) - ahead * .15
-                pts += [c + ahead * .2 * size, c - ahead * .2 * size, c + (mid + ahead * .22) * size, c + tip * size]
-        o.data.vertices.foreach_set('co', np.array(pts, 'f').ravel())
-        o.data.update()
-    return fly
-
-
-def poler(objects, far=False):
-    """船夫撑篙。转存场景停在动作第 154 帧：先由现有网格迭代反推静止姿态，再逐帧摆放。远景小船另有一层刚体变换。"""
-    import types
-    sys.modules.setdefault('dashuifa_v6', types.SimpleNamespace(mesh=None))
-    from v1331_grip import pole_transform
-    turn, shift = np.eye(3), np.zeros(3)
-    if far:                                      # 与 v140_test.extract_boat 的平移、转向一致
-        a, h = -1.059999942779541, -math.atan2(10.4 - 6.8, -.9 + 6.3)
-        root = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
-        hull = np.array(((math.cos(h), -math.sin(h), 0), (math.sin(h), math.cos(h), 0), (0, 0, 1)))
-        turn, shift = hull @ root, hull @ (np.array((-2.5199787616729736, 9.28930950164795, -.8360000252723694)) - (-3.6, 8.6, -1.1))
-
-    def act(p, role, w, f):
-        if role in ('pole', 'grip'):
-            return pole_transform(p, f)
-        beat, z = f / 24 * 2.32 - .62, p[:, 2]
-        a = -.055 * math.sin(beat) * np.clip((z - .70) / .30, 0, 1)
-        bend = np.clip((z - .20) / .65, 0, 1)
-        bend = bend * bend * (3 - 2 * bend)
-        q, y, h = p.copy(), p[:, 1], z - .8
-        q[:, 0] += .016 * math.cos(beat) * bend
-        q[:, 1] = y * np.cos(a) - h * np.sin(a) + .052 * math.sin(beat) * bend
-        q[:, 2] = .8 + y * np.sin(a) + h * np.cos(a) - .029 * (.5 + .5 * math.sin(beat)) * bend
-        return q if w is None else q * (1 - w[:, None]) + pole_transform(p, f) * w[:, None]
-    parts, worst = [], 0
-    for o in objects:
-        now, w = np.empty((len(o.data.vertices), 3), 'f'), None
-        o.data.vertices.foreach_get('co', now.ravel())
-        now = (now - shift) @ turn
-        if 'pole_weight' in o.data.attributes:
-            w = np.empty(len(now), 'f')
-            o.data.attributes['pole_weight'].data.foreach_get('value', w)
-        role, p = o.get('actor_role', 'body'), now.copy()
-        for _ in range(25):
-            p += now - act(p, role, w, 154)
-        worst = max(worst, float(abs(now - act(p, role, w, 154)).max()))
-        parts.append((o, p, role, w))
-        if role == 'pole':
-            print('POLE_BOX', (p.min(0)).round(2), (p.max(0)).round(2), flush=True)
-    print('POLER', len(parts), round(worst, 5), flush=True)
-    assert parts and worst < .002
-
-    def update(f):
-        for o, p, role, w in parts:
-            o.data.vertices.foreach_set('co', (act(p, role, w, f) @ turn.T + shift).astype('f').ravel())
-            o.data.update()
-    return update
+def aboard(n, scene, slide=0., second=.5):
+    """换上推桨人、小布棚和长桨（v140_rower）。slide：整船沿船头方向挪动的米数，让人或入水点落回原构图。"""
+    import v140_rower as rower
+    if n in (4, 5):
+        import v140_motion as vm
+        a = math.atan2(3.6, 5.4)                 # 与 v140_test.extract_boat 同一套船坐标
+        root = bpy.data.objects.new('V14 rower boat', None)
+        scene.collection.objects.link(root)
+        root.location, root.rotation_euler = (-3.6, 8.6, -1.1), (0, 0, a)
+        for r in [r for r in scene.objects if r.get('actor_root')]:
+            for o in r.children:
+                o.hide_render = o.hide_render or o.type == 'MESH'
+        hulls = [o for o in scene.objects if o.name.startswith('V14 boat') and o.type == 'MESH']
+        bpy.context.view_layer.update()
+        m = np.array(root.matrix_world.inverted())
+        shift = Vector((math.cos(a), math.sin(a), 0)) * slide
+    else:
+        root = scene.objects['V14 far boat']
+        for o in scene.objects:
+            if o.name.startswith('V14 far ') and o.type == 'MESH' and 'V14 boat' not in o.name:
+                o.hide_render = True
+        hulls = [o for o in scene.objects if o.name.startswith('V14 far V14 boat')]
+        m, shift = np.eye(4), Vector()
+        if n == 22:                              # 船灯改挂在布棚前檐，原灯杆正在人站的位置
+            way = Vector((math.cos(.5), math.sin(.5), 0))
+            move = way * 3.24 + Vector((-way.y, way.x, 0)) * -.30 + Vector((0, 0, .40))
+            for o in scene.objects:
+                if o.name.startswith('V14 boat l'):
+                    o.location += move
+                elif o.name.startswith('V14 boat post'):
+                    o.hide_render = True
+    assert len(hulls) == 1, [o.name for o in hulls]
+    for o in hulls:
+        w = m @ np.array(o.matrix_world) if n in (4, 5) else m
+        rower.strip_boat(o, lambda v: v @ w[:3, :3].T + w[:3, 3])
+        if n == 4:                               # 船身转过来后两头看得见，补衬板
+            def add(name, verts, faces):
+                x = still.mesh(scene, name, verts, faces, still.grain('hull lining', (.060, .046, .036), (.125, .096, .074), (5, 55, 55), .8, 0, .3))
+                x.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.asarray(verts, 'f').ravel())
+                x.parent = root
+            rower.lining(o, lambda v: v @ w[:3, :3].T + w[:3, 3], add)
+        if n in (4, 5):
+            o.location += shift
+    if n in (4, 5):
+        root.location += shift
+        for o in scene.objects:                  # 水线泡沫跟船走，撑篙的旧涟漪不用
+            if o.name.startswith('Fuhai '):
+                o.location += shift
+                o.hide_render = o.hide_render or 'pole' in o.name
+        if n == 4:
+            bpy.context.view_layer.update()
+            spot = place(16, CASES[16, 155]['focus'])
+            turn = Matrix.Translation((spot.x, spot.y, 0)) @ Matrix.Rotation(TURN, 4, 'Z') @ Matrix.Translation((-spot.x, -spot.y, 0))
+            for o in (*hulls, root, *(o for o in scene.objects if o.name.startswith('Fuhai '))):
+                o.matrix_world = turn @ o.matrix_world
+        vm.state['boats'] = [(o, o.location.copy()) for o in (*hulls, root)]
+    move = rower.install(scene, lambda o: setattr(o, 'parent', root))
+    return lambda t: move(t + second)
 
 
 def fountains(scene):
@@ -237,40 +219,90 @@ def swing(scene, cam):
 
 
 def walkers(scene, spots=(-22.6, -23.5), clock=156):
-    """两位行人：袍服用 v140_robe 的布料缓存，步态沿用 v1333。clock 是本镜第 0 帧对应的步态帧。"""
+    """两位行人：袍服用 v140_robe 的布料缓存，步态见 v140_gait。clock 是本镜第 0 帧对应的步态帧。"""
     import v140_robe
-    dress = v140_robe.dress(scene, os.environ.get('V140_ROBE', 'out/v140-robe/v3'))
+    dress = v140_robe.dress(scene, os.environ.get('V140_ROBE', 'out/v141/robe'))
     roots = sorted((o for o in scene.objects if o.get('actor_root')), key=lambda o: o.name)
 
     def step(t):
         for root, x in zip(roots, spots):
             root.rotation_euler.z = math.pi / 2
-            root.location.x = x - t * .69 / (1.24 if root.scale.x < .99 else 1.32) * root.scale.x
+            root.location.x = x - t * v140_gait.speed(root.scale.x < .99) * root.scale.x
         dress(clock + t * 24)
     return step
+
+
+def plaque(scene):
+    """远处一座殿的主体在远景里没有载入，匾额和构件悬在半空：删掉这几块。"""
+    import bmesh
+    bpy.context.view_layer.update()
+    gone = 0
+    for o in scene.objects:
+        if o.type != 'MESH' or o.hide_render or not o.name.startswith('Garden'):
+            continue
+        v = np.empty(len(o.data.vertices) * 3, 'f')
+        o.data.vertices.foreach_get('co', v)
+        m = np.array(o.matrix_world)
+        v = v.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+        pick = (v[:, 0] > 255) & (v[:, 0] < 285) & (v[:, 1] > -60) & (v[:, 1] < -35) & (v[:, 2] > 2.2)
+        if pick.any():
+            b = bmesh.new()
+            b.from_mesh(o.data)
+            b.verts.ensure_lookup_table()
+            bmesh.ops.delete(b, geom=[b.verts[i] for i in np.flatnonzero(pick)], context='VERTS')
+            b.to_mesh(o.data)
+            b.free()
+            gone += int(pick.sum())
+            print('PLAQUE', o.name, int(pick.sum()), v[pick].min(0).round(1), v[pick].max(0).round(1), flush=True)
+    assert gone
+
+
+def unlit(scene, glow=0, color=(.20, .022, .014, 1)):
+    """午后灯笼不点：只剩绛红纱面。glow：近景里天光透过薄纱的一点余亮。"""
+    for m in {m for o in scene.objects if o.type == 'MESH' for m in o.data.materials if m and 'antern' in m.name and m.node_tree}:
+        silk = m.node_tree.nodes.get('Principled BSDF')
+        if silk:
+            print('LANTERN_OFF', m.name, round(silk.inputs['Emission Strength'].default_value, 3), flush=True)
+            silk.inputs['Emission Strength'].default_value, silk.inputs['Base Color'].default_value = glow, color
 
 
 def setup(n, scene):
     """返回逐秒更新的函数表。"""
     cam = scene.camera
     updates = []
+    if n in (17, 18, 20):                        # 方壶三亭脊兽、宝顶重做
+        import v141_fanghu
+        v141_fanghu.dress(bpy, scene)
+    if n in (10, 11, 12):
+        import v140_stone
+        v140_stone.dress(scene)
+    if n == 15:                                  # 西山：低缓、带植被的灰绿，不是雪峰
+        ridge = bpy.data.materials['Ridge'].node_tree.nodes['Principled BSDF']
+        ridge.inputs['Base Color'].default_value, ridge.inputs['Roughness'].default_value = (.060, .085, .058, 1), .95
+        for o in scene.objects:
+            if o.name.startswith('Wooded ridge'):
+                o.scale.z = .52
+    if n == 22:
+        plaque(scene)
     if n in (4, 13, 17):
         import v140_motion as vm
         sun = next(o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN')
         vm.setup(scene, cam, sun, SAMPLE[n])
         updates += vm.state['updates']
+        if n == 13:                              # 午后灯笼不点：放在布光之后，免得被改回去
+            unlit(scene)
         if n == 13:
             roots = sorted((o for o in scene.objects if o.get('actor_root')), key=lambda o: o.name)
-            updates.append(walkers(scene, [o.location.x + 2.5 * .69 / (1.24 if o.scale.x < .99 else 1.32) * o.scale.x for o in roots], 148))
+            updates.append(walkers(scene, [o.location.x + 2.5 * v140_gait.speed(o.scale.x < .99) * o.scale.x for o in roots], 148))
         if n == 4:
-            pole = poler([o for r in scene.objects if r.get('actor_root') for o in r.children if o.type == 'MESH'])
+            row_boat = aboard(4, scene, 3.43)
             foam = [(o, o.location.copy()) for o in scene.objects if o.name.startswith('Fuhai ')]
             moving = vm.state['boats'] + vm.state['roots'] + foam
 
             def row(t):
-                pole(90 + t * 24)
+                row_boat(t)
                 for o, base in moving:
-                    o.location = base + Vector((vm.GLIDE * t, 0, .010 * math.sin(t * 1.9)))
+                    o.location = base + Vector((vm.GLIDE * t * AWAY[0], vm.GLIDE * t * AWAY[1], .010 * math.sin(t * 1.9)))
             updates.append(row)
         return updates
     if n in (1, 2, 3, 24):
@@ -284,10 +316,11 @@ def setup(n, scene):
     if n in (10, 11, 12):
         return [*setup_water(), fountains(scene)] if any(m.get('family') == 'water' for m in bpy.data.materials) else [fountains(scene)]
     if n == 14:
+        unlit(scene, .035, (.52, .060, .032, 1))
         return [swing(scene, cam)]
     if n == 5:
         updates += setup_water()
-        pole = poler([o for r in scene.objects if r.get('actor_root') for o in r.children if o.type == 'MESH'])
+        pole = aboard(5, scene, 2.66, .3)
         disc = scene.objects['V14 pole rings'].data
         p = np.array([v.co for v in disc.vertices], 'f')
         c = np.array((-2.36, 8.22))
@@ -296,9 +329,9 @@ def setup(n, scene):
         env = np.exp(-((q - .6) / .62) ** 2) * np.clip(q / .08, 0, 1)
 
         def ring(t):
-            pole(118 + t * 24)
+            pole(t)
             z = p.copy()
-            z[:, 2] = fall + env * (.0065 * np.sin(q * 38 - t * 9 + .5 * np.sin(2 * a + .8)) + .0025 * np.sin(q * 23 - t * 6 + 1.7 * np.sin(a)))
+            z[:, 2] = fall + env * (.0034 * (1 + .6 * np.sin(a * 2 + 1.1)) * np.sin(q * 34 - t * 8 + 1.3 * np.sin(2 * a + .8) + .7 * np.sin(5 * a + q * 3)) + .0034 * np.sin(p[:, 0] * 19 + p[:, 1] * 7 - t * 5 + 1.7 * np.sin(p[:, 1] * 4)) + .0022 * np.sin(p[:, 1] * 27 - p[:, 0] * 11 - t * 7))
             disc.vertices.foreach_set('co', z.ravel())
             disc.update()
         updates.append(ring)
@@ -324,9 +357,19 @@ def setup(n, scene):
         updates.append(sway)
     if n == 15:
         updates.append(motes(scene))
+    if n == 16:                                  # 笔已搁下，只有日影缓缓移过纸面
+        way = sun.rotation_euler.copy()
+        updates.append(lambda t: setattr(sun, 'rotation_euler', (way.x, way.y, way.z + math.radians(.55) * (t - 2.5))))
     if n == 18:
-        updates.append(flock(scene, cam))
+        import v141_fanghu
+        updates.append(v141_fanghu.flock(bpy, scene, cam, still.dark('flock', (.02, .02, .022))))
     if n == 20:
+        import v140_stone                        # 檐下彩画的噪波斑一并收平，灯下多采几次
+        for m in {m for o in scene.objects if o.type == 'MESH' for m in o.data.materials if m and m.node_tree and m.get('family') in ('glaze', 'wood')}:
+            for k in m.node_tree.nodes:
+                if k.type == 'VALTORGB':
+                    v140_stone.calm(k, .3)
+        scene.cycles.use_light_tree, scene.cycles.sample_clamp_indirect = True, 2
         balls = sorted((o for o in scene.objects if o.name.startswith('V14 pavilion lantern')), key=lambda o: o.name)
         lamps = [o for o in scene.objects if o.name.startswith('V140 lamp')]
         rows = []
@@ -370,8 +413,7 @@ def setup(n, scene):
                 setattr(target, name, value * flicker(t, on, seed) + (.01 if name == 'default_value' else 0))
         updates += [light, walkers(scene)]
     if n in (19, 22):
-        pole = poler([o for o in scene.objects if o.type == 'MESH' and o.name.startswith('V14 far') and o.get('actor_role')] + [o for o in scene.objects if o.name.startswith('V14 far Queue strand')], far=True)
-        updates.append(lambda t: pole(100 + t * 24))
+        updates.append(aboard(n, scene))
         course = scene.objects['V14 far boat'].rotation_euler.z
     if n == 19:
         root = scene.objects['V14 far boat']
@@ -457,7 +499,7 @@ def aim_camera(n, scene, f, base):
         k = f / (vm.LAST - vm.FIRST)
         eye, aim = place(shot, vm.lerp(e0, e1, k)), place(shot, vm.lerp(a0, a1, k))
         cam.location, cam.rotation_mode, cam.rotation_quaternion = eye, 'QUATERNION', (aim - eye).to_track_quat('-Z', 'Y')
-        focus = {5: CASES[5, 100]['focus'], 13: (75.5 - t * .5227, 2.4, 476), 16: tuple(np.add(CASES[16, 155]['focus'], (vm.GLIDE * t, 0, 0)))}[shot]
+        focus = {5: CASES[5, 100]['focus'], 13: (75.5 - t * .5227, 2.4, 476), 16: tuple(np.add(CASES[16, 155]['focus'], (vm.GLIDE * t * AWAY[0], 0, -vm.GLIDE * t * AWAY[1])))}[shot]
         cam.data.dof.focus_distance = (place(shot, focus) - eye).dot((aim - eye).normalized())
         scene.cycles.seed = f
         bpy.context.view_layer.update()
@@ -481,7 +523,7 @@ def aim_camera(n, scene, f, base):
         far = Vector((.34, .42, tip.z))
         w = (aim - eye).normalized()
         cam.data.dof.focus_distance = (1 - k) * (far - eye).dot(w) + k * (tip - eye).dot(w)
-    scene.cycles.seed = f
+    scene.cycles.seed = f                        # 第 20 镜檐下的残斑由 v140_full_film.steady 按时间平均，种子须逐帧不同
     bpy.context.view_layer.update()
 
 

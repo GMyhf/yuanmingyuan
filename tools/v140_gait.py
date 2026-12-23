@@ -4,8 +4,9 @@ import math
 import numpy as np
 
 PERIOD, STRIDE, SHIFT = (1.30, 1.23), (.94, .87), (0, .32)         # 一个周期两步；步长约 47、43 厘米，缓步
-STAND, HEEL, TOE = .61, -.095, .135                                # 支撑相占比；前后支点到踝的距离
-PITCH = ((0, .28), (.10, 0), (.36, 0), (.61, -.52), (.73, -.40), (.90, .20), (1, .28))      # 脚掌俯仰，正为脚尖抬起
+STAND, HEEL, BALL, TIP = .61, -.082, .082, .172                    # 支撑相占比；脚跟、前掌弯折处、脚尖到踝的距离
+PITCH = ((0, .28), (.10, 0), (.34, 0), (.61, -.66), (.71, -.62), (.90, .18), (1, .28))      # 后脚俯仰，正为脚尖抬起
+CURL = ((0, 0), (.34, 0), (.61, .66), (.76, .10), (.86, 0), (1, 0))                         # 脚趾相对后脚上翘；蹬地时与俯仰相抵，前掌贴地
 KNEE = ((0, .010), (.12, .035), (.36, .008), (.61, .075), (.74, .125), (.95, .012), (1, .010))
 
 
@@ -25,19 +26,31 @@ def speed(second):
 
 
 def sole(p, u, second):
-    """脚掌刚体：p 相对踝点（y）和地面（z）。支撑相绕脚跟或脚尖转，支点在地上不动。"""
+    """脚掌：p 相对踝点（y）和地面（z）。着地绕脚跟转，蹬地时脚跟抬起、前掌弯折贴地，支点在地上不动。"""
     s = STRIDE[second]
+    a, curl = ease(PITCH, u), ease(CURL, u)
     if u < STAND:
         at, lift = s * (STAND / 2 - u), 0
     else:
         x, h, d = (u - STAND) / (1 - STAND), STAND / 2, -(1 - STAND)
         at = s * (-h + 2 * h * (3 * x * x - 2 * x ** 3) + d * (x - 2 * x * x + x ** 3) + d * (x ** 3 - x * x))
-        lift = .030 * math.sin(math.pi * x) ** 2
-    a = ease(PITCH, u)
-    pivot = HEEL if a > 0 else TOE
-    q, y = p.copy(), p[:, 1] - pivot
-    q[:, 1] = at + pivot + y * math.cos(a) - p[:, 2] * math.sin(a)
-    q[:, 2] = y * math.sin(a) + p[:, 2] * math.cos(a) + lift
+        lift = .026 * math.sin(math.pi * x) ** 2 + (TIP - BALL) * math.sin(max(0, -a - curl))
+    q, y = p.copy(), p[:, 1]
+    if curl:                                     # 弯折在前掌前后各 2.2 厘米内过渡，沿脚底中线积分
+        line = np.linspace(-.15, .25, 401)
+        t = np.clip((line - BALL + .022) / .044, 0, 1)
+        t = curl * t * t * (3 - 2 * t)
+        step = line[1] - line[0]
+        fy = np.concatenate(((0,), np.cumsum((np.cos(t[1:]) + np.cos(t[:-1])) / 2 * step))) + line[0]
+        fz = np.concatenate(((0,), np.cumsum((np.sin(t[1:]) + np.sin(t[:-1])) / 2 * step)))
+        k = np.interp(y, line, t)
+        y, z = np.interp(y, line, fy) - p[:, 2] * np.sin(k), np.interp(y, line, fz) + p[:, 2] * np.cos(k)
+    else:
+        z = p[:, 2]
+    pivot = HEEL if a > 0 else BALL
+    y = y - pivot
+    q[:, 1] = at + pivot + y * math.cos(a) - z * math.sin(a)
+    q[:, 2] = y * math.sin(a) + z * math.cos(a) + lift
     return q
 
 
@@ -56,6 +69,13 @@ def leg(p, side, ankle, frame, second, hip=.80):
     q[:, 1] += (end[1] - ankle[1]) * w + ease(KNEE, u) * np.exp(-((p[:, 2] - .44) / .17) ** 2)
     q[:, 2] += (end[2] - ankle[2]) * w
     return q
+
+
+def boot(p, side, ankle, frame, second):
+    """布靴：脚面随脚掌，靴筒随小腿，踝部平滑过渡。"""
+    w = np.clip((p[:, 2:] - .075) / .085, 0, 1)
+    w = w * w * (3 - 2 * w)
+    return foot(p, side, ankle, frame, second) * (1 - w) + leg(p, side, ankle, frame, second) * w
 
 
 def body(p, frame, second, strength=1):
@@ -82,13 +102,13 @@ def contacts(second, clock, seconds):
 
 if __name__ == '__main__':                       # 自检：不穿地、支撑脚不滑、连续
     for second in (False, True):
-        shoe = np.array([(0, y, z) for y in np.linspace(-.095, .135, 24) for z in (0, .05)])
-        track = np.array([sole(shoe, u, second) for u in np.arange(0, 1, .002)])
+        ys = np.linspace(HEEL, TIP, 40)
+        shoe = np.array([(0, y, z) for y in ys for z in (0, .05)])
         us = np.arange(0, 1, .002)
-        world = track[:, :, 1] + us[:, None] * STRIDE[second]
-        flat = (us > .11) & (us < .35)
-        roll = (us > .37) & (us < .6)
-        toe = np.argmax(shoe[:, 1] - shoe[:, 2])
-        heel = np.argmin(shoe[:, 1] + shoe[:, 2])
-        print(second, '最低', track[..., 2].min().round(4), '平踩滑动', np.ptp(world[flat], 0).max().round(5), '蹬地支点滑动', np.ptp(world[roll][:, toe]).round(5), '着地支点滑动', np.ptp(world[us < .1][:, heel]).round(5),
-              '逐步最大跳', abs(np.diff(track, axis=0)).max().round(4), '首尾', abs(sole(shoe, .99999, second) - sole(shoe, 0, second)).max().round(4), '步速', round(speed(second), 2), '着地', contacts(second, 156, 5).round(2))
+        track = np.array([sole(shoe, u, second) for u in us])
+        world = (track[:, :, 1] + us[:, None] * STRIDE[second])[:, ::2]       # 只看鞋底
+        flat, push, land = (us > .11) & (us < .33), (us > .36) & (us < .60), us < .09
+        slide = lambda pick, y: np.ptp(world[pick][:, np.argmin(abs(ys - y))]).round(4)
+        print(second, '最低', track[..., 2].min().round(4), '滑动：平踩', slide(flat, 0), '蹬地前掌', slide(push, .12), '着地脚跟', slide(land, HEEL),
+              '蹬地末脚跟高', track[us < STAND][-1, 0, 2].round(3), '逐步最大跳', abs(np.diff(track, axis=0)).max().round(4), '首尾', abs(sole(shoe, .99999, second) - sole(shoe, 0, second)).max().round(4),
+              '步速', round(speed(second), 2), '着地', contacts(second, 156, 5).round(2))

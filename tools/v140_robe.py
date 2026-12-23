@@ -1,4 +1,4 @@
-"""V14 行人袍服：连续袍身加布料解算，替换旧的硬筒袍子。头、鞋、裤沿用 v1333，步态见 v140_gait。
+"""V14 行人袍服：连续袍身加布料解算，替换旧的硬筒袍子；鞋裤换成布靴。头沿用 v1333，步态见 v140_gait。
 python v140_robe.py <缓存目录> <0 高个 | 1 矮个> <起始帧> <帧数>      帧号按步态时钟（24 fps）"""
 import math, sys, types
 from pathlib import Path
@@ -47,6 +47,11 @@ def surface(step, grow, ripple, radii):
         a = arm(side)
         limb = np.minimum.reduce([capsule(p, a[i], a[i + 1], radii[i], radii[i + 1]) for i in range(3)])
         f = smin(f, limb, .034)
+    v, q, used = net(f, lo, step)
+    return v, q, used[:, 2] * step + lo[2]
+
+
+def net(f, lo, step):
     # 表面网格提取（surface nets）：每个跨面的格子一个顶点，每条跨面的边一个四边形
     inside = f < 0
     corner = [(i, j, k) for i in (0, 1) for j in (0, 1) for k in (0, 1)]
@@ -77,7 +82,56 @@ def surface(step, grow, ripple, radii):
         quads.append(np.stack([index[tuple((e - d).T)] for d in (n1 * 0, n1, n1 + n2, n2)], 1))
     q = np.concatenate(quads)
     assert (q >= 0).all()
-    return v.astype('f'), q, used[:, 2] * step + lo[2]
+    return v.astype('f'), q, used
+
+
+# 鞋底轮廓：到踝的前后距离、内侧半宽、外侧半宽（内侧较直、外侧略鼓）
+LAST = np.array(((-.082, .004, .004), (-.076, .020, .020), (-.062, .029, .029), (-.035, .032, .033), (0, .030, .034), (.040, .034, .038), (.082, .043, .043),
+                 (.115, .042, .040), (.142, .035, .031), (.160, .023, .019), (.170, .009, .008), (.172, .002, .002)))
+SPLAY = .19                                      # 脚尖外撇约 11 度
+
+
+def boot(side):
+    """布靴：鞋面连靴筒一件、白色厚底一件，返回 (点, 面) 两组，原点在踝正下方地面。样式为示意，待核。"""
+    lo, step = np.array((-.075, -.115, .010)), .0036
+    n = np.ceil((np.array((.075, .185, .315)) - lo) / step).astype(int)
+    x, y, z = np.meshgrid(*(lo[i] + step * np.arange(n[i]) for i in range(3)), indexing='ij')
+    inner, outer = (np.interp(y, LAST[:, 0], LAST[:, i]) for i in (1, 2))
+    w = np.where(x * side < 0, inner, outer)
+    top = np.interp(y, (-.082, -.074, -.06, -.03, .02, .055, .09, .13, .172), (.052, .072, .094, .108, .110, .090, .067, .050, .034))
+    base = .016
+    h = np.maximum(z - base, 0) / (top - base)
+    foot = ((abs(x) / np.maximum(w, .003)) ** 2.4 + h ** 2.6) ** (1 / 2.5) - 1
+    foot = np.maximum(foot * np.minimum(w, .035), np.maximum(-.082 - y, y - .172))
+    foot = np.maximum(foot, base - z)
+    # 靴筒：踝处收细，小腿肚靠后鼓起，前后略扁
+    zs = (.05, .085, .115, .16, .22, .29, .36, .40)
+    rx, ry, cy = np.interp(z, zs, (.033, .036, .037, .040, .044, .047, .048, .048)), np.interp(z, zs, (.049, .049, .047, .047, .050, .052, .052, .052)), np.interp(z, zs, (-.026, -.025, -.019, -.012, -.010, -.010, -.008, -.006))
+    a = np.arctan2(y - cy, x)
+    fold = .0016 * np.exp(-((z - .125) / .035) ** 2) * np.sin((z + .012 * np.sin(a * 2 + side)) * 260) + .0012 * np.sin(5 * a + z * 24)
+    shaft = (np.hypot(x / rx, (y - cy) / ry) - 1) * np.minimum(rx, ry) - fold
+    shaft = np.maximum(shaft, np.maximum(.06 - z, z - .30))
+    v, q, _ = net(smin(foot, shaft, .024).astype('f'), lo, step)
+    # 厚底：上下两圈略外扩，侧面直
+    ys = np.interp(np.linspace(0, 1, 60), np.linspace(0, 1, len(LAST)), LAST[:, 0])
+    left, right = (np.interp(ys, LAST[:, 0], LAST[:, i]) + .0035 for i in ((1, 2) if side > 0 else (2, 1)))
+    yy = ys + .0035 * np.interp(ys, (-.082, 0, .172), (-1, 0, 1))
+    t = np.linspace(0, 1, 9)
+    rows = []
+    for height, shrink in ((0, .0016), (.0022, 0), (.0205, 0), (.0225, .0014)):
+        rows.append(np.stack((-(left - shrink)[:, None] * (1 - t) + (right - shrink)[:, None] * t, np.broadcast_to(yy[:, None], (60, 9)), np.full((60, 9), height)), -1))
+    sv = np.concatenate([r.reshape(-1, 3) for r in rows])
+    k, sq = lambda r, i, j: r * 540 + i * 9 + j, []
+    for r in (0, 3):
+        sq += [(k(r, i, j), k(r, i, j + 1), k(r, i + 1, j + 1), k(r, i + 1, j)) for i in range(59) for j in range(8)]
+    for r in range(3):
+        for j in (0, 8):
+            sq += [(k(r, i, j), k(r, i + 1, j), k(r + 1, i + 1, j), k(r + 1, i, j)) for i in range(59)]
+        for i in (0, 59):
+            sq += [(k(r, i, j), k(r, i, j + 1), k(r + 1, i, j + 1), k(r + 1, i, j)) for j in range(8)]
+    c, s = math.cos(-side * SPLAY), math.sin(-side * SPLAY)
+    turn = np.array(((c, -s, 0), (s, c, 0), (0, 0, 1)))
+    return (v @ turn.T, q), (sv @ turn.T, sq)
 
 
 def make(scene, name, v, faces):
@@ -96,17 +150,17 @@ def make(scene, name, v, faces):
 
 
 def leg_mesh():
-    """腿脚碰撞体：比裤管、鞋面略大的低模，返回静止点与面。"""
+    """腿脚碰撞体：与布靴、小腿相当的低模，过大会把后摆挂起，返回静止点与面。"""
     parts = []
     k = 14
     for side in (-1, 1):
         x, y = side * .075, 0                      # 实际前后位置由 ankle 决定，这里先放在踝点
         zs = np.array((.075, .16, .30, .45, .60, .74, .86))
-        rad = np.array((.062, .070, .080, .090, .100, .108, .108))
+        rad = np.array((.052, .063, .076, .088, .098, .106, .108))
         a = np.arange(k) * math.tau / k
-        parts.append((side, np.array([(x + r * math.cos(t), y + r * math.sin(t), z) for z, r in zip(zs, rad) for t in a], 'f'), len(zs), 'leg'))
-        ys = np.linspace(-.135, .175, 7)
-        parts.append((side, np.array([(x + .064 * math.sqrt(max(.08, 1 - ((yy - .02) / .165) ** 2)) * math.cos(t), y + yy, .055 + .052 * math.sin(t)) for yy in ys for t in a], 'f'), 7, 'foot'))
+        parts.append((side, np.array([(x + r * math.cos(t), y - .010 + r * math.sin(t), z) for z, r in zip(zs, rad) for t in a], 'f'), len(zs), 'leg'))
+        ys = np.linspace(-.080, .170, 7)
+        parts.append((side, np.array([(x + .044 * math.sqrt(max(.10, 1 - ((yy - .045) / .132) ** 2)) * math.cos(t), y + yy, .046 + .042 * math.sin(t)) for yy in ys for t in a], 'f'), 7, 'foot'))
     return parts, k
 
 
@@ -217,7 +271,7 @@ def fabric(color, seed):
     return m
 
 
-OLD = ('continuous garment', 'cuff facing', 'draped sash', 'fitted hem', 'fitted sash', 'sash knot', 'collar seam', 'cloth fastening', 'resting', 'hair bun', 'side hair roll', 'hair pin')
+OLD = ('continuous garment', 'cuff facing', 'draped sash', 'fitted hem', 'fitted sash', 'sash knot', 'collar seam', 'cloth fastening', 'resting', 'hair bun', 'side hair roll', 'hair pin', 'loose trousers', 'layered sole', 'cloth shoe')
 
 
 def dress(scene, cache):
@@ -225,6 +279,7 @@ def dress(scene, cache):
     actors = []
     for root in sorted((o for o in scene.objects if o.get('actor_root')), key=lambda o: o.name):
         second = root.scale.x < .99
+        dark = next(o for o in root.children if 'shoe' in o.name).data.materials[0]
         data = np.load(Path(cache) / f'robe-{int(second)}.npz')
         parts = []
         for o in list(root.children):
@@ -243,7 +298,6 @@ def dress(scene, cache):
         robe.data.materials.append(fabric(((.030, .042, .058), (.092, .058, .040))[second], int(second)))
         robe.modifiers.new('fine', 'SUBSURF').render_levels = 1
         a = np.arange(96) * math.tau / 96
-        dark = next(o for o, _, _ in parts if 'shoe' in o.name).data.materials[0]
 
         def ring(name, zs, extra):
             w, d, y = (np.interp(zs, BODY[:, 0], BODY[:, i]) for i in (1, 2, 3))
@@ -252,6 +306,16 @@ def dress(scene, cache):
             o.data.materials.append(dark)
             o.parent = root
             parts.append((o, pts.astype('f'), 'body'))
+        for side in (-1, 1):
+            for (v, q), name, cloth in zip(boot(side), ('boot', 'sole'), (fabric((.020, .021, .025), 11), fabric((.40, .37, .31), 12))):
+                v = v + np.array((side * .075, 0, 0))
+                o = make(scene, f'V14 {name}', v, q)
+                o.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', v.astype('f').ravel())
+                o.data.materials.append(cloth)
+                if name == 'sole':
+                    o.data.shade_flat()
+                o['side'], o['ankle'], o.parent = side, (side * .075, 0, .055), root
+                parts.append((o, v.astype('f'), 'boot'))
         ring('V14 sash', np.linspace(WAIST - .019, WAIST + .019, 9), .0125 + .002 * np.sin(np.linspace(0, math.pi, 9)))
         ring('V14 collar', np.linspace(1.398, 1.438, 5), np.full(5, .007))
         # 瓜皮帽与发辫：清代男子常见样式，作示意，具体身份与冠服待核
@@ -299,8 +363,8 @@ def dress(scene, cache):
             robe.data.vertices.foreach_set('co', gaits.body(cloth, frame, second).astype('f').ravel())
             robe.data.update()
             for o, p, role in parts:
-                if role in ('foot', 'leg'):
-                    q = (gaits.foot if role == 'foot' else gaits.leg)(p, int(o['side']), np.array(o['ankle']), frame, second)
+                if role == 'boot':
+                    q = gaits.boot(p, int(o['side']), np.array(o['ankle']), frame, second)
                 else:
                     q = gaits.body(p, frame, second)
                 o.data.vertices.foreach_set('co', q.astype('f').ravel())

@@ -68,7 +68,7 @@ The Old Summer Palace (Yuanmingyuan) reconstructed with three.js and an offline 
 
 ## 通识课材料
 
-[course/](course) 是以本项目为配套的通识课《万园之园：圆明园的营造、毁灭与数字重生》，共 6 讲：讲义（Markdown）与课件（PowerPoint，`course/slides/build.js` 生成），重建画面与四十景图、西洋楼铜版画对照使用。
+[course/](course) 是以本项目为配套的通识课《万园之园：圆明园的营造、毁灭与数字重生》，共 6 讲：讲义（Markdown）与课件（PowerPoint，`course/slides/build.js` 生成），重建画面与四十景图、西洋楼铜版画对照使用。另有教材[《把圆明园拍成电影》](course/textbook/README.md)，讲 V14 短片的完整制作过程，附 PDF 和四个小实验。
 
 ## 运行
 

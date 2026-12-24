@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="15" text-anchor="middle" fill="#2b2a28">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2b2a28"/></marker></defs>
+<rect width="900" height="400" fill="#fff"/>
+<g fill="#f4efe6" stroke="#b9ab93"><rect x="20" y="30" width="150" height="72" rx="8"/><rect x="200" y="30" width="150" height="72" rx="8"/><rect x="380" y="30" width="150" height="72" rx="8"/><rect x="560" y="30" width="150" height="72" rx="8"/><rect x="740" y="30" width="140" height="72" rx="8"/></g>
+<g fill="#e6efee" stroke="#7fa3a4"><rect x="20" y="250" width="150" height="72" rx="8"/><rect x="200" y="250" width="150" height="72" rx="8"/><rect x="380" y="250" width="150" height="72" rx="8"/><rect x="560" y="250" width="150" height="72" rx="8"/><rect x="740" y="250" width="140" height="72" rx="8"/></g>
+<g><text x="95" y="62">史料与考证</text><text x="275" y="62">程序化建模</text><text x="455" y="62">分镜</text><text x="635" y="62">试镜静帧</text><text x="810" y="62">低清动态</text><text x="95" y="282">发布</text><text x="275" y="282">整片检查</text><text x="455" y="282">合成与混音</text><text x="635" y="282">多机渲染</text><text x="810" y="282">授权整片</text></g>
+<g font-size="12" fill="#6d665b"><text x="95" y="84">第 2 章</text><text x="275" y="84">第 3、6–8 章</text><text x="455" y="84">第 4 章</text><text x="635" y="84">第 5 章</text><text x="810" y="84">第 4、11 章</text><text x="95" y="304">第 12 章</text><text x="275" y="304">第 11 章</text><text x="455" y="304">第 10 章</text><text x="635" y="304">第 9 章</text><text x="810" y="304">第 12 章</text></g>
+<g stroke="#2b2a28" stroke-width="1.6" fill="none" marker-end="url(#a)"><path d="M170 66H196"/><path d="M350 66H376"/><path d="M530 66H556"/><path d="M710 66H736"/><path d="M810 102V246"/><path d="M740 286H714"/><path d="M560 286H534"/><path d="M380 286H354"/><path d="M200 286H174"/></g>
+<g stroke="#b4472e" stroke-width="1.8" fill="none" stroke-dasharray="6 5" marker-end="url(#a)"><path d="M275 250V150H635V106"/></g>
+<text x="455" y="142" fill="#b4472e" font-size="14">有意见：先改静帧，再做短动态，只补渲有问题的镜头</text>
+<text x="450" y="368" font-size="13" fill="#6d665b">每一步都比下一步便宜：静帧以秒计，低清动态以十分钟计，整片以小时计</text>
+</svg>

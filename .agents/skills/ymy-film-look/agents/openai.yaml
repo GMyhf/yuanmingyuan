@@ -1,0 +1,4 @@
+interface:
+  display_name: "圆明园 · 电影画质"
+  short_description: "从同帧对照入手，改善圆明园镜头的光影、材质、景深和运动质感"
+  default_prompt: "用 $ymy-film-look 检查当前镜头哪里显得像动画，参考大水法晨光提出可验证的改进，先用现有画面，不启动渲染。"

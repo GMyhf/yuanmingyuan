@@ -358,7 +358,7 @@ def lining(o, place, add):
 
 
 def strip_boat(o, place):
-    """从船体网格里拆掉乌篷、斗笠、搁着的竹篙和尾橹；place 把物体局部点换到船坐标。"""
+    """从船体网格里拆掉乌篷、斗笠、搁着的竹篙、尾橹和垂在船头水里的缆绳；place 把物体局部点换到船坐标。"""
     import bmesh
     me = o.data
     v = np.empty(len(me.vertices) * 3, 'f')
@@ -384,18 +384,40 @@ def strip_boat(o, place):
         lo, hi = w.min(0), w.max(0)
         off = np.linalg.norm(w - a - ((w - a) @ d)[:, None] * d, axis=1).max()
         kind = ('篷' if hi[2] > .76 and lo[0] > -1.55 and hi[0] < .58 else '笠' if lo[0] > .74 and hi[0] < 1.42 and lo[1] > -.14 and hi[1] < .54 and hi[2] < .46 and hi[2] > .36 and hi[0] - lo[0] > .4 else
-                '篙' if off < .05 else '橹' if lo[0] < -3.2 or (lo[0] < -2.85 and hi[0] < -2.75 and lo[1] > .34 and hi[1] < .5 and hi[2] > .3) else None)
+                '篙' if off < .05 else '橹' if lo[0] < -3.2 or (lo[0] < -2.85 and hi[0] < -2.75 and lo[1] > .34 and hi[1] < .5 and hi[2] > .3) else
+                '缆' if lo[0] > 2.3 and hi[0] > 3 and lo[2] < 0 else None)
         if kind:
             drop |= part == c
             seen[kind] = seen.get(kind, 0) + int((part == c).sum())
     print('STRIP', seen, flush=True)
-    assert set(seen) == {'篷', '笠', '篙', '橹'}
+    assert set(seen) == {'篷', '笠', '篙', '橹', '缆'}
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.faces.ensure_lookup_table()
     bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.flatnonzero(drop)], context='FACES')
     bm.to_mesh(me)
     bm.free()
+
+
+def tube(core, radius, k=8):
+    """沿折线的圆管，两端不封口。"""
+    n, d = len(core), np.gradient(core, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    e = np.cross(d, (0, 0, 1))
+    e /= np.linalg.norm(e, axis=1, keepdims=True)
+    g, q = np.cross(d, e), np.arange(k) * math.tau / k
+    v = (core[:, None] + radius * (np.cos(q)[None, :, None] * e[:, None] + np.sin(q)[None, :, None] * g[:, None])).reshape(-1, 3)
+    return v, [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j) for i in range(n - 1) for j in range(k)]
+
+
+def stowed(add):
+    """行船时缆绳收在船上：由船头缆桩落到甲板，松松接到原有的绳盘。"""
+    knots = np.array(((2.392, -.060, .350), (2.345, -.050, .322), (2.285, -.070, .284), (2.215, -.130, .275), (2.130, -.150, .275), (2.050, -.105, .275), (1.975, -.110, .277), (1.930, -.170, .283)))
+    at, t = np.arange(len(knots)), np.linspace(0, len(knots) - 1, 80)
+    core = np.stack([np.interp(t, at, knots[:, i]) for i in range(3)], 1)
+    for _ in range(12):
+        core[1:-1] = (core[:-2] + 2 * core[1:-1] + core[2:]) / 4
+    add('mooring rope', *tube(core, .0105), plain('mooring rope', (.13, .10, .062), .9))
 
 
 def shed(add):
@@ -465,6 +487,7 @@ def install(scene, link, ripple=False):
         o.data.vertices.foreach_set('co', deck(p).astype('f').ravel())
         o.data.update()
     flutter = shed(add)
+    stowed(add)
     data = np.load(OUT)
     coat = add('coat', data['rest'], data['faces'], robe.fabric((.034, .050, .072), 21))
     coat.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', data['rest'].ravel())

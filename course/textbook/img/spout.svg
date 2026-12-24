@@ -1,0 +1,26 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 360'><rect width='760' height='360' fill='#fff'/>
+<text x='70.0' y='24.0' font-size='16' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>出口速度 3.2 米/秒，不同的初始坡度（纵轴：离水面高度，米）</text>
+<path d='M70 308.0H740.0' stroke='#ddd8cf'/>
+<text x='62.0' y='312.0' font-size='12' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>0</text>
+<path d='M70 233.5H740.0' stroke='#ddd8cf'/>
+<text x='62.0' y='237.5' font-size='12' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>0.5</text>
+<path d='M70 159.0H740.0' stroke='#ddd8cf'/>
+<text x='62.0' y='163.0' font-size='12' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>1</text>
+<path d='M70 84.6H740.0' stroke='#ddd8cf'/>
+<text x='62.0' y='88.6' font-size='12' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>1.5</text>
+<text x='70.0' y='326.0' font-size='12' text-anchor='middle' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>0</text>
+<text x='233.7' y='326.0' font-size='12' text-anchor='middle' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>0.5</text>
+<text x='397.4' y='326.0' font-size='12' text-anchor='middle' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>1</text>
+<text x='561.1' y='326.0' font-size='12' text-anchor='middle' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>1.5</text>
+<text x='724.8' y='326.0' font-size='12' text-anchor='middle' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>2</text>
+<polyline points='70.0,84.6 79.8,84.6 89.6,84.8 99.5,85.1 109.3,85.6 119.1,86.2 128.9,86.9 138.7,87.7 148.6,88.7 158.4,89.8 168.2,91.0 178.0,92.3 187.8,93.8 197.7,95.4 207.5,97.1 217.3,99.0 227.1,101.0 236.9,103.1 246.8,105.4 256.6,107.7 266.4,110.2 276.2,112.9 286.1,115.6 295.9,118.5 305.7,121.5 315.5,124.7 325.3,128.0 335.2,131.4 345.0,134.9 354.8,138.5 364.6,142.3 374.4,146.3 384.3,150.3 394.1,154.5 403.9,158.8 413.7,163.2 423.5,167.8 433.4,172.4 443.2,177.3 453.0,182.2 462.8,187.3 472.6,192.5 482.5,197.8 492.3,203.2 502.1,208.8 511.9,214.5 521.7,220.4 531.6,226.4 541.4,232.5 551.2,238.7 561.0,245.0 570.8,251.5 580.7,258.1 590.5,264.9 600.3,271.7 610.1,278.7 619.9,285.9 629.8,293.1 639.6,300.5 649.4,308.0' fill='none' stroke='#b4472e' stroke-width='2'/>
+<path d='M70 44h22' stroke='#b4472e' stroke-width='3'/>
+<text x='98.0' y='48.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>坡度 +0.0</text>
+<polyline points='70.0,84.6 80.8,83.7 91.6,82.9 102.4,82.3 113.2,81.9 124.0,81.7 134.8,81.6 145.7,81.6 156.5,81.9 167.3,82.3 178.1,82.8 188.9,83.5 199.7,84.4 210.5,85.4 221.3,86.6 232.1,88.0 242.9,89.5 253.7,91.2 264.5,93.1 275.4,95.1 286.2,97.2 297.0,99.6 307.8,102.1 318.6,104.7 329.4,107.5 340.2,110.5 351.0,113.7 361.8,117.0 372.6,120.4 383.4,124.0 394.2,127.8 405.0,131.8 415.9,135.9 426.7,140.2 437.5,144.6 448.3,149.2 459.1,154.0 469.9,158.9 480.7,164.0 491.5,169.2 502.3,174.6 513.1,180.2 523.9,185.9 534.7,191.8 545.6,197.8 556.4,204.0 567.2,210.4 578.0,217.0 588.8,223.7 599.6,230.5 610.4,237.5 621.2,244.7 632.0,252.1 642.8,259.6 653.6,267.2 664.4,275.1 675.2,283.1 686.1,291.2 696.9,299.5 707.7,308.0' fill='none' stroke='#2f6f73' stroke-width='2'/>
+<path d='M216 44h22' stroke='#2f6f73' stroke-width='3'/>
+<text x='244.0' y='48.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>坡度 +0.2</text>
+<polyline points='70.0,84.6 81.4,81.6 92.7,78.8 104.1,76.3 115.4,74.0 126.8,72.0 138.1,70.2 149.5,68.6 160.8,67.2 172.2,66.1 183.6,65.2 194.9,64.6 206.3,64.2 217.6,64.0 229.0,64.1 240.3,64.3 251.7,64.9 263.1,65.6 274.4,66.6 285.8,67.8 297.1,69.3 308.5,71.0 319.8,72.9 331.2,75.0 342.5,77.4 353.9,80.0 365.3,82.9 376.6,86.0 388.0,89.3 399.3,92.8 410.7,96.6 422.0,100.7 433.4,104.9 444.7,109.4 456.1,114.1 467.5,119.1 478.8,124.3 490.2,129.7 501.5,135.3 512.9,141.2 524.2,147.3 535.6,153.7 546.9,160.3 558.3,167.1 569.7,174.2 581.0,181.4 592.4,189.0 603.7,196.7 615.1,204.7 626.4,212.9 637.8,221.4 649.2,230.1 660.5,239.0 671.9,248.2 683.2,257.6 694.6,267.2 705.9,277.0 717.3,287.1 728.6,297.4 740.0,308.0' fill='none' stroke='#c08a2b' stroke-width='2'/>
+<path d='M362 44h22' stroke='#c08a2b' stroke-width='3'/>
+<text x='390.0' y='48.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>坡度 +0.6</text>
+<text x='405.0' y='348.0' font-size='13' text-anchor='middle' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>水平距离（米）</text>
+</svg>

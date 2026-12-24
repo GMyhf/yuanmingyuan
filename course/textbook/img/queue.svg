@@ -1,0 +1,18 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 226'><rect width='760' height='226' fill='#fff'/>
+<text x='20.0' y='26.0' font-size='16' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>576 帧的完工时间</text>
+<text x='230.0' y='61.0' font-size='13' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>平均分段</text>
+<rect x='240' y='44' width='407.4' height='24' fill='#b4472e'/>
+<text x='655.4' y='61.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>144 分钟</text>
+<text x='230.0' y='95.0' font-size='13' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>按速度分段</text>
+<rect x='240' y='78' width='260.3' height='24' fill='#2f6f73'/>
+<text x='508.3' y='95.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>92 分钟</text>
+<text x='230.0' y='129.0' font-size='13' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>一次领一帧</text>
+<rect x='240' y='112' width='260.3' height='24' fill='#c08a2b'/>
+<text x='508.3' y='129.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>92 分钟</text>
+<text x='230.0' y='163.0' font-size='13' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>按速度分段，甲停 1 小时</text>
+<rect x='240' y='146' width='430.0' height='24' fill='#5b5f97'/>
+<text x='678.0' y='163.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>152 分钟</text>
+<text x='230.0' y='197.0' font-size='13' text-anchor='end' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>一次领一帧，甲停 1 小时</text>
+<rect x='240' y='180' width='342.3' height='24' fill='#b4472e'/>
+<text x='590.3' y='197.0' font-size='13' text-anchor='start' fill='#2b2a28' font-family='Noto Sans CJK SC,PingFang SC,Microsoft YaHei,sans-serif'>121 分钟</text>
+</svg>

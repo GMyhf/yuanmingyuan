@@ -112,7 +112,7 @@ def main():
         r = sp.run([*HOSTS['sulab'][0], f'bash -c {shlex.quote(CARDS)}'], capture_output=True, text=True, stdin=sp.DEVNULL) if 'sulab' in USE else None
         rows = [x.split() for x in r.stdout.splitlines()] if r else []
         mem = next((int(x[1]) for x in rows if x and x[0] == 'mem'), 0)
-        cards = [list(map(int, x[1:])) for x in rows if x and x[0] == 'card']
+        cards = [[int(k) if k.isdigit() else 99999 for k in x[1:]] for x in rows if len(x) == 6 and x[0] == 'card']      # 读不到数值的卡按占用处理
         for i, other, _mine, used, load in cards:
             slot = f'sulab.{i}'
             if other and slot in slots:

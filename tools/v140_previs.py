@@ -221,7 +221,7 @@ def swing(scene, cam):
 def walkers(scene, spots=(-22.6, -23.5), clock=156):
     """两位行人：袍服用 v140_robe 的布料缓存，步态见 v140_gait。clock 是本镜第 0 帧对应的步态帧。"""
     import v140_robe
-    dress = v140_robe.dress(scene, os.environ.get('V140_ROBE', 'out/v141/robe'))
+    dress = v140_robe.dress(scene, os.environ.get('V140_ROBE', 'out/v142/robe'))
     roots = sorted((o for o in scene.objects if o.get('actor_root')), key=lambda o: o.name)
 
     def step(t):

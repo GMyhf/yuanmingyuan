@@ -219,9 +219,11 @@ def liquid(name, froth):
     return m
 
 
-def water(scene, seed=1411):
-    """水柱、脱离的水滴、落点溅珠和浮沫。每帧只由时间决定；速度写进网格的 velocity 属性，供 Cycles 取运动模糊。"""
+def water(scene, seed=1411, wide=False):
+    """水柱、脱离的水滴、落点溅珠和浮沫。每帧只由时间决定；速度写进网格的 velocity 属性，供 Cycles 取运动模糊。
+    wide：第 10 镜全景用，下游断成水团，拖影缩短，落水水花加大；第 11、12 镜近景不用。"""
     import bpy
+    blur = SHUTTER * (.5 if wide else 1)
     ring = np.array([v.co[:] for v in scene.objects['Water clock'].data.vertices]).reshape(12, 96, 8, 3)
     line = ring.mean(2)
     thick = np.linalg.norm(ring - line[:, :, None], axis=3).mean(2)
@@ -272,17 +274,28 @@ def water(scene, seed=1411):
     k, s = np.meshgrid(np.arange(R - 1), np.arange(S), indexing='ij')
     quad = np.stack((k * S + s, k * S + (s + 1) % S, (k + 1) * S + (s + 1) % S, (k + 1) * S + s), -1).reshape(-1, 4)
     jet = solid(scene, 'V14 jets', np.zeros((12 * R * S, 3)), (quad[None] + (np.arange(12) * R * S)[:, None, None]).reshape(-1, 4), liquid('jet', 'Froth'))
-    jet.data.attributes.new('velocity', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.repeat(flow * SHUTTER, S, 0).astype('f').ravel())
+    jet.data.attributes.new('velocity', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.repeat(flow * blur, S, 0).astype('f').ravel())
     foam = jet.data.attributes.new('Froth', 'FLOAT', 'POINT')
     rough = .05 + .50 * np.clip((xs - .12) / .8, 0, 1) ** 1.3
+
+    tone = np.random.default_rng(10).uniform(0, 6.3, 12)
 
     def stream(t):
         born = t - xs * time[who]                                           # 这一截水离开兽口的时刻
         wob = sum(w * np.sin(f * born[:, None] + q[who][:, None] + m * ang + 1.7 * m * xs[:, None]) for f, m, q, w in waves) / 3.4
         r = girth[:, None] * np.clip(1 + rough[:, None] * wob, .22, 1.9) * (1 - .22 * xs[:, None])
-        co = centre[:, None] + r[..., None] * (np.cos(ang)[None, :, None] * side[:, None] + np.sin(ang)[None, :, None] * up[:, None])
+        axis = centre
+        if wide:                                                            # 断续：波峰聚成水团，波谷越往下越空；水团略偏离中线
+            late = born + .075 * np.sin(5.3 * born + tone[who]) + .035 * np.sin(12.1 * born + 2 * tone[who])        # 水团疏密不匀
+            beat = np.sin(23 * late + tone[who]) + .7 * np.sin(41 * late + 2 * tone[who]) + .5 * np.sin(67 * late + 3 * tone[who])
+            gap = np.clip((xs - .45) / .55, 0, 1)
+            body = np.clip(1 + .45 * gap * beat - .42 * gap, 0, 1.7)
+            r = np.where(r * body[:, None] < .0025, 0, r * body[:, None])
+            sway = .026 * xs ** 2
+            axis = centre + side * (sway * np.sin(17 * born + tone[who]))[:, None] + up * (sway * np.sin(13 * born + 2 * tone[who]))[:, None]
+        co = axis[:, None] + r[..., None] * (np.cos(ang)[None, :, None] * side[:, None] + np.sin(ang)[None, :, None] * up[:, None])
         jet.data.vertices.foreach_set('co', co.astype('f').ravel())
-        foam.data.foreach_set('value', np.clip(.04 + .62 * xs[:, None] ** 1.4 * (.62 + .5 * wob), .02, .8).astype('f').ravel())
+        foam.data.foreach_set('value', np.clip(.04 + (.95 if wide else .62) * xs[:, None] ** 1.4 * (.62 + .5 * wob), .02, .9).astype('f').ravel())
         jet.data.update()
 
     def cloud(name, n, froth):
@@ -298,7 +311,7 @@ def water(scene, seed=1411):
         g = np.cross(z, e)
         co = c[:, None] + r[:, None, None] * (pearl[None, :, :1] * e[:, None] + pearl[None, :, 1:2] * g[:, None] + pearl[None, :, 2:] * (z * stretch[:, None])[:, None])
         o.data.vertices.foreach_set('co', co.astype('f').ravel())
-        o.data.attributes['velocity'].data.foreach_set('vector', np.repeat(v * SHUTTER, 12, 0).astype('f').ravel())
+        o.data.attributes['velocity'].data.foreach_set('vector', np.repeat(v * blur, 12, 0).astype('f').ravel())
         o.data.update()
 
     # 随机数表：每滴每个周期换一行，避免一秒一循环
@@ -319,7 +332,7 @@ def water(scene, seed=1411):
         h, g = table[row], normal[row]
         start = .10 + .88 * h[:, 0] ** .75                                  # 脱离位置，下游多
         fly = np.clip(q - start, 0, 1) * time[arc]
-        drift = g * (.05 + .20 * h[:, 1:2] ** 3)
+        drift = g * (.05 + (.42 if wide else .20) * h[:, 1:2] ** 3)
         rim = np.stack([np.interp(start, u, thick[i]) for i in range(12)])[arc, np.arange(N)] * .9
         out = side_of(arc, start, h[:, 2] * 6.283)
         c = path(arc, q) + out * rim[:, None] + (drift + out * .10) * fly[:, None]
@@ -344,7 +357,7 @@ def water(scene, seed=1411):
         period = .74
         q, row = cycle(M, phase2, period, t)
         h, g = table[row], normal[row]
-        rise = .35 + 2.7 * h[:, 0] ** 2.6
+        rise = .35 + (3.6 if wide else 2.7) * h[:, 0] ** (1.9 if wide else 2.6)
         out = h[:, 1] * 6.283
         v0 = np.stack((np.cos(out), np.sin(out), 0 * out), 1) * (.10 + .75 * h[:, 2] ** 1.4)[:, None] * (.5 + .35 * rise)[:, None] + push[arc2] * h[:, 5:6]
         age = q * period
@@ -353,6 +366,7 @@ def water(scene, seed=1411):
         v = v0.copy()
         v[:, 2] = rise - G * age
         r = np.where(h[:, 3] > .95, .0028 + .0024 * h[:, 4], .0006 + .0019 * h[:, 4] ** 2.2)
+        r = r * (1.9 if wide else 1)
         place(splash, c, v, r * (c[:, 2] > LEVEL + .001), np.full(M, 1.15))
 
     B = 12 * 6500

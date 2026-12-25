@@ -571,7 +571,7 @@ def install(scene, link, ripple=False):
         for o, v in cloths:
             put(o, torso(v, p))
         # 头：颈随胸，视线大致朝前，略跟着桨
-        look = turn('z', .10 * p['go'] - .10) @ turn('x', -.06 - .03 * p['go'])
+        look = p['look'] if 'look' in p else turn('z', .10 * p['go'] - .10) @ turn('x', -.06 - .03 * p['go'])
         for o, v in head:
             z = np.clip((v[:, 2] - 1.33) / .09, 0, 1)[:, None]
             z = np.ones_like(z) if 'cap' in o.name else z * z * (3 - 2 * z)
@@ -601,7 +601,7 @@ def install(scene, link, ripple=False):
         y = np.array([back[np.argmin(abs(back[:, 2] - k)), 1] for k in z]) - .024
         y = np.where(z > 1.40, np.interp(z, (1.40, 1.46, 1.55), (y[np.argmin(abs(z - 1.39))], -.022, -.030)), y)
         y = np.convolve(np.pad(y, 5, 'edge'), np.ones(11) / 11, 'valid')
-        sway = .018 * w ** 1.5 * math.sin(math.tau * t / BEAT - 1)
+        sway = w ** 1.5 * (p['braid'] if 'braid' in p else .018 * math.sin(math.tau * t / BEAT - 1))
         thick = np.interp(w, (0, .1, .8, .93, 1), (.012, .0125, .0085, .006, .002))
         b = np.arange(3)[:, None] * math.tau / 3 + w * 54
         core = np.stack((sway + thick * np.sin(b), y + thick * .55 * np.sin(2 * b), np.broadcast_to(z, b.shape)), -1)

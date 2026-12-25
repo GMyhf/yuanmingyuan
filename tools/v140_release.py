@@ -1,5 +1,5 @@
 """V14、V15 发布件：校验成片，生成预览图、校验摘要和 SHA256SUMS。不提交、不推送、不发布。
-uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0]   在仓库根目录运行，缺省 V15.0"""
+uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2]   在仓库根目录运行，缺省 V15.2"""
 import hashlib, json, os, re, subprocess as sp, sys
 from pathlib import Path
 from PIL import Image
@@ -7,8 +7,9 @@ from PIL import Image
 FILMS = {'V14.0': ('out/v140-1080-film-2', '072bc6a894d7a2a47c3c1183dffb67c26f5627508b249ccdaf90c2cf180f07c9'),     # 用户认可的第二版
          'V14.1': ('out/v141-1080-film-4', '696c0730c04fd5588b42e7424d508b5de9a38cb2877c0e33960a08c3604a27fd'),     # 第四版
          'V14.2': ('out/v142-1080-film', '562c165c933d6e9964a9888756a9f975aa763a1f93f2a36128324781afce75ca'),
-         'V15.0': ('out/v150-1080-film', 'ee2121d3755d3c8ca9c69a6e9cf92ea1fbe0c93d3f1d0d2a4d8f5ad4c5c76885')}
-VER = sys.argv[1] if len(sys.argv) > 1 else 'V15.0'
+         'V15.0': ('out/v150-1080-film', 'ee2121d3755d3c8ca9c69a6e9cf92ea1fbe0c93d3f1d0d2a4d8f5ad4c5c76885'),
+         'V15.2': ('out/v152-1080-film', 'f2461f28acd51bfc9d4493235cc72abd4a617824107b65462ffcd616ad5671ca')}
+VER = sys.argv[1] if len(sys.argv) > 1 else 'V15.2'
 TAG = VER.lower().replace('.', '')
 SRC, SHA = Path(FILMS[VER][0]), FILMS[VER][1]
 OUT = Path(f'out/{TAG}-release')

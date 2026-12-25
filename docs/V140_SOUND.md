@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 冬风 | 1–3、24；13–23 轻垫底 | [637566](https://freesound.org/people/kyles/sounds/637566/) kyles | 冬日枯树林轻风 |
 | 湖水 | 4–6、17、19、20、22 | [568819](https://freesound.org/people/TRP/sounds/568819/) TRP | 湖边近距离小浪 |
-| 撑篙 | 4、5、19、22 | [700576](https://freesound.org/people/itinerantmonk108/sounds/700576/) itinerantmonk108 | 剑桥撑篙船，手机录，电平顶满，疑有失真；V14.1 船改推桨，仍用此条 |
+| 撑篙 | 4、5、19、22 | [700576](https://freesound.org/people/itinerantmonk108/sounds/700576/) itinerantmonk108 | 剑桥撑篙船，手机录，电平顶满，疑有失真；V14.1 船改推桨，仍用此条；V15.2 起按每桨发力调节起伏 |
 | 木船 | 4、5、22 | [234361](https://freesound.org/people/martian/sounds/234361/) martian | 香港蒲台岛木船；避开开头说话声 |
 | 晨鸟 | 4–6、10、15、16 | [466242](https://freesound.org/people/richwise/sounds/466242/) richwise | 英国乡间日出前 |
 | 喷泉 | 3、7–9、11 | [457615](https://freesound.org/people/Pfannkuchn/sounds/457615/) Pfannkuchn | 柏林童话泉 |

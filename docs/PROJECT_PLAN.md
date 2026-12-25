@@ -1,5 +1,7 @@
 # 圆明园重建总计划
 
+[V15.2 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v152) 已发布 1080p 版，重做行人与船夫动作，长廊一镜换写实材质，见[发布说明](V152_RELEASE.md)；4K 未渲。
+
 [V15.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v150) 已发布 1080p 版，海晏堂三镜换写实石材、树木与池水，见[发布说明](V150_RELEASE.md)；4K 未渲。
 
 [V14.2 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v142) 已发布 1080p 版，改了船头缆绳和廊下两人的脚，见[发布说明](V142_RELEASE.md)；4K 未渲。

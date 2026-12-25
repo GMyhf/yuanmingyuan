@@ -335,10 +335,10 @@ def dress(scene, cache):
         braid.data.materials.append(hair)
         braid.parent = root
         robe.parent = root
-        actors.append((root, second, parts, robe, data['points'], int(data['start']), braid))
+        actors.append((root, second, parts, robe, data['points'], int(data['start']), braid, data['rest']))
 
     def update(frame):
-        for root, second, parts, robe, points, start, braid in actors:
+        for root, second, parts, robe, points, start, braid, rest in actors:
             i = frame - start
             assert 0 <= i <= len(points) - 1, (frame, start, len(points))
             i0 = min(int(i), len(points) - 2)
@@ -346,7 +346,7 @@ def dress(scene, cache):
             # 三股辫贴着后背垂下，末梢随步子摆
             u = np.linspace(0, 1, 90)
             z = 1.545 - .66 * u
-            x = .020 * u ** 1.5 * math.sin(math.tau * gaits.cycle(frame, second) - 1.1)
+            x = u ** 1.5 * (gaits.braid(frame, second) if hasattr(gaits, 'braid') else .020 * math.sin(math.tau * gaits.cycle(frame, second) - 1.1))
             spine = cloth[(cloth[:, 1] < .02) & (abs(cloth[:, 0]) < .06) & (cloth[:, 2] > .8)]
             d2 = (z[:, None] - spine[None, :, 2]) ** 2 + (x[:, None] - spine[None, :, 0]) ** 2
             w = np.exp(-d2 / (2 * .02 ** 2)) + 1e-12
@@ -360,7 +360,7 @@ def dress(scene, cache):
             tube = core[:, :, None] + (thick[None, :, None] * .72)[..., None] * np.stack((np.cos(turn), np.sin(turn), np.zeros(8)), -1)
             braid.data.vertices.foreach_set('co', gaits.body(tube.reshape(-1, 3), frame, second).astype('f').ravel())
             braid.data.update()
-            robe.data.vertices.foreach_set('co', gaits.body(cloth, frame, second).astype('f').ravel())
+            robe.data.vertices.foreach_set('co', (gaits.cloth(cloth, rest, frame, second) if hasattr(gaits, 'cloth') else gaits.body(cloth, frame, second)).astype('f').ravel())
             robe.data.update()
             for o, p, role in parts:
                 if role == 'boot':

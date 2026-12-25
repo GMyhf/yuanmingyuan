@@ -5,7 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import v140_gait
+import v152_rower
+import v152_walk
 from v140_sound import AT, TOTAL
 
 SR = 48000
@@ -49,6 +50,23 @@ def lay(x, first, last, level, lead=.5, tail=.5, skip=0.):
     i = round(a * SR)
     out[:, i:i + n] = y[:, :N - i]
     return out
+
+
+def rowing(x, n, second, calm=.28):
+    """水声跟桨走：先抹平录音自身的起伏，再按 v152_rower 每桨的发力曲线涌起、回落。桨叶不出水，故不加入水声。second 同 v140_previs.aboard。"""
+    k = round(.18 * SR)
+    e = np.sqrt(np.convolve((x ** 2).mean(0), np.ones(k) / k, 'same')) + 1e-6
+    x = x / np.maximum(e, .05 * e.max()) ** .75
+    a, b = (round(v * SR) for v in AT[n])
+    load = np.interp(clock - AT[n][0] + second - .08, v152_rower.TIME, v152_rower.TABLE['load'])     # 水声比发力晚一点
+    env = calm + np.clip(load, 0, None)
+    loud = lambda y: np.sqrt((y[:, a:b] ** 2).mean() + 1e-15)
+    return x * env, loud
+
+
+def oars(x, n, level, lead, tail, skip=0., second=.5, calm=.28):
+    y, loud = rowing(lay(x, n, n, level, lead, tail, skip), n, second, calm)
+    return y * db(level) / loud(y)                # 整镜电平与原来一致
 
 
 def hall(x, seconds, wet, seed):
@@ -102,8 +120,8 @@ def main():
     out += lay(wind, 13, 23, -43, 1., 1., 3)          # 很轻的空气垫底，免得换镜时低频一下全空
     # 舟行：湖水、撑篙、木船吱呀
     out += lay(S[568819], 4, 6, -31, .6, .6) + lay(S[568819], 17, 17, -40, .5, .5, 40) + lay(S[568819], 19, 20, -36, .5, .6, 60) + lay(S[568819], 22, 22, -33, .4, .6, 90)
-    out += lay(S[700576], 4, 4, -38, .3, .2) + lay(S[700576], 5, 5, -31, .1, .2, 8) + lay(S[700576], 19, 19, -40, .3, .3, 15) + lay(S[700576], 22, 22, -39, .3, .3, 22)
-    out += lay(S[234361], 4, 5, -40, .3, .3) + lay(S[234361], 22, 22, -44, .3, .3, 12)
+    out += oars(S[700576], 4, -38, .3, .2) + oars(S[700576], 5, -31, .1, .2, 8, .3) + oars(S[700576], 19, -40, .3, .3, 15) + oars(S[700576], 22, -39, .3, .3, 22)
+    out += oars(S[234361], 4, -40, .3, .1, calm=.45) + oars(S[234361], 5, -40, .1, .3, 7, .3, .45) + oars(S[234361], 22, -44, .3, .3, 12, calm=.45)
     out += lay(S[466242], 4, 5, -38, 1., .4) + lay(S[466242], 6, 6, -32, .8, .8, 14) + lay(S[466242], 10, 10, -42, .3, .3, 30)
     # 喷泉：水声先于门冠出现，进船段前收掉
     a, b = AT[3]
@@ -122,7 +140,7 @@ def main():
     for n, clock0, level, wet in ((13, 148, -45, .5), (21, 156, -41, .3)):
         foot = np.zeros((2, N))
         for second, pan in ((False, -.22), (True, .22)):
-            for x in v140_gait.contacts(second, clock0, AT[n][1] - AT[n][0]):
+            for x in v152_walk.contacts(second, clock0, AT[n][1] - AT[n][0]):
                 if .05 < x < AT[n][1] - AT[n][0] - .15:
                     put(foot, AT[n][0] + x - .012, walk[rng.integers(len(walk))], db(level - 2 * second) * rng.uniform(.7, 1.1), pan)
         out += hall(foot, .7, wet, n)[:, :N] * (clock < AT[n][1] + .5)

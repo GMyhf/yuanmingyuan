@@ -25,11 +25,15 @@
 
 ## 当前状态
 
-V15.0 已于 2026-12-24 发布 1080p 版（标签 `cycles-v150`），见 [发布说明](docs/V150_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V15.2 已于 2026-12-25 发布 1080p 版（标签 `cycles-v152`），见 [发布说明](docs/V152_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
 V15.0 只改海晏堂第 10–12 镜，成片 `out/v150-1080-film/v150-1080p.mp4`，发布件在 Studio `out/v150-release`；`out/v150-10`（旧版水柱）、`out/v150-seq`、`out/v150-1080` 均已 `collected`，勿重启。海晏堂墙面有重合面，Studio 会渲出黑角，第 10、11 镜只用 M4 Max，见 RENDER_LOG 末尾。
+
+V15.1 只改第 13 镜，定稿 `out/v151-1080-film-2/v151-1080p.mp4`，未单独发布，并入 V15.2；`out/v151-seq`、`out/v151-1080` 均已 `collected`，勿重启。
+
+V15.2 只改人物动作（第 13、21 镜行人，第 4、5、19、22 镜船夫），成片 `out/v152-1080-film/v152-1080p.mp4`，发布件在 Studio `out/v152-release`；`out/v152-seq`、`out/v152-people`、`out/v152-1080` 均已 `collected`，勿重启。
 
 ## 历史记录
 

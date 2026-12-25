@@ -231,21 +231,6 @@ def paving(mat):
     s.bump(s.math('SUBTRACT', s.tex('concrete_wall_007', 'disp', .8), s.math('MULTIPLY', joint, .8)), .006)
 
 
-def wall(mat, foot):
-    """灰墙：雨水自墙帽下淌，墙脚返潮生苔。foot：墙脚高度。"""
-    s = Skin(mat)
-    z = s.split(s.pos)[2]
-    s.edge(.015)
-    c = s.mix(1, s.color, s.rel('worn_mossy_plasterwall', 1.5, 1.15), 'MULTIPLY')
-    c = s.mix(.7, c, s.rel('grey_plaster_02', 2.6, 1.6), 'MULTIPLY')
-    streak = s.math('MULTIPLY', s.span(s.noise((2.6, 2.6, .10), 6, .65), .48, .66), s.span(z, foot + .8, foot + 4.2, .15, 1))
-    c = s.mix(s.math('MULTIPLY', streak, .6), c, (.045, .043, .038))
-    damp = s.span(s.math('ADD', z, s.math('MULTIPLY', s.noise((.8, .8, .8)), -1.6)), foot - .9, foot + .5, 1, 0)
-    s.color = s.mix(s.math('MULTIPLY', damp, .7), c, (.050, .056, .030))
-    s.rough(.9)
-    s.bump(s.tex('worn_mossy_plasterwall', 'disp', 1.5), .012)
-
-
 def stone(mat, pool=None):
     """西洋楼石面：接在 v140_stone 之后。棱角磨圆，挑檐下有雨痕，近水处发暗生苔。"""
     s = Skin(mat)
@@ -376,8 +361,8 @@ def pane(mat):
 
 def ground(mat):
     s = Skin(mat)
-    c = s.mix(1, (.085, .088, .038), s.rel('leafy_grass', 1, 1.2), 'MULTIPLY')
-    s.color = s.mix(s.span(s.noise((.7, .7, .7), 6), .45, .65, 0, .6), c, (.090, .070, .045))
+    c = s.mix(1, (.052, .060, .024), s.rel('leafy_grass', 1, 1.2), 'MULTIPLY')
+    s.color = s.mix(s.span(s.noise((.7, .7, .7), 6), .45, .65, 0, .35), c, (.062, .050, .030))
     s.bump(s.tex('leafy_grass', 'disp'), .03)
 
 
@@ -579,23 +564,61 @@ def breeze(scene):
     return update
 
 
+def breeze13(scene):
+    """廊外草木轻风。树和灌木按离地高度摆，根部不动；草丛各自绕根倾斜，风自左向右掠过，前后错开。"""
+    rows, wind = {}, np.array((.35, .94, 0))
+    for o in scene.objects:
+        if o.type == 'MESH' and not o.hide_render and o.name.startswith(('V1331 broad', 'V1331 conifer', 'V150 shrub')) and o.data.name not in rows:
+            p = np.empty(len(o.data.vertices) * 3, 'f')
+            o.data.vertices.foreach_get('co', p)
+            p, m = p.reshape(-1, 3), np.array(o.matrix_world)
+            w = p @ m[:3, :3].T + m[:3, 3]
+            tall = np.clip((w[:, 2] - w[:, 2].min()) / 10, 0, 1)
+            back = np.linalg.inv(m[:3, :3])
+            amp = (.075 if o.name.startswith('V1331') else .16) * tall ** (1.6 if o.name.startswith('V1331') else 1.2)
+            rows[o.data.name] = (o.data, p, w - m[:3, 3], amp, (back @ wind).astype('f'), (back @ np.array((-.94, .35, 0))).astype('f'))
+    grass = [o for o in scene.objects if o.name.startswith('V150 grass')]
+    turn = np.array([o.rotation_euler[2] for o in grass])
+    at = np.array([o.location[:2] for o in grass])
+    own = np.random.default_rng(1513).uniform(0, math.tau, len(grass))
+    size = np.random.default_rng(1514).uniform(.6, 1.3, len(grass))
+    print('BREEZE', [(k, len(v[1])) for k, v in rows.items()], 'grass', len(grass), '指纹', hex(__import__('zlib').crc32(np.round(np.c_[at, turn], 4).astype('f4').tobytes())), flush=True)
+
+    def update(t):
+        gust = .65 + .35 * math.sin(t * .8)
+        for me, p, w, amp, a, b in rows.values():
+            x, y, z = w[:, 0], w[:, 1], w[:, 2]
+            far = amp * gust * (.35 + np.sin(t * 1.6 - y * .30 + x * .2) + .35 * np.sin(t * 4.3 - y * 1.7 + z * 1.3))
+            cross = amp * gust * .5 * np.sin(t * 2.1 + x * .5 + z * .4)
+            me.vertices.foreach_set('co', (p + far[:, None] * a + cross[:, None] * b).astype('f').ravel())
+            me.update()
+        lean = np.radians(size * (1.6 + 2.6 * np.sin(t * 1.7 - at @ wind[:2] * .55 + own * .12) + .9 * np.sin(t * 4.6 + own)) * (.6 + .4 * math.sin(t * .8 - .4)))
+        ax, ay = -wind[1] * lean, wind[0] * lean                   # 绕水平轴倾向下风，再换到各丛自身的朝向
+        rx, ry = np.cos(turn) * ax + np.sin(turn) * ay, -np.sin(turn) * ax + np.cos(turn) * ay
+        for o, i, j in zip(grass, rx.tolist(), ry.tolist()):
+            o.rotation_euler[0], o.rotation_euler[1] = i, j
+    return update
+
+
 def lawn13(scene, rng):
     """左侧草地：在镜头看得见的泥地上逐丛种草。"""
-    cam, dg = scene.camera, bpy.context.evaluated_depsgraph_get()
-    tr, br, bl, tl = cam.data.view_frame(scene=scene)
-    q, eye = cam.matrix_world.to_3x3(), cam.matrix_world.translation
-    hits = []
-    for u in np.linspace(-.05, 1.05, 160):
-        for w in np.linspace(.55, .85, 60):
-            d = (q @ (tl + (tr - tl) * u + (bl - tl) * w)).normalized()
-            o = eye.copy()
-            for _ in range(6):
-                ok, at, _n, _i, ob, _m = scene.ray_cast(dg, o, d)
-                if not ok or not ob.name.startswith('V140'):
-                    break
-                o = at + d * .01
-            if ok and ob.name.startswith('Garden.0') and ob.data.materials[0].get('family') == 'ground':
-                hits.append(at[:])
+    cam, hits = scene.camera, []
+    for f in (0, 84, 167):                                          # 取首、中、尾三帧合起来的范围：草的分布不能随起渲的帧号变
+        previs.aim_camera(13, scene, f, None)
+        dg = bpy.context.evaluated_depsgraph_get()
+        tr, br, bl, tl = cam.data.view_frame(scene=scene)
+        q, eye = cam.matrix_world.to_3x3(), cam.matrix_world.translation.copy()
+        for u in np.linspace(-.05, 1.05, 110):
+            for w in np.linspace(.55, .85, 40):
+                d = (q @ (tl + (tr - tl) * u + (bl - tl) * w)).normalized()
+                o = eye.copy()
+                for _ in range(6):
+                    ok, at, _n, _i, ob, _m = scene.ray_cast(dg, o, d)
+                    if not ok or not ob.name.startswith('V140'):
+                        break
+                    o = at + d * .01
+                if ok and ob.name.startswith('Garden.0') and ob.data.materials[0].get('family') == 'ground':
+                    hits.append(at[:])
     h = np.array(hits)
     lo, hi = h.min(0) - (3, 1.5, 0), h.max(0) + (3, 1.5, 0)
     print('LAWN', len(h), lo.round(1), hi.round(1), flush=True)
@@ -603,11 +626,12 @@ def lawn13(scene, rng):
     flowers = asset('dandelion_01', 'LOD1')
     base, count = np.median(h[:, 2]), 0
     for x, y in rng.uniform(lo[:2], hi[:2], (int(min(26000, np.prod(hi[:2] - lo[:2]) * 26)), 2)):
+        pick, rare, flower, big, turn = rng.random(5)                # 先抽好随机数，落空的点不影响后面
         ok, at, _n, _i, ob, _m = scene.ray_cast(dg, Vector((x, y, base + .6)), Vector((0, 0, -1)))
         if not ok or not ob.name.startswith('Garden.0') or ob.data.materials[0].get('family') != 'ground':
             continue
-        row, size = kinds[int(rng.integers(len(kinds)))] if rng.random() > .01 else (flowers[int(rng.integers(len(flowers)))], .8)
-        plant(scene, row, at - Vector((0, 0, .015)), size * rng.uniform(.6, 1.25), rng.uniform(0, math.tau), 'V150 grass')
+        row, size = kinds[int(pick * len(kinds))] if rare > .01 else (flowers[int(flower * len(flowers))], .8)
+        plant(scene, row, at - Vector((0, 0, .015)), size * (.6 + .65 * big), turn * math.tau, 'V150 grass')
         count += 1
     print('GRASS', count, flush=True)
 
@@ -625,6 +649,127 @@ def shrubs13(scene, rng):
     print('SHRUBS', n, flush=True)
 
 
+def plaster13(mat, foot, top):
+    """廊外灰墙，离镜头约五十米，一个像素近两厘米：只留成片深浅、墙帽下的雨痕和墙脚返潮，贴图用缩小版以免闪。"""
+    s = Skin(mat)
+    z = s.split(s.pos)[2]
+    old = set(s.t.nodes)
+    c = s.mix(.55, s.color, s.rel('grey_plaster_02', 2.6, 1.2), 'MULTIPLY')
+    for x in set(s.t.nodes) - old:
+        if x.type == 'TEX_IMAGE':
+            x.image = coarse('V151 far plaster', 'grey_plaster_02', .04, 2.6)
+    c = s.mix(1, c, s.mix(s.span(s.noise((.22, .22, .30), 4), .34, .66), (1.02, 1.01, 1.0), (1.42, 1.38, 1.30)), 'MULTIPLY')      # 历次粉刷新旧不一
+    streak = s.math('MULTIPLY', s.span(s.noise((1.7, 1.7, .07), 4, .6), .52, .74), s.span(z, top - 3.4, top - .1, 0, 1))
+    c = s.mix(s.math('MULTIPLY', streak, .42), c, (.060, .056, .048))
+    damp = s.span(s.math('ADD', z, s.math('MULTIPLY', s.noise((.5, .5, .5), 4), -1.1)), foot - .6, foot + .7, 1, 0)
+    s.color = s.mix(s.math('MULTIPLY', damp, .55), c, (.070, .070, .046))
+    s.rough(.92)
+
+
+def plinth13(mat):
+    """柱础：青白石，面上有錾痕，常年蹭磨处发亮，贴地一圈积土。"""
+    s = Skin(mat)
+    z = s.split(s.pos)[2]
+    s.edge(.012)
+    c = s.mix(1, (.30, .295, .27), s.rel('coral_fort_wall_01', .35, .9), 'MULTIPLY')
+    c = s.mix(s.span(s.noise((7, 7, 7), 6, .7), .46, .66, 0, .55), c, (.15, .14, .115))
+    vein = s.span(s.math('ABSOLUTE', s.math('SUBTRACT', s.noise((5, 5, 2.4), 3), .5)), .0, .022, 1, 0)
+    c = s.mix(s.math('MULTIPLY', vein, .4), c, (.45, .44, .41))
+    soil = s.span(s.math('ADD', z, s.math('MULTIPLY', s.noise((11, 11, 11), 4), -.10)), -1.45, -1.33, 1, 0)
+    s.color = s.mix(s.math('MULTIPLY', soil, .8), c, (.075, .062, .043))
+    s.rough(s.span(s.noise((6, 6, 6), 4), .35, .65, .48, .85))
+    s.bump(s.math('ADD', s.tex('coral_fort_wall_01', 'disp', .35), s.math('MULTIPLY', s.noise((150, 150, 14), 2), .30)), .006)
+
+
+def handled13(mat, bench):
+    """接在 lacquer 之后。朱漆压去橙味；柱脚磕碰露出灰色地仗，柱身有顺木纹的细裂；凳面久坐磨亮，露出木色。"""
+    s = Skin(mat)
+    x, y, z = s.split(s.pos)
+    up = s.split(s.geo.outputs['Normal'])[2]
+    r = s.bs.inputs['Roughness'].links[0].from_socket
+    c = s.mix(1, s.color, s.mix(s.span(s.noise((1.1, 1.1, .5), 5), .35, .65), (.60, .66, .74), (.92, .98, 1.05)), 'MULTIPLY')
+    if bench:
+        seat = s.span(up, .7, .95)
+        grain = s.noise((2.2, 46, 46), 5, .65)
+        rub = s.math('MULTIPLY', seat, s.span(s.math('ADD', s.noise((1.3, 3.2, 1), 5), s.math('MULTIPLY', grain, .35)), .58, .78))
+        c = s.mix(s.math('MULTIPLY', rub, .80), c, s.mix(s.span(grain, .35, .65), (.105, .062, .038), (.215, .145, .092)))
+        gap = s.math('MULTIPLY', seat, s.span(s.math('ABSOLUTE', s.math('SUBTRACT', s.math('FRACT', s.math('DIVIDE', y, .115)), .5)), .47, .495))
+        c = s.mix(s.math('MULTIPLY', gap, .85), c, (.018, .010, .007))
+        r = s.mix(rub, r, s.span(grain, .3, .7, .24, .42))
+        s.bump(s.math('SUBTRACT', s.math('MULTIPLY', grain, .35), gap), .003)
+    else:
+        low = s.span(z, -.55, -1.25)
+        chip = s.math('MULTIPLY', low, s.span(s.noise((13, 13, 9), 6, .7), .60, .635))
+        crack = s.math('MULTIPLY', s.span(s.math('ABSOLUTE', s.math('SUBTRACT', s.noise((24, 24, .55), 3), .5)), .0, .010, 1, 0), s.span(s.noise((1.6, 1.6, .8), 2), .48, .60))
+        c = s.mix(s.math('MULTIPLY', low, .35), c, (.060, .034, .024))
+        c = s.mix(s.math('MULTIPLY', crack, .75), c, (.020, .010, .008))
+        c = s.mix(chip, c, (.235, .205, .165))
+        r = s.mix(chip, r, (.9, .9, .9))
+        s.bump(s.math('SUBTRACT', 0., s.math('MAXIMUM', chip, crack)), .004)
+    s.color = c
+    s.rough(r)
+
+
+def silk13(mat):
+    """灯笼：绢面透光、不反亮，日晒褪色，近骨处略深。"""
+    s = Skin(mat)
+    z = s.split(s.pos)[2]
+    fade = s.span(s.noise((9, 9, 5), 5), .32, .68)
+    c = s.mix(fade, (.135, .020, .014), (.215, .046, .030))
+    c = s.mix(s.math('MULTIPLY', s.span(z, .56, .72), .35), c, (.25, .092, .062))
+    s.color = c
+    s.rough(.9)
+    s.bs.inputs['Specular IOR Level'].default_value = .12
+    s.bump(s.noise((38, 38, 9), 4), .004)
+    thin, mx = s.node('BsdfTranslucent'), s.node('MixShader')
+    s.put(thin.inputs[0], s.mix(1, c, (1.55, 1.3, 1.2), 'MULTIPLY'))
+    mx.inputs[0].default_value = .42
+    out = s.bs.outputs[0].links[0].to_socket
+    s.put(mx.inputs[1], s.bs.outputs[0])
+    s.put(mx.inputs[2], thin.outputs[0])
+    s.put(out, mx.outputs[0])
+
+
+def cloth13(mat):
+    """袍服：按布料静止坐标取纹，走动时不游移。腰下顺垂的细褶、袖背的横褶、褪色和下摆浮土。"""
+    s = Skin(mat)
+    rest = s.node('Attribute', attribute_name='rest').outputs['Vector']
+    z = s.split(rest)[2]
+    skirt = s.span(z, 1.02, .86)
+    c = s.mix(1, s.color, s.mix(s.span(s.noise((4, 4, 1.6), 5, at=rest), .33, .67), (.80, .82, .86), (1.55, 1.48, 1.38)), 'MULTIPLY')
+    dust = s.math('MULTIPLY', s.span(z, .52, .12), s.span(s.noise((10, 10, 6), 5, at=rest), .30, .66, .25, 1))
+    s.color = s.mix(s.math('MULTIPLY', dust, .42), c, (.170, .140, .100))
+    s.rough(s.span(s.noise((7, 7, 3), 4, at=rest), .35, .65, .46, .68))
+    s.bs.inputs['Sheen Weight'].default_value, s.bs.inputs['Sheen Roughness'].default_value = .38, .35
+    s.bump(s.mix(skirt, s.noise((8, 8, 19), 3, .5, rest), s.noise((21, 21, 1.6), 3, .5, rest)), .020)
+
+
+def leaves13(scene, rng):
+    """廊下凳脚边几片落叶（艺术处理）。"""
+    mat = bpy.data.materials.new('V151 leaf')
+    mat.use_nodes = True
+    s = Skin(mat)
+    s.color = s.mix(s.span(s.noise((6, 6, 6), 3), .35, .65), (.16, .085, .030), (.30, .19, .065))
+    s.rough(.75)
+    v, f, k = [], [], 0
+    for x in rng.uniform(-44, -15.5, 64):
+        side = rng.choice((-1, 1))
+        at = np.array((x, side * (.86 - abs(rng.normal(0, .13))), -1.352))
+        long, wide, turn, curl = rng.uniform(.030, .052), rng.uniform(.012, .020), rng.uniform(0, math.tau), rng.uniform(.001, .006)
+        u = np.linspace(-1, 1, 7)
+        w = wide * np.sqrt(np.clip(1 - np.abs(u) ** 2.2, 0, 1)) + .0008
+        rows = np.stack([np.stack((u * long, w * e, .003 + curl * (u ** 2 + .8 * e * e)), 1) for e in (-1, 0, 1)], 1).reshape(-1, 3)
+        q = np.array(((math.cos(turn), -math.sin(turn), 0), (math.sin(turn), math.cos(turn), 0), (0, 0, 1)))
+        v.append(rows @ q.T + at)
+        f += [(k + i * 3 + j, k + i * 3 + 3 + j, k + i * 3 + 4 + j, k + i * 3 + 1 + j) for i in range(6) for j in (0, 1)]
+        k += 21
+    me = bpy.data.meshes.new('V151 leaves')
+    me.from_pydata(np.concatenate(v).tolist(), [], f)
+    me.materials.append(mat)
+    me.shade_smooth()
+    scene.collection.objects.link(bpy.data.objects.new('V151 leaves', me))
+
+
 def dress(n, scene):
     """目检选定的物体才改；名称来自 scenes/8.blend 与 13.blend。"""
     mat = lambda k: scene.objects[f'Garden.{k:03}'].data.materials[0]
@@ -640,16 +785,20 @@ def dress(n, scene):
         else:
             for k, along in ((63, 'z'), (66, 'x')):
                 lacquer(mat(k), along)
+                handled13(mat(k), k == 66)
             for m in {mat(64), bpy.data.materials['Mineral blue']}:
                 painted(m)
             for k in (65, 74):
                 paving(mat(k))
             for k in (34, 77):
-                wall(mat(k), -1.65)
+                plaster13(mat(k), -1.65, 2.0)
             for k in (35, 78):
                 glaze(mat(k), False)
-            stone(mat(61))
+            plinth13(mat(61))
             ground(mat(3))
+            silk13(bpy.data.materials['Silk lantern'])
+            for k in ('V14 robe 0', 'V14 robe 1'):
+                cloth13(bpy.data.materials[k])
     if 'plants' not in OFF:
         rng = np.random.default_rng(1510 if n in HAIYAN else 1500 + n)
         for m in list(bpy.data.materials):
@@ -661,13 +810,15 @@ def dress(n, scene):
         else:
             shrubs13(scene, rng)
             lawn13(scene, rng)
+            leaves13(scene, rng)
     if 'sky' not in OFF:
         heavens(scene, n)
     if n == 10:                                  # 全景没有第 11 镜的暖补光，阳光略调暖调强，方向不变
         sun = next(o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN').data
         sun.energy, sun.color = sun.energy * 1.15, (1, .81, .59)
     if n == 13:                                  # 廊下日影拉开反差，方向不变
-        next(o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN').data.energy *= 1.6
+        next(o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN').data.energy *= 1.75
+        scene.cycles.sample_clamp_indirect = 4   # 近处虚焦的凳面上有零星火点
 
 
 def main():
@@ -680,11 +831,16 @@ def main():
         previs.fountains = fountains
 
     def setup(n, scene):
+        if n == 13 and 'walk' not in OFF:        # 两位行人改用真人慢走的动作捕捉，袍子随身体重新解算
+            import v140_robe
+            import v152_walk
+            previs.v140_gait = v140_robe.gaits = v152_walk
+            os.environ.setdefault('V140_ROBE', 'out/v152/robe')
         updates = old(n, scene)
         assert n in SKY, '只做第 10–13 镜'
         base = previs.still.SHOTS[n][0] if n not in previs.SAMPLE else None
         eye = (previs.place(base, previs.CASES[base, n]['eye']), previs.place(base, previs.CASES[base, n]['aim'])) if base else None
-        previs.pose(n, scene, updates, 0 if sys.argv[5] == '--queue' else int(sys.argv[5]), eye)      # 先摆好机位，种草要看镜头
+        previs.pose(n, scene, updates, 0 if n == 13 or sys.argv[5] == '--queue' else int(sys.argv[5]), eye)      # 先摆好机位；第 13 镜种草要看镜头，固定用首帧，分段渲才一致
         scene.render.resolution_x, scene.render.resolution_y = 1920, 1080
         bpy.context.view_layer.update()
         dress(n, scene)
@@ -692,7 +848,7 @@ def main():
             if o.type == 'LIGHT':
                 print('LIGHT', o.name, o.data.type, round(o.data.energy, 2), [round(c, 2) for c in o.data.color], [round(math.degrees(a)) for a in o.rotation_euler], o.hide_render, flush=True)
         print('VIEW', scene.view_settings.look, round(scene.view_settings.exposure, 2), flush=True)
-        return [*updates, tick, *([breeze(scene)] if n in HAIYAN and 'plants' not in OFF else [])]
+        return [*updates, tick, *([(breeze if n in HAIYAN else breeze13)(scene)] if 'plants' not in OFF else [])]
     previs.setup = setup
     previs.main()
 

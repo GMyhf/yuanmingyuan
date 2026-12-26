@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else 'out/v150')
 SKIES = 'kloofendal_48d_partly_cloudy_puresky qwantani_late_afternoon_puresky kloppenheim_06_puresky qwantani_dusk_2_puresky'.split()
-SKINS = 'peeling_painted_wall wood_peeling_paint_weathered red_plaster_weathered worn_mossy_plasterwall concrete_wall_007 grey_plaster_02 leafy_grass coral_fort_wall_01'.split()
+SKINS = 'peeling_painted_wall wood_peeling_paint_weathered red_plaster_weathered worn_mossy_plasterwall concrete_wall_007 grey_plaster_02 leafy_grass coral_fort_wall_01 rosewood_veneer1 rough_linen'.split()
 MODELS = dict(tree_small_02='2k', jacaranda_tree='2k', searsia_burchellii='2k', grass_medium_01='1k', grass_medium_02='1k',
               boulder_01='2k', rock_moss_set_01='2k', dandelion_01='1k')
 

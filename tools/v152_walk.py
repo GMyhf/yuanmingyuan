@@ -5,17 +5,51 @@ import math
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
-from v140_gait import BALL, HEEL, STAND, TIP, ease
+from v140_gait import BALL, HEEL, STAND, TIP
 
-DATA = {k: v for k, v in np.load(Path(__file__).with_name('v152_walk.npz')).items()}
+STRIDE, SWAY = .92, .55                            # V15.3：步幅、左右摇摆相对动作表收小；落脚时刻不变
+DATA = {k: v.copy() for k, v in np.load(Path(__file__).with_name('v152_walk.npz')).items()}
 FIRST = int(DATA['first'])
+
+
+def hann(x, n):
+    k = np.hanning(2 * n + 3)[1:-1]
+    return np.convolve(np.pad(x, n, 'edge'), k / k.sum(), 'valid')
+
+
+for _i in '01':
+    DATA['speed' + _i] = DATA['speed' + _i] * STRIDE
+    DATA['steps' + _i][:, 3] *= STRIDE
+    DATA['hip' + _i][:, 1] = hann(DATA['hip' + _i][:, 1], 3) * STRIDE
+    DATA['hip' + _i][:, 0] *= SWAY
+    for _j in np.ndindex(5, 3):                    # 片段拼接处的小顿挫
+        DATA['rot' + _i][(slice(None), *_j)] = hann(DATA['rot' + _i][(slice(None), *_j)], 4)
 HIP, ANKLE, KNEE, HALF = .86, .075, .455, .075                     # 静止时胯、踝、膝的高度和半胯宽
-PITCH = ((0, .28), (.10, 0), (.30, 0), (.48, -.40), (.61, -1.12), (.70, -1.05), (.90, .16), (1, .28))      # 脚跟着地、放平、提踵、脚尖离地
-CURL = ((0, 0), (.30, 0), (.48, .40), (.61, .62), (.74, .12), (.86, 0), (1, 0))                           # 前掌弯折，蹬地末段改以脚尖为支点
+PITCH = ((0, .28), (.09, .02), (.16, 0), (.33, 0), (.48, -.31), (.56, -.62), (.62, -.86), (.68, -.90), (.80, -.36), (.90, .12), (1, .28))      # 脚跟着地、放平、提踵、脚尖离地
+CURL = ((0, 0), (.33, 0), (.48, .29), (.56, .47), (.62, .50), (.70, .18), (.78, 0), (1, 0))                                                # 前掌弯折，蹬地末段改以脚尖为支点
 KNOTS = np.array((.86, 1.03, 1.25, 1.44, 1.54))                    # 骨盆、腰、胸、颈、头
 GAIN = np.array((1., 1., 1., 1., 1.))
 LINE = np.linspace(.0, 1.9, 96)                                    # 躯干中线的取样高度
 GLANCE = {True: ((205, 222, 262, 284), .42)}                       # 矮个中途侧头看同伴：起、到位、回、复原，弧度（正为向左）。艺术处理
+
+
+@lru_cache(8)
+def curve(keys):
+    """保单调的三次曲线：转折处不停顿（v140_gait.ease 每个关键点都会停一下，提踵看着一顿一顿）。"""
+    x, y = np.array(keys).T
+    h, d = np.diff(x), np.diff(y) / np.diff(x)
+    m = np.zeros(len(x))
+    same = d[1:] * d[:-1] > 0
+    w1, w2 = 2 * h[1:] + h[:-1], h[1:] + 2 * h[:-1]
+    m[1:-1][same] = (w1 + w2)[same] / (w1[same] / d[:-1][same] + w2[same] / d[1:][same])
+    u = np.linspace(0, 1, 1001)
+    i = np.clip(np.searchsorted(x, u, 'right') - 1, 0, len(h) - 1)
+    t = (u - x[i]) / h[i]
+    return u, y[i] * (1 + 2 * t) * (1 - t) ** 2 + m[i] * h[i] * t * (1 - t) ** 2 + y[i + 1] * t * t * (3 - 2 * t) + m[i + 1] * h[i] * t * t * (t - 1)
+
+
+def ease(keys, u):
+    return float(np.interp(u, *curve(keys)))
 
 
 def matrix(v):
@@ -49,7 +83,7 @@ def feet(frame, second):
             u = STAND * (frame - a) / (off - a)
         else:
             q = (frame - off) / (b - off)
-            u, e = STAND + (1 - STAND) * q, (q * q * (3 - 2 * q)) ** .82
+            u, e = STAND + (1 - STAND) * q, (q * q * (3 - 2 * q)) ** .92
             y, x = y + (y1 - y) * e, x + (x1 - x) * e
         out[side] = y - speed(second) * (frame - FIRST) / 24, x, u
     return out
@@ -91,21 +125,27 @@ def heel(side, frame, second):
     return foot(np.array(((side * HALF, 0., ANKLE),)), side, (side * HALF, 0, ANKLE), frame, second)[0]
 
 
+@lru_cache(2)
+def height(second):
+    """骨盆高度表（每半帧）：两腿够得着的上限，先取前后 3 帧的最低，再平滑，始终不高过上限。
+    V15.2 逐帧硬限高，脚一落地身体就在一两帧里沉下又弹起三四厘米，看着像跳着走。"""
+    f = FIRST + np.arange(2 * len(DATA[f'hip{int(second)}']) - 1) / 2
+    reach, top = (HIP - ANKLE) * .998, np.full(len(f), 9.)
+    for i, t in enumerate(f):
+        hip, r = row('hip', t, second), matrix(row('rot', t, second)[0])
+        for side in (-1, 1):
+            o, a = r @ np.array((side * HALF, 0, 0)), heel(side, t, second)
+            flat = min(reach ** 2 - .0004, float(((hip[:2] + o[:2] - a[:2]) ** 2).sum()))
+            top[i] = min(top[i], a[2] + math.sqrt(reach ** 2 - flat) - o[2])
+    low = np.pad(top, 6, 'edge')
+    return f, hann(np.array([low[i:i + 13].min() for i in range(len(f))]), 9)
+
+
 @lru_cache(4096)
 def pelvis(frame, second):
-    """骨盆中心：左右、前后取捕捉值；高度取捕捉起伏，但不让支撑腿被拉长。"""
-    x, y, z = row('hip', frame, second)
-    c = np.array((x, y, HIP - .016 + .85 * z))
-    r = matrix(row('rot', frame, second)[0])
-    reach = (HIP - ANKLE) * .998
-    for _ in range(3):
-        for side in (-1, 1):
-            h, a = c + r @ np.array((side * HALF, 0, 0)), heel(side, frame, second)
-            flat = min(reach ** 2 - .0004, float(((h - a)[:2] ** 2).sum()))
-            top = a[2] + math.sqrt(reach ** 2 - flat)
-            over = h[2] - top
-            c[2] -= .5 * (over + math.sqrt(over * over + 1.6e-5))  # 平滑取小，免得膝盖忽然锁直
-    return c, r
+    """骨盆中心：左右、前后取捕捉值，高度取 height。"""
+    x, y, _ = row('hip', frame, second)
+    return np.array((x, y, np.interp(frame, *height(bool(second))))), matrix(row('rot', frame, second)[0])
 
 
 def leg(p, side, ankle, frame, second):
@@ -242,4 +282,4 @@ if __name__ == '__main__':                       # 自检
         z = np.array([pelvis(float(f), second)[0] for f in fr])
         pts = np.random.default_rng(1).uniform((-.25, -.2, .1), (.25, .25, 1.7), (500, 3))
         print('   骨盆高 %.3f–%.3f 左右 ±%.3f 逐帧最大变 %.4f' % (z[:, 2].min(), z[:, 2].max(), np.ptp(z[:, 0]) / 2, 2 * abs(np.diff(z, axis=0)).max()), '互逆误差 %.1e' % abs(loosen(cloth(pts, pts, 200, second), pts, 200, second) - pts).max(),
-              '辫梢 ±%.3f' % (np.ptp(_braid(second)) / 2), '步速 %.2f' % speed(second), '着地', contacts(second, 148, 7).round(2))
+              '竖直 速度峰 %.0f cm/s 加速度峰 %.1f m/s²' % (4800 * abs(np.diff(z[:, 2])).max(), 2304 * abs(np.diff(z[:, 2], 2)).max()), '辫梢 ±%.3f' % (np.ptp(_braid(second)) / 2), '步速 %.2f' % speed(second), '着地', contacts(second, 148, 7).round(2))

@@ -25,7 +25,7 @@
 
 ## 当前状态
 
-V15.2 已于 2026-12-25 发布 1080p 版（标签 `cycles-v152`），见 [发布说明](docs/V152_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V16.0 已于 2026-12-26 发布 1080p 版（标签 `cycles-v160`），见 [发布说明](docs/V160_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
@@ -34,6 +34,10 @@ V15.0 只改海晏堂第 10–12 镜，成片 `out/v150-1080-film/v150-1080p.mp4
 V15.1 只改第 13 镜，定稿 `out/v151-1080-film-2/v151-1080p.mp4`，未单独发布，并入 V15.2；`out/v151-seq`、`out/v151-1080` 均已 `collected`，勿重启。
 
 V15.2 只改人物动作（第 13、21 镜行人，第 4、5、19、22 镜船夫），成片 `out/v152-1080-film/v152-1080p.mp4`，发布件在 Studio `out/v152-release`；`out/v152-seq`、`out/v152-people`、`out/v152-1080` 均已 `collected`，勿重启。
+
+V15.3 改镜头衔接、字卡、片尾，第 5、22 镜调色（B 档），第 13、21 镜换新步态重渲，全片 135 秒。成片 `out/v153-film-3/v153-1080p.mp4`，未单独发布，并入 V16.0；前两版 `out/v153-film`、`-film-2` 保留。`out/v153-walk`、`out/v153-1080` 均已 `collected`，勿重启。
+
+V16.0 按 V15.3 挑出的毛病改剪辑、混音和第 4、5、6、11、16–20、22、23 镜的模型，并把园中一日统一为盛夏晴天，见 RENDER_LOG 末尾。成片 `out/v160-film-3/v160-1080p.mp4`（131.25 秒、3150 帧），发布件在 Studio `out/v160-release`；前两版 `out/v160-film-1`、`-film-2` 保留。`out/v160-1080` 已 `collected`，`out/v160-1080-05`、`out/v160-1080-11` 已完成，勿重启。没有待渲染任务。
 
 ## 历史记录
 

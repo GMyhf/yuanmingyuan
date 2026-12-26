@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V15.2 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v152)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v152/yuanmingyuan-v152-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v152/SHA256SUMS.txt) · [发布说明](docs/V152_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V15.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v150) —— 24 镜、132.5 秒、2.39:1、24fps，实录环境声，无解说；重做行人与船夫动作，长廊一镜换写实材质，暂无 4K 版。
+**[V16.0 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v160)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v160/yuanmingyuan-v160-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v160/SHA256SUMS.txt) · [发布说明](docs/V160_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V15.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v152) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；园中一日改为盛夏晴天，重做游船、柳树与镜头衔接，暂无 4K 版。
 
 **[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 

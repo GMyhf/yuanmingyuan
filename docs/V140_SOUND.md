@@ -4,8 +4,8 @@
 
 | 用处 | 镜头 | 编号与作者 | 说明 |
 |---|---|---|---|
-| 冬风 | 1–3、24；13–23 轻垫底 | [637566](https://freesound.org/people/kyles/sounds/637566/) kyles | 冬日枯树林轻风 |
-| 湖水 | 4–6、17、19、20、22 | [568819](https://freesound.org/people/TRP/sounds/568819/) TRP | 湖边近距离小浪 |
+| 冬风 | 1–3、24；4–6、10–23 滤成枝叶轻响垫底 | [637566](https://freesound.org/people/kyles/sounds/637566/) kyles | 冬日枯树林轻风；V16.0 起园中只用滤去低沉呼啸后的部分 |
+| 湖水 | 4–6、17、19、20、22 | [568819](https://freesound.org/people/TRP/sounds/568819/) TRP | 湖边近距离小浪；V16.0 起压平每 1.7 秒一阵的涌浪 |
 | 撑篙 | 4、5、19、22 | [700576](https://freesound.org/people/itinerantmonk108/sounds/700576/) itinerantmonk108 | 剑桥撑篙船，手机录，电平顶满，疑有失真；V14.1 船改推桨，仍用此条；V15.2 起按每桨发力调节起伏 |
 | 木船 | 4、5、22 | [234361](https://freesound.org/people/martian/sounds/234361/) martian | 香港蒲台岛木船；避开开头说话声 |
 | 晨鸟 | 4–6、10、15、16 | [466242](https://freesound.org/people/richwise/sounds/466242/) richwise | 英国乡间日出前 |
@@ -13,11 +13,11 @@
 | 喷泉 | 11、12 | [863058](https://freesound.org/people/bassimat/sounds/863058/) bassimat | 水落石盆近录 |
 | 喷泉 | 9、10 | [460559](https://freesound.org/people/nickmaysoundmusic/sounds/460559/) nickmaysoundmusic | 庭院喷泉 |
 | 脚步 | 13、21 | [205817](https://freesound.org/people/Yuval/sounds/205817/) Yuval | 皮鞋走路面，切成单步后按两人步频重排；V14.1 滤去鞋跟脆响、放轻，近布鞋，并对齐步态触地时刻 |
-| 蝉 | 13–16 | [451015](https://freesound.org/people/EduFigueres/sounds/451015/) EduFigueres | 北京天坛公园，只取开头无人声段 |
+| 蝉 | 10–17 | [451015](https://freesound.org/people/EduFigueres/sounds/451015/) EduFigueres | 北京天坛公园，只取开头无人声段 |
 | 窗边 | 15、16 | [717439](https://freesound.org/people/TRP/sounds/717439/) TRP | 多伦多清晨开窗，滤去车流低频 |
 | 归鸟 | 17、18 | [353432](https://freesound.org/people/Dave_Girtsman/sounds/353432/) Dave_Girtsman | 乌鸦群 |
 | 蟋蟀 | 20、21、23 | [139950](https://freesound.org/people/nikitralala/sounds/139950/) nikitralala | 北京录 |
-| 夜虫 | 20–23 | [857163](https://freesound.org/people/Goldenboy76/sounds/857163/) Goldenboy76 | 安静夜间虫声 |
+| 夜虫 | 19–23 | [857163](https://freesound.org/people/Goldenboy76/sounds/857163/) Goldenboy76 | 安静夜间虫声 |
 | 远钟 | 1、17、20、23、24 | [668647](https://freesound.org/people/tec_studio/sounds/668647/) tec_studio | 1532 年铸日本铜钟，录于旧金山 |
 
 声音为氛围设计，不是圆明园声景考证：钟为日本钟，晨鸟、喷泉等多录于国外，鸟种和器物未按圆明园核对。

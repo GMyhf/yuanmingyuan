@@ -23,7 +23,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 4. **试一帧**：新改过的镜头先出首、尾帧，看过再整镜渲；第一次派给 Mac mini 的镜头，先在它上面单渲一帧，看用时和内存。
 5. **开渲**：`nohup nice python3 -u tools/mac_farm.py run <目录> > <目录>/queue.log 2>&1 &`。核对四台都出了首帧，再报预计完工时间。它每 60 秒收帧，收齐生成 `collected`；报“未齐”时查 `log/`，修好后重新 `run` 会接着补。
 6. **让出**：某台要用显卡，就在目录里建 `pause-studio`、`pause-max`、`pause-mini1` 或 `pause-mini2`，那台渲完手上一帧即停；删掉恢复。
-7. **收齐后**：逐镜核验缺帧、重复帧、尺寸、闪点，多台分渲的镜头另查交界处颜色；然后在 Studio 合成并检查。成片不传回 A5。
+7. **收齐后**：逐镜核验缺帧、重复帧、尺寸、闪点，并查整幅亮度有没有持续跳变（Studio `out/v170-1080-day2/chk/step.py`；长时间连渲的进程出过漏日光的坏帧），多台分渲的镜头另查交界处颜色；然后在 Studio 合成并检查。成片不传回 A5。
 
 - **速度参考**（1080p、128 采样，每帧）：M4 Max 第 3 镜约 23 秒、第 5 镜 13 秒；Studio 第 5 镜约 32 秒、第 13 镜 79 秒；Mac mini 第 16 镜约 190 秒。两台 Mac mini 合起来大约只缩短一成工期，不必为等它们推迟开渲。
 - **Mac mini 能渲哪些**：第 16 镜已实测；第 15 镜场景相近，未测。其余场景大，16 GB 不够稳妥，不派。
@@ -43,7 +43,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 
 ## 当前状态
 
-V16.0 已于 2026-12-26 发布 1080p 版（标签 `cycles-v160`），见 [发布说明](docs/V160_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V17.0 已于 2026-12-27 发布 1080p 版（标签 `cycles-v170`），见 [发布说明](docs/V170_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
@@ -57,7 +57,7 @@ V15.3 改镜头衔接、字卡、片尾，第 5、22 镜调色（B 档），第 
 
 V16.0 按 V15.3 挑出的毛病改剪辑、混音和第 4、5、6、11、16–20、22、23 镜的模型，并把园中一日统一为盛夏晴天，见 RENDER_LOG 末尾。成片 `out/v160-film-3/v160-1080p.mp4`（131.25 秒、3150 帧），发布件在 Studio `out/v160-release`；前两版 `out/v160-film-1`、`-film-2` 保留。`out/v160-1080` 已 `collected`，`out/v160-1080-05`、`out/v160-1080-11` 已完成，勿重启。没有待渲染任务。
 
-V17.0 制作中，未发布：把大水法的写实做法用到第 4、5、6、11、14、15 镜，第 1、3、24 镜石件落座，第 13、14 镜改晴天，第 16 镜桌面压深，入口 `tools/v170_look.py`。第一版整片 `out/v170-film-1` 保留；`out/v170-1080`、`out/v170-1080-05` 已 `collected`，`out/v170-1080-day` 作废，均勿重启；`out/v170-1080-ruin`、`out/v170-1080-day2` 于 2026-12-26 晚开渲，状态以目录内 `collected` 为准。
+V17.0 把大水法的写实做法用到第 4、5、6、11、14、15 镜，第 1、3、24 镜石件落座，第 13、14 镜改晴天，第 16 镜桌面压深，入口 `tools/v170_look.py`。成片 `out/v170-film-2/v170-1080p.mp4`，发布件在 Studio `out/v170-release`；第一版 `out/v170-film-1` 保留。`out/v170-1080`、`out/v170-1080-05`、`out/v170-1080-ruin`、`out/v170-1080-day2` 均已 `collected`，`out/v170-1080-day` 作废，勿重启。没有待渲染任务。
 
 ## 历史记录
 

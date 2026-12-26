@@ -4,7 +4,7 @@ import html, json, os, subprocess as sp, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from v140_review import finish
@@ -12,11 +12,21 @@ from v140_sound import AT, CUTS, TOTAL
 
 NOTES = json.loads((HERE / 'v140_test_notes.json').read_text())
 FILM9 = {7: 108, 8: 192, 9: 240}                 # tools/film9 帧段
-SHIFT = {1: .5, 2: .3, 3: .75, 4: .55, 5: .9, 7: .5, 8: .5, 9: .75, 10: .45, 11: .7, 12: .85, 13: .5, 14: .45, 17: .6, 19: .68, 24: .6}
+SHIFT = {1: .5, 2: .3, 3: .75, 4: .55, 5: .9, 7: .5, 8: .5, 10: .45, 11: .7, 12: .85, 13: .5, 14: .45, 17: .6, 19: .68, 23: .6, 24: .6}
+# 用户选的 B 档：第 5 镜提亮蒙薄雾，接上前后的晨雾；第 22 镜压成月夜，船灯不变
+GRADE = {4: dict(ev=.45, tint=(1.05, 1, .93), sat=1.22, con=1.14), 5: dict(ev=.55, tint=(.99, 1, 1.05), sat=1.0, con=1.05),
+         6: dict(ev=.50, tint=(1.05, 1, .92), sat=1.18, con=1.14), 17: dict(ev=.35, tint=(1.16, 1, .78), sat=1.28, con=1.18),
+         18: dict(ev=.20, tint=(1.20, .98, .80), sat=1.25, con=1.12), 19: dict(ev=-.12, tint=(1.15, 1, .76), sat=1.25, con=1.20),
+         20: dict(ev=0, tint=(1.02, .98, 1), sat=1.10, con=1.12), 22: dict(ev=-1.0, tint=(.84, .96, 1.14), keep=True)}   # 4–20 盛夏晴天
 CHAPTER = {4: '晨', 10: '正午', 13: '午后', 17: '落日', 20: '掌灯'}
 NAME = {4: '舟离岸', 7: '卷叶与水线', 8: '逆光铜鹿', 9: '大水法正面', 13: '两人沿廊远去', 17: '方壶胜境落日'}
+SHADE = (.28, .42)                               # 章节字下的暗：大片、贴字
 FONT = '/System/Library/Fonts/Supplemental/Songti.ttc'
-BLEND = 36
+BLEND = 36                                       # 第 3 镜末：残券叠到完整门冠的帧数
+MIST = 30                                        # 第 4 镜头：门冠再化入晨雾里的船
+TILT = 66                                        # 第 3 镜末：取景窗随叠化上抬，露出完整门冠
+DAWN = 26                                        # 第 23→24 镜叠化，切点前后各这么多帧
+EASE, LONG = 150, 276                            # 第 24 镜：第 150 帧起放慢到停住，216 帧用成 276 帧
 W = int(sys.argv[4]) if len(sys.argv) > 4 else 960
 H, K = W * 9 // 16, W / 960
 CROP = round(W / 2.39 / 2) * 2
@@ -31,15 +41,23 @@ def smooth(a, b, x):
     return x * x * (3 - 2 * x)
 
 
-def text(im, rows, alpha):
-    """rows：(文字, 字号, x, y, 居中)。"""
+def text(im, rows, alpha, shade=False):
+    """rows：(文字, 字号, x, y, 居中)。shade：字下垫一片柔和的暗，亮背景上也读得清。"""
     if alpha <= 0:
         return im
     big = Image.new('L', (im.width * 2, im.height * 2))
     d = ImageDraw.Draw(big)
     for s, size, x, y, mid in rows:
         d.text((x * 2 * K, y * 2 * K), s, font=ImageFont.truetype(FONT, round(size * 2 * K)), fill=round(235 * alpha), anchor='mm' if mid else 'lm')
-    return Image.composite(Image.new('RGB', im.size, (238, 232, 220)), im, big.resize(im.size, Image.Resampling.LANCZOS))
+    mask = big.resize(im.size, Image.Resampling.LANCZOS)
+    if shade and mask.getbbox():                 # 刚淡入时全透明，没有范围
+        x0, y0, x1, y1 = mask.getbbox()
+        gy, gx = np.mgrid[:im.height, :im.width].astype('f4')
+        wide = np.exp(-((gx - (x0 + x1) / 2) / (130 * K)) ** 2 - ((gy - (y0 + y1) / 2) / (62 * K)) ** 2) * alpha
+        near = np.clip(np.asarray(mask.filter(ImageFilter.GaussianBlur(3.5 * K)), 'f4') / 255 * 1.8, 0, 1)
+        dark = (1 - SHADE[0] * wide) * (1 - SHADE[1] * near)
+        im = Image.fromarray((np.asarray(im, 'f4') * dark[..., None] + .5).astype('u1'))
+    return Image.composite(Image.new('RGB', im.size, (238, 232, 220)), im, mask)
 
 
 def source(n, f, src, film9):
@@ -65,22 +83,90 @@ def steady(n, f, count, src, film9):
     return Image.fromarray((total / weight * land + now * (1 - land) + .5).clip(0, 255).astype('u1'))
 
 
-def picture(n, f, count, src, film9):
-    im = (steady if n == 20 else lambda n, f, count, *a: source(n, f, *a))(n, f, count, src, film9)
+def tune(im, ev, tint, veil=0, mist=(0, 0, 0), keep=False, sat=1., con=1.):
+    """线性光里调曝光和冷暖，高光软收；veil 蒙一层薄雾；keep 让灯和灯影不跟着变暗。"""
+    a = np.asarray(im, 'f4') / 255
+    lin = lambda v: np.where(v <= .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4).astype('f4')
+    x = lin(a)
+    y = x * 2 ** ev * np.array(tint, 'f4')
+    if con != 1:                                 # 反差以中灰为轴，再加饱和
+        y = .18 * (np.maximum(y, 1e-6) / .18) ** con
+    if sat != 1:
+        g = (y @ np.array((.2126, .7152, .0722), 'f4'))[..., None]
+        y = np.maximum(g + (y - g) * sat, 0)
+    y = np.where(y > .5, .5 + .5 * np.tanh((y - .5) / .5), y)
+    y = y * (1 - veil) + lin(np.array(mist, 'f4') / 255) * veil
+    if keep:
+        warm = np.clip((a[..., 0] - a[..., 2] - .02) / .16, 0, 1) + np.clip((a @ np.array((.2126, .7152, .0722), 'f4') - .62) / .2, 0, 1)
+        m = Image.fromarray((np.clip(warm, 0, 1) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(.4 * K))
+        m = np.asarray(m, 'f4')[..., None] / 255
+        y = y * (1 - m) + x * np.array((1, .93, .82), 'f4') * m
+    y = np.where(y <= .0031308, y * 12.92, 1.055 * np.maximum(y, 1e-9) ** (1 / 2.4) - .055)
+    return Image.fromarray((np.clip(y, 0, 1) * 255 + .5).astype('u1'))
+
+
+def drift(im, k):
+    """按量得的运镜把一帧顺延 k 帧（第 24 镜往前，k<0），只在叠化里用；第 23 镜切点后的帧是实渲的。"""
+    s, dx, dy = (1 + 5.9e-5 * -k, 0, -.01 * -k * W / 1920) if k < 0 else (1 + 9.1e-5 * k, .088 * k * W / 1920, 0)
+    return im.transform(im.size, Image.Transform.AFFINE, (1 / s, 0, W / 2 - (W / 2 + dx) / s, 0, 1 / s, H / 2 - (H / 2 + dy) / s), Image.Resampling.BICUBIC)
+
+
+def window(n, f=0, count=0):
+    """裁切窗位置。第 9 镜随推近缓缓上移，门冠上方始终留天；第 3 镜末先移到同一位置。"""
+    if n == 9:
+        return .30 - .16 * f / (CUTS[9] * 24 - 1)
+    if n == 3 and f > count - TILT:
+        return SHIFT[3] + (window(9, BLEND) - SHIFT[3]) * smooth(count - TILT, count - 1, f)
+    return SHIFT.get(n, NOTES.get(str(n), {}).get('shift', .5))
+
+
+def raw(n, f, count, src, film9):
+    """一镜的源画面；f 可越过首尾，叠化用。"""
+    if n == 20:
+        return steady(n, f, count, src, film9)
+    if n == 24:
+        if f < 0:
+            return drift(source(n, 0, src, film9), f)
+        g = f if f <= EASE else EASE + (f - EASE) - (f - EASE) ** 2 / (2 * (LONG - 1 - EASE))
+        i, k = int(g), g % 1
+        im = source(n, i, src, film9)
+        return Image.blend(im, source(n, i + 1, src, film9), k) if k else im
+    im = source(n, f, src, film9)
+    if n in GRADE:
+        im = tune(im, **GRADE[n])
     if n == 3 and f >= count - BLEND:            # 残券 → 完整门冠，两者同机位
-        im = Image.blend(im, source(9, f - (count - BLEND), src, film9), smooth(0, BLEND - 6, f - (count - BLEND)))
+        im = Image.blend(im, source(9, f - (count - BLEND), src, film9), smooth(0, BLEND - 1, f - (count - BLEND)))
+    return im
+
+
+def plate(n, f, count, src, film9):
+    """定稿画面（未加字）：各镜先做完 finish 再叠化，裁切各随本镜。"""
+    im = finish(raw(n, f, count, src, film9), n * 1000 + f, window(n, f, count))
+    last = round(CUTS[23] * 24)
+    if n == 4 and f < MIST:                      # 门冠化入晨雾，不再硬切
+        im = Image.blend(finish(source(9, BLEND + f, src, film9), 9500 + f, window(9, BLEND + f)), im, smooth(-1, MIST, f))
+    if n == 23 and f >= count - DAWN:
+        g = f - count
+        im = Image.blend(im, finish(raw(24, g, LONG, src, film9), 24500 + g, SHIFT[24]), smooth(-DAWN - 1, DAWN, g))
+    if n == 24 and f < DAWN:
+        im = Image.blend(finish(raw(23, last + f, last, src, film9), 23500 + f, window(23)), im, smooth(-DAWN - 1, DAWN, f))
+    return im
+
+
+def picture(n, f, count, src, film9):
+    im = plate(n, f, count, src, film9)
     light = float(np.asarray(im, 'f4').mean())
-    small = np.asarray(im.resize((240, 135), Image.Resampling.BOX), 'f4')
-    im = finish(im, n * 1000 + f, SHIFT.get(n, NOTES.get(str(n), {}).get('shift', .5)))
+    small = np.asarray(im.resize((240, 100), Image.Resampling.BOX), 'f4')
     t = f / 24
     if n in CHAPTER:
-        im = text(im, [(CHAPTER[n], 21, 54, CROP / K - 46, False)], smooth(.7, 1.5, t) * (1 - smooth(3.0, 3.8, t)))
-    if n == 24:
-        dim = smooth(3.6, 5.4, t)
+        late = .5 if n == 4 else 0               # 第 4 镜等叠化过半再出字
+        im = text(im, [(CHAPTER[n], 21, 54, CROP / K - 46, False)], smooth(.7, 1.5, t - late) * (1 - smooth(3.0, 3.8, t - late)), n != 4)
+    if n == 24:                                  # 11.5 秒：叠化 1 秒，看残柱，压暗出字，字全亮约 4 秒，留半秒黑
+        dim = smooth(3.8, 5.4, t)
         im = Image.blend(im, Image.new('RGB', im.size, (6, 7, 9)), .72 * dim)
         im = text(im, [('圆明园', 40, 480, 168, True), ('建筑与园景为数字推演复原', 14, 480, 226, True),
-                       ('雾、薄雪、灯火、飞鸟、遗址散石及人物衣冠为艺术处理', 14, 480, 250, True)], smooth(4.4, 5.6, t))
-        im = Image.blend(im, Image.new('RGB', im.size), smooth(7.8, 8.9, t))
+                       ('雾、薄雪、灯火、飞鸟、遗址散石及人物衣冠、动作为艺术处理', 14, 480, 250, True)], smooth(4.5, 5.6, t))
+        im = Image.blend(im, Image.new('RGB', im.size), smooth(9.7, 10.95, t))
     if n == 1:
         im = Image.blend(Image.new('RGB', im.size), im, smooth(0, 1.2, t))
     return im, light, small

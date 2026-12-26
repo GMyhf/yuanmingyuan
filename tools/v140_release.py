@@ -1,5 +1,5 @@
-"""V14、V15 发布件：校验成片，生成预览图、校验摘要和 SHA256SUMS。不提交、不推送、不发布。
-uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2]   在仓库根目录运行，缺省 V15.2"""
+"""V14–V16 发布件：校验成片，生成预览图、校验摘要和 SHA256SUMS。不提交、不推送、不发布。
+uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2|V16.0]   在仓库根目录运行，缺省 V16.0"""
 import hashlib, json, os, re, subprocess as sp, sys
 from pathlib import Path
 from PIL import Image
@@ -8,10 +8,12 @@ FILMS = {'V14.0': ('out/v140-1080-film-2', '072bc6a894d7a2a47c3c1183dffb67c26f56
          'V14.1': ('out/v141-1080-film-4', '696c0730c04fd5588b42e7424d508b5de9a38cb2877c0e33960a08c3604a27fd'),     # 第四版
          'V14.2': ('out/v142-1080-film', '562c165c933d6e9964a9888756a9f975aa763a1f93f2a36128324781afce75ca'),
          'V15.0': ('out/v150-1080-film', 'ee2121d3755d3c8ca9c69a6e9cf92ea1fbe0c93d3f1d0d2a4d8f5ad4c5c76885'),
-         'V15.2': ('out/v152-1080-film', 'f2461f28acd51bfc9d4493235cc72abd4a617824107b65462ffcd616ad5671ca')}
-VER = sys.argv[1] if len(sys.argv) > 1 else 'V15.2'
+         'V15.2': ('out/v152-1080-film', 'f2461f28acd51bfc9d4493235cc72abd4a617824107b65462ffcd616ad5671ca'),
+         'V16.0': ('out/v160-film-3', '3b3711ad00dda92ca2f4c7544a06ff72baef0a41eb6d1e967d15f92ae2fc25b2')}
+VER = sys.argv[1] if len(sys.argv) > 1 else 'V16.0'
 TAG = VER.lower().replace('.', '')
 SRC, SHA = Path(FILMS[VER][0]), FILMS[VER][1]
+FRAMES = {'V16.0': 3150}.get(VER, 3180)      # V16.0 起剪短
 OUT = Path(f'out/{TAG}-release')
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
@@ -25,8 +27,8 @@ def main():
     sp.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(film), '-f', 'null', '-'], check=True)
     info = json.loads(sp.check_output(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(film)]))
     v, a = info['streams']
-    assert (v['width'], v['height'], int(v['nb_frames']), v['r_frame_rate']) == (1920, 804, 3180, '24/1')
-    assert float(info['format']['duration']) == 132.5 and a['codec_name'] == 'aac'
+    assert (v['width'], v['height'], int(v['nb_frames']), v['r_frame_rate']) == (1920, 804, FRAMES, '24/1')
+    assert float(info['format']['duration']) == FRAMES / 24 and a['codec_name'] == 'aac'
     heard = sp.run(['ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-i', str(film), '-vn', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], capture_output=True, text=True, check=True).stderr
     lufs, peak = (float(re.findall(k + r':\s+(-?[\d.]+) ', heard)[-1]) for k in ('I', 'Peak'))
     poster = Image.new('RGB', (4 * 480, 6 * 201))
@@ -35,7 +37,7 @@ def main():
     poster.save(OUT / f'yuanmingyuan-{TAG}.jpg', quality=92)
     shots = json.loads((SRC / 'validation.json').read_text())['shots']
     (OUT / f'{VER}-validation.json').write_text(json.dumps(dict(
-        version=VER, file=film.name, bytes=film.stat().st_size, sha256=SHA, width=1920, height=804, fps=24, frames=3180, duration_seconds=132.5,
+        version=VER, file=film.name, bytes=film.stat().st_size, sha256=SHA, width=1920, height=804, fps=24, frames=FRAMES, duration_seconds=FRAMES / 24,
         audio='AAC 48 kHz 立体声，实录环境声混音，无解说', loudness_lufs=lufs, peak_dbfs=peak, full_decode_passed=True,
         duplicate_frames=sum(s['duplicate'] for s in shots.values()), shots=shots,
         scope='数字推演复原与艺术处理，不是实测复原。'), ensure_ascii=False, indent=1) + '\n')

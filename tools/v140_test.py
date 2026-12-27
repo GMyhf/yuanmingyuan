@@ -53,6 +53,7 @@ SHOTS = {
                   color=(.62, .76, 1), size=.01, sky=.014, air=.0016, mist=(3, .008), ev=1.3)),
     24: (90, dict(DAWN, eye=b(-9.2, 21.5, 0), above=.9, aim=b(.6, 52, -4), lens=30, focus=b(0, 50, -5), fstop=5.6)),
 }
+HEAD22 = .5                                      # 第 22 镜船头朝向（弧度）；V17.2 改近侧面，见 v172_fix
 SKY_COLOR = {22: (.10, .17, .34), 23: (.10, .17, .34)}
 
 
@@ -487,7 +488,7 @@ def shoot(n):
             t.links.remove(link)
         t.nodes['Background'].inputs[0].default_value = (*SKY_COLOR[n], 1)
     if n == 22:
-        boat(scene, place(16, (828, 0, 4)), .5, lantern=True)
+        boat(scene, place(16, (828, 0, 4)), HEAD22, lantern=True)
     return scene
 
 

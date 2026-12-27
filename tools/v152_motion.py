@@ -40,7 +40,8 @@ def main():
                     parts, second = [root], .5
                 else:
                     import math
-                    way = -Vector((math.cos(.5 + math.pi), math.sin(.5 + math.pi), 0))
+                    import v140_test as still
+                    way = Vector((math.cos(still.HEAD22), math.sin(still.HEAD22), 0))
                     parts, second = [o for o in scene.objects if o.name.startswith(('V14 far boat', 'V14 boat l', 'V14 boat post'))], .5
                 print('BOAT', k, [o.name for o in parts], [round(x, 2) for x in way], flush=True)
 

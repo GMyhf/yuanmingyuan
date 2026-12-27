@@ -16,7 +16,7 @@ import json, re, subprocess as sp, sys, threading, time
 from pathlib import Path
 
 ENV = 'V140_BLUR=1 V152_ROBE=out/v153-1080/robe V140_ROBE=out/v153-1080/robe V152_ROWER=out/v153-1080/rower.npz'
-NEED = ['out/v150/manifest.json', 'out/v150/tex', 'out/v150/mod', 'out/v160/asset', 'out/v153-1080/robe', 'out/v153-1080/rower.npz',
+NEED = ['out/v141/tex', 'out/v150/manifest.json', 'out/v150/tex', 'out/v150/mod', 'out/v160/asset', 'out/v153-1080/robe', 'out/v153-1080/rower.npz',
         'out/v141/figure.blend', 'out/v141/rower.npz', 'out/v141/zodiac.npz']
 SCENE = {1: '90-ruin2', 2: '90-ruin2', 3: '90-ruin2', 24: '90-ruin2', 4: '16', 5: '16', 22: '16', 6: '4', 19: '4', 10: '8', 11: '17', 12: '17',
          7: 'film9', 8: 'film9', 9: 'film9', 13: '13', 14: '13', 21: '13', 15: '91', 16: '92', 17: '5', 18: '5', 20: '5', 23: '11'}

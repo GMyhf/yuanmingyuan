@@ -86,7 +86,7 @@ def aboard(n, scene, slide=0., second=.5):
         hulls = [o for o in scene.objects if o.name.startswith('V14 far V14 boat')]
         m, shift = np.eye(4), Vector()
         if n == 22:                              # 船灯改挂在布棚前檐，原灯杆正在人站的位置
-            way = Vector((math.cos(.5), math.sin(.5), 0))
+            way = Vector((math.cos(still.HEAD22), math.sin(still.HEAD22), 0))
             move = way * 3.24 + Vector((-way.y, way.x, 0)) * -.30 + Vector((0, 0, .40))
             for o in scene.objects:
                 if o.name.startswith('V14 boat l'):
@@ -422,7 +422,7 @@ def setup(n, scene):
         updates.append(lambda t: setattr(root, 'location', middle + way * PACE[19] * (t - 3.4) + Vector((0, 0, .012 * math.sin(t * 1.7)))))
     if n == 22:
         parts = [(o, o.location.copy()) for o in scene.objects if o.name.startswith(('V14 far boat', 'V14 boat l', 'V14 boat post'))]
-        heading = Vector((math.cos(.5 + math.pi), math.sin(.5 + math.pi), 0))
+        heading = Vector((math.cos(still.HEAD22 + math.pi), math.sin(still.HEAD22 + math.pi), 0))
 
         def sail(t):
             for o, base in parts:

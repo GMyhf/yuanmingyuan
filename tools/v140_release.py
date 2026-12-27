@@ -1,5 +1,5 @@
 """V14–V17 发布件：校验成片，生成预览图、校验摘要和 SHA256SUMS。不提交、不推送、不发布。
-uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2|V16.0|V17.0|V17.1]   在仓库根目录运行，缺省 V17.1"""
+uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2|V16.0|V17.0|V17.1|V17.2]   在仓库根目录运行，缺省 V17.2"""
 import hashlib, json, os, re, subprocess as sp, sys
 from pathlib import Path
 from PIL import Image
@@ -11,11 +11,12 @@ FILMS = {'V14.0': ('out/v140-1080-film-2', '072bc6a894d7a2a47c3c1183dffb67c26f56
          'V15.2': ('out/v152-1080-film', 'f2461f28acd51bfc9d4493235cc72abd4a617824107b65462ffcd616ad5671ca'),
          'V16.0': ('out/v160-film-3', '3b3711ad00dda92ca2f4c7544a06ff72baef0a41eb6d1e967d15f92ae2fc25b2'),
          'V17.0': ('out/v170-film-2', '59c52337ce7ff8e52d9096d80292347c93159ee660fda07db79a84476b5ea01d'),
-         'V17.1': ('out/v171-film-3', 'c95b2e89bcf659973b476dfca8f7150fa18832e1b500791bdb1528d70eda939b')}
-VER = sys.argv[1] if len(sys.argv) > 1 else 'V17.1'
+         'V17.1': ('out/v171-film-3', 'c95b2e89bcf659973b476dfca8f7150fa18832e1b500791bdb1528d70eda939b'),
+         'V17.2': ('out/v172-film-1', '730370f044ee01a1ac5acbdea60b2916e4b3158a82e34214a0b33a14985bfe83')}
+VER = sys.argv[1] if len(sys.argv) > 1 else 'V17.2'
 TAG = VER.lower().replace('.', '')
 SRC, SHA = Path(FILMS[VER][0]), FILMS[VER][1]
-FRAMES = {'V16.0': 3150, 'V17.0': 3150, 'V17.1': 3150}.get(VER, 3180)      # V16.0 起剪短
+FRAMES = {'V16.0': 3150, 'V17.0': 3150, 'V17.1': 3150, 'V17.2': 3150}.get(VER, 3180)      # V16.0 起剪短
 OUT = Path(f'out/{TAG}-release')
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 

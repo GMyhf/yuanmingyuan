@@ -1,0 +1,24 @@
+{
+  "16": {
+    "fiber.png": "cd263050d41fd516a976493402d1d381a95b8fe8bdabb607c9044a0b569bda7a",
+    "garden.png": "2a06b3fc2c75548c0ae2eb6d55735a93b0cfeafa60ce76488ff3e5d701affe11",
+    "ink.png": "120998061c22a13329d4a701f76a78ddd1255e5115e59e6de9e959d77b32b8a2"
+  },
+  "17": {
+    "architecture.npz": "93adf45294bf7c88cd9b91eb353046fe5f4cc8a977856caa951fed024199fdf2",
+    "garden.bin": "a32fa967bc83ea886ebc4b6adf1823db62bcade82088f2ce45917f841063fbbb",
+    "garden.json": "37ff3a1c60b71baeb8d77f37b0dd26062fbe9609ec6d9de63c71332b7787f9de",
+    "inscription.npz": "f36c1dcf9ae47bac1e169c3ca760375a384ba23a7621fd70b5c32b0b24e25401",
+    "kloofendal_38d_partly_cloudy_puresky.hdr": "a24bde75b46707fb51770626fad7dbd6986eb80754e4b05bc76739d4f3122cd7",
+    "leaves-conifer.png": "0450eb60cf4079969ac82c92a959470a2d64f6e5e31b391e9503f57606f8e598",
+    "leaves-leaf.png": "e6d064735d7fe29d696903e346808fff9bd881f547413e9f772404a3c1ae7acd",
+    "leaves-willow.png": "0f511b3e7cfe1464d4d8650cbd1c86123313853d3e0ca59ae3af1eefb7b38774",
+    "marble_rock_01_Diffuse.jpg": "503b267f22292390430a53812bc8cbcb5c85d62bd4e439d2a50bcb7501158649",
+    "old_sandstone_02_Diffuse.jpg": "6cb1d16af8cbcfccc72e1466e3f288f1e74a8befb1281460b8520ab754becb0a",
+    "paint-map.png": "faa032233960f05ccb3cf576bb8539376c7e0f58a62dfe93c6d56eec91eb7fed",
+    "paint-mask.png": "4cec33f5e0d49316c58f5ec02a8115097fb355e364247998d40e8467fe89e460",
+    "rock_pitted_mossy_Diffuse.jpg": "938e557db1ff4d67569e4bfef0c1afbd8539beb44fa281b14294faf12cead5f9",
+    "site.json": "00a145ca0fabf0106a5a002252eaee97830d2b0c136d7a4883f3e420c6f78a95",
+    "stonework.npz": "7200f9354cdb54cb8b5ffe9e908b787124d05345dc7a292a6235a0cc5561b843"
+  }
+}

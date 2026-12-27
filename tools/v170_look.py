@@ -336,8 +336,9 @@ def trees4(scene):
 
 
 # ---- 第 11 镜：水柱
-def braid(scene, update, strands=6, sides=7):
-    """照大水法的水束：主流收细、夹气发白，外层细水丝越往下游散得越开、断得越多。沿用原抛物线，出口和落点不动。"""
+def braid(scene, update, strands=6, sides=7, beats=(26, 59, 101), ripple=(52, 97, 73, 83), drag=1., thin=.0012, streaks=(61, 113), even=0, flutter=1., hold=(1.25, 1.5)):
+    """照大水法的水束：主流收细、夹气发白，外层细水丝越往下游散得越开、断得越多。沿用原抛物线，出口和落点不动。
+    beats、ripple：断续和粗细的节奏，越慢逐帧越连贯；drag：拖影相对原值的倍数；thin：细到多少就断开（米）；streaks：主流上白沫条纹的节奏；even：主流粗细沿程抹匀的采样数；flutter：水丝急摆的幅度；hold：水丝连续度的起点和沿程减量。缺省为 V17.0 的值。"""
     from v140_haiyan import solid, SHUTTER
     jet = scene.objects['V14 jets']
     R, S, J = 420, 14, 12
@@ -365,7 +366,7 @@ def braid(scene, update, strands=6, sides=7):
     k, q = np.meshgrid(np.arange(R - 1), np.arange(sides), indexing='ij')
     quad = np.stack((k * sides + q, k * sides + (q + 1) % sides, (k + 1) * sides + (q + 1) % sides, (k + 1) * sides + q), -1).reshape(-1, 4)
     o = solid(scene, 'V170 strands', np.zeros((n * R * sides, 3)), (quad[None] + (np.arange(n) * R * sides)[:, None, None]).reshape(-1, 4), me.materials[0])
-    o.data.attributes.new('velocity', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.repeat(vel[who].reshape(-1, 3), sides, 0).astype('f').ravel())
+    o.data.attributes.new('velocity', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', np.repeat(vel[who].reshape(-1, 3) * drag, sides, 0).astype('f').ravel())
     foam = o.data.attributes.new('Froth', 'FLOAT', 'POINT')
     ang = np.arange(S) * math.tau / S
 
@@ -374,25 +375,30 @@ def braid(scene, update, strands=6, sides=7):
         T = t + 4
         born = T - age                                                       # 花纹随水走：只由离开兽口的时刻决定
         co = read()
+        if even:
+            fat_ = co - line[:, :, None]
+            pad = np.pad(fat_, ((0, 0), (even, even), (0, 0), (0, 0)), mode='edge').cumsum(1)
+            pad = np.concatenate((np.zeros_like(pad[:, :1]), pad), 1)
+            co = line[:, :, None] + (pad[:, 2 * even + 1:] - pad[:, :-2 * even - 1]) / (2 * even + 1)
         sway = .030 * x ** 1.4
         shift = a * (sway * (np.sin(15 * born + ph[:J, 0]) + .5 * np.sin(37 * born + ph[:J, 1])))[..., None] + b * (sway * (np.sin(19 * born + ph[:J, 2]) + .5 * np.sin(43 * born + ph[:J, 3])))[..., None]
-        core = (.80 - .34 * x ** 1.3) * (1 + .22 * np.sin(52 * born + ph[:J, 4]) * x + .20 * np.sin(97 * born + ph[:J, 5]) * x)
+        core = (.80 - .34 * x ** 1.3) * (1 + .22 * np.sin(ripple[0] * born + ph[:J, 4]) * x + .20 * np.sin(ripple[1] * born + ph[:J, 5]) * x)
         me.vertices.foreach_set('co', (line[:, :, None] + shift[:, :, None] + (co - line[:, :, None]) * core[..., None, None]).astype('f').ravel())
-        streak = np.sin(61 * born[..., None] + 3 * ang + ph[:J, 0][..., None]) * np.sin(113 * born[..., None] - 2 * ang + ph[:J, 1][..., None])
+        streak = np.sin(streaks[0] * born[..., None] + 3 * ang + ph[:J, 0][..., None]) * np.sin(streaks[1] * born[..., None] - 2 * ang + ph[:J, 1][..., None])
         me.attributes['Froth'].data.foreach_set('value', np.clip(.10 + .50 * x[None, :, None] + .30 * streak, .04, .85).astype('f').ravel())
         me.update()
         B = born[who]
         off = x ** 1.08 * (.030 + .062 * free) + girth[who] * .55
-        lat = off * (.95 * np.sin(5.1 * B + ph[:, 0]) + .42 * np.sin(17 * B + ph[:, 1]) + .22 * np.sin(41 * B + ph[:, 2])) * .62
-        ver = off * (.80 * np.cos(6.7 * B + ph[:, 3]) + .38 * np.cos(21 * B + ph[:, 4]) + .20 * np.cos(47 * B + ph[:, 5])) * .62
+        lat = off * (.95 * np.sin(5.1 * B + ph[:, 0]) + .42 * flutter * np.sin(17 * B + ph[:, 1]) + .22 * flutter * np.sin(41 * B + ph[:, 2])) * .62
+        ver = off * (.80 * np.cos(6.7 * B + ph[:, 3]) + .38 * flutter * np.cos(21 * B + ph[:, 4]) + .20 * flutter * np.cos(47 * B + ph[:, 5])) * .62
         c = line[who] + a[who] * lat[..., None] + b[who] * ver[..., None]
-        beat = np.sin(26 * B + ph[:, 1]) + .8 * np.sin(59 * B + ph[:, 2]) + .55 * np.sin(101 * B + ph[:, 3])
-        whole = np.clip(1.25 - 1.5 * x + .75 * beat, 0, 1)                   # 上游连成线，下游断成段
-        r = girth[who] * fat * (1 + .3 * np.sin(73 * B + ph[:, 4])) * whole * np.clip(x / .06, 0, 1)
-        r[r < .0012] = 0
+        beat = np.sin(beats[0] * B + ph[:, 1]) + .8 * np.sin(beats[1] * B + ph[:, 2]) + .55 * np.sin(beats[2] * B + ph[:, 3])
+        whole = np.clip(hold[0] - hold[1] * x + .75 * beat, 0, 1)                   # 上游连成线，下游断成段
+        r = girth[who] * fat * (1 + .3 * np.sin(ripple[2] * B + ph[:, 4])) * whole * np.clip(x / .06, 0, 1)
+        r[r < thin] = 0
         ring = a[who][:, :, None] * np.cos(u)[:, None] + b[who][:, :, None] * np.sin(u)[:, None]
         o.data.vertices.foreach_set('co', (c[:, :, None] + ring * r[..., None, None]).astype('f').ravel())
-        foam.data.foreach_set('value', np.repeat(np.clip(.22 + .45 * x + .18 * np.sin(83 * B + ph[:, 0]), .05, .9).astype('f').ravel(), sides))
+        foam.data.foreach_set('value', np.repeat(np.clip(.22 + .45 * x + .18 * np.sin(ripple[3] * B + ph[:, 0]), .05, .9).astype('f').ravel(), sides))
         o.data.update()
     print('BRAID', n, 'girth', girth.min().round(4), girth.max().round(4), 'flight', age.max().round(2), flush=True)
     return go

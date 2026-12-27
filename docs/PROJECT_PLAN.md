@@ -1,5 +1,7 @@
 # 圆明园重建总计划
 
+[V17.1 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v171) 已发布 1080p 版，修掉上一版列出的不足，放慢行船，诗卷与方壶胜境落日换成 PR #11 的画面，见[发布说明](V171_RELEASE.md)；4K 未渲。
+
 [V17.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v170) 已发布 1080p 版，写实材质用到更多镜头，遗址石件落座，长廊改晴天，见[发布说明](V170_RELEASE.md)；4K 未渲。
 
 [V16.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v160) 已发布 1080p 版，园中一日改为盛夏晴天，重做游船、柳树与镜头衔接，见[发布说明](V160_RELEASE.md)；4K 未渲。

@@ -16,10 +16,14 @@ import json, re, subprocess as sp, sys, threading, time
 from pathlib import Path
 
 ENV = 'V140_BLUR=1 V152_ROBE=out/v153-1080/robe V140_ROBE=out/v153-1080/robe V152_ROWER=out/v153-1080/rower.npz'
-NEED = ['out/v150/manifest.json', 'out/v150/tex', 'out/v150/mod', 'out/v160/asset', 'out/v153-1080/robe', 'out/v153-1080/rower.npz']
+NEED = ['out/v150/manifest.json', 'out/v150/tex', 'out/v150/mod', 'out/v160/asset', 'out/v153-1080/robe', 'out/v153-1080/rower.npz',
+        'out/v141/figure.blend', 'out/v141/rower.npz', 'out/v141/zodiac.npz']
 SCENE = {1: '90-ruin2', 2: '90-ruin2', 3: '90-ruin2', 24: '90-ruin2', 4: '16', 5: '16', 22: '16', 6: '4', 19: '4', 10: '8', 11: '17', 12: '17',
-         13: '13', 14: '13', 21: '13', 15: '91', 16: '92', 17: '5', 18: '5', 20: '5', 23: '11'}
+         7: 'film9', 8: 'film9', 9: 'film9', 13: '13', 14: '13', 21: '13', 15: '91', 16: '92', 17: '5', 18: '5', 20: '5', 23: '11'}
+FILM9 = ['out/v141/film9/Morning-Cut.blend', 'out/v141/lion-v.f32', 'out/v141/lion-f.u32']      # 大水法三镜；帧号为 film9 时间线：108–191、192–263、240–335
+BOAT = 'out/v140-test/scenes/boat.blend'     # 第 19、22 镜的小船单独存放
 SSH = ['ssh', '-n', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=20']
+FRESH = 40      # 一个渲染进程最多连渲几帧：V17.0 第 13 镜、V17.1 第 8 镜都在连渲五十帧以后悄悄渲坏（日光或水珠变黑，日志不报错），换新进程就好
 say = lambda *a: print(' '.join(map(str, (time.strftime('%T'), *a))) + '\n', end='', flush=True)
 
 
@@ -67,7 +71,7 @@ def deploy(d):
 
     def send(k, m):
         want = [n for n in shots if not m.get('light') or n in light]
-        paths = [f'{d}/code', *NEED, *plan.get('need', []), *sorted({f'out/v140-test/scenes/{SCENE[n]}.blend' for n in want})]
+        paths = [f'{d}/code', *NEED, *plan.get('need', []), *sorted({f'out/v140-test/scenes/{SCENE[n]}.blend' for n in want if SCENE[n] != 'film9'}), *(FILM9 if any(SCENE[n] == 'film9' for n in want) else []), *([BOAT] if {19, 22} & set(want) else [])]
         lost = [p for p in paths if not Path(p).exists()]
         if lost:
             return f'本机缺 {lost}'
@@ -140,7 +144,7 @@ def run(d):
             dog = threading.Timer(1500, p.kill)
             dog.start()
             try:
-                while True:
+                for _ in range(plan.get('fresh', FRESH)):
                     with lock:
                         some = [] if paused(who) else ready(who, n)
                         frame = some[end] if some else None

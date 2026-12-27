@@ -26,6 +26,7 @@ MOVE = {1: ((.30, 1.25, .05), (0, 0, .10)), 2: ((-1.0, .10, 0), (-.75, 0, .05)),
 LANTERN_NEAR, LANTERN_MID = (float(x) for x in os.environ.get('V140_LANTERN', '0,1').split(','))
 DUSK = float(os.environ.get('V140_DUSK', '1.1'))      # 廊下开场多给的曝光（档），随点灯收回
 COURSE = math.cos(math.atan2(3.6, 5.4)), math.sin(math.atan2(3.6, 5.4))       # 福海小船的船头方向
+PACE = {19: .85, 22: .95}                    # 第 19、22 镜船速 m/s；V17.1 按桨叶划水的快慢改慢，见 v171_fix.PACE
 TURN = math.radians(float(os.environ.get('V140_TURN', -45)))                  # 第 4 镜：以船工为轴把船头转离石阶，沿岸驶向湖面
 AWAY = math.cos(math.atan2(3.6, 5.4) + TURN), math.sin(math.atan2(3.6, 5.4) + TURN)
 SAMPLE = {4: 16, 13: 13, 17: 5}                  # 沿用 v140_motion 样片机位与光线的三镜
@@ -418,14 +419,14 @@ def setup(n, scene):
     if n == 19:
         root = scene.objects['V14 far boat']
         middle, way = root.location.copy(), Vector((math.cos(course), math.sin(course), 0))
-        updates.append(lambda t: setattr(root, 'location', middle + way * .85 * (t - 3.4) + Vector((0, 0, .012 * math.sin(t * 1.7)))))
+        updates.append(lambda t: setattr(root, 'location', middle + way * PACE[19] * (t - 3.4) + Vector((0, 0, .012 * math.sin(t * 1.7)))))
     if n == 22:
         parts = [(o, o.location.copy()) for o in scene.objects if o.name.startswith(('V14 far boat', 'V14 boat l', 'V14 boat post'))]
         heading = Vector((math.cos(.5 + math.pi), math.sin(.5 + math.pi), 0))
 
         def sail(t):
             for o, base in parts:
-                o.location = base + heading * -.95 * t + Vector((0, 0, .012 * math.sin(t * 1.7)))
+                o.location = base + heading * -PACE[22] * t + Vector((0, 0, .012 * math.sin(t * 1.7)))
         updates.append(sail)
     if n == 23:
         rng = np.random.default_rng(231)

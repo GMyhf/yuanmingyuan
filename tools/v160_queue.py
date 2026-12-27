@@ -1,5 +1,5 @@
 """V16.0 正片派帧：在 Mac Studio 运行，两台 Mac 各一个 worker，一次只领一帧；已有的帧不重渲，掉线或出错的帧退回重派。
-python3 v160_queue.py <目录>   目录内 plan.json：{"shots": {"4": 168, ...}, "max": [镜序], "studio": [镜序], "max_only": [11], "remote": "用户@地址", "home": "远端目录"}
+python3 v160_queue.py <目录>   目录内 plan.json：{"shots": {"4": 168, ...}, "max": [镜序], "studio": [镜序], "max_only": [11], "remote": "用户@地址", "home": "远端目录", "script": "渲染脚本，缺省 v160_fix.py", "env": "另加的环境变量"}
 各机先按自己的镜序从头渲；没有整镜可领时，去帮剩得最多的镜，从末尾往回渲。
 目录内有 pause-max 或 pause-studio 文件时，那台机器渲完手上一帧就退出渲染进程、不再领帧；删掉文件即恢复。"""
 import json, subprocess as sp, sys, threading, time
@@ -14,12 +14,13 @@ left = {n: [f for f in range(c) if not done(n, f)] for n, c in SHOTS.items()}
 owner, fails, seen = {}, {}, set()
 paused = lambda who: (D / f'pause-{who}').exists()
 say = lambda *a: print(time.strftime('%T'), *a, flush=True)
-ENV = 'V140_BLUR=1 V152_ROBE=out/v153-1080/robe V152_ROWER=out/v153-1080/rower.npz'
+ENV = 'V140_BLUR=1 V152_ROBE=out/v153-1080/robe V152_ROWER=out/v153-1080/rower.npz ' + P.get('env', '')
+SCRIPT = P.get('script', 'v160_fix.py')
 
 
 def command(who, n):
     py = '.venv/bin/python' if who == 'max' else 'out/studio-env/bin/python'
-    line = f'exec /usr/bin/caffeinate -i /usr/bin/env {ENV} nice -n 12 {py} -u {D}/code/v160_fix.py {D}/frames 1920 128 {n} --queue 2>&1'
+    line = f'exec /usr/bin/caffeinate -i /usr/bin/env {ENV} nice -n 12 {py} -u {D}/code/{SCRIPT} {D}/frames 1920 128 {n} --queue 2>&1'
     return ['ssh', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=20', P['remote'], f"cd {P['home']} && {line}"] if who == 'max' else ['bash', '-c', line]
 
 

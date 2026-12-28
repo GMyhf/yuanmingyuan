@@ -149,7 +149,7 @@ def wake(scene, n):
     import v171_fix
     v, lead = CRUISE[n]
     v = v or v171_fix.PACE[n]
-    root = scene.objects['V14 far boat' if n == 22 else 'V14 rower boat']
+    root = scene.objects['V14 far boat' if n in (19, 22) else 'V14 rower boat']
     bpy.context.view_layer.update()
     way = np.array(root.matrix_world.col[0][:2])
     way /= np.linalg.norm(way)
@@ -194,11 +194,17 @@ def wake(scene, n):
         a, b = hull(0.), hull(2.3)
         k = np.clip((level - float(root.matrix_world.translation[2]) - a[2]) / (b[2] - a[2]), 0, 1)
         return (a + (b - a) * k)[:2]
-    centre = 2. if n == 5 else 0.                # 第 5 镜以第 2 秒为准，前后各走一半
+    centre = {5: 2., 19: 3.4}.get(n, 0.)         # 第 5、19 镜船的摆位是第 2、3.4 秒的，前后各走一段
     spot_of = lambda s, q: first + way * (v * (s - centre) + q[0]) + side * q[1]
     beats = [(b - lead, push, back) for b, push, back, *_ in rower.strokes() if -5 < b - lead < 9]
     puffs = [(s + .12, spot_of(s + .12, dip(s + .12))) for s, *_ in beats if -3.4 < s < 8]
     print('WAKE', n, '航速', v, '水面', round(level, 3), '桨圈', len(puffs), [round(s, 1) for s, _ in puffs], flush=True)
+
+    def broken(P):
+        if n != 19:
+            return 1.
+        q = np.sin(P[:, 0] * 2.9 + 1.8 * np.sin(P[:, 1] * 3.7)) + np.sin(P[:, 0] * 1.3 - P[:, 1] * 5.1 + 2 * np.sin(P[:, 0] * .8))
+        return np.clip(.55 + .45 * q, .08, 1.3)
 
     def waves(P, here, t):
         d_ = P - here
@@ -207,7 +213,10 @@ def wake(scene, n):
         for nose, half, high in ((3.2, .10, .010), (-3.0, .34, .007)):
             d = np.clip(nose - X, 0, None)
             y = np.abs(Y) - half - .34 * d
-            z += high * np.exp(-(y / (.10 + .075 * d)) ** 2) * np.exp(-d / 6.5) * np.clip(d / .5, 0, 1) * (1 + np.sin(TAU * y / (.20 + .02 * d)))
+            if n == 19:                          # 逆光低机位正对船侧，整齐的浪峰看着像梳齿：让它弯、让它断
+                y = y + .05 * np.sin(P[:, 0] * 2.3 + 2 * np.sin(P[:, 1] * 1.7)) * np.clip(d, 0, 1)
+                y = y + .03 * np.sin(P[:, 0] * 5.9 - P[:, 1] * 3.1)
+            z += high * broken(P) * np.exp(-(y / (.10 + .075 * d)) ** 2) * np.exp(-d / (4. if n == 19 else 6.5)) * np.clip(d / .5, 0, 1) * (1 + np.sin(TAU * y / (.20 + .02 * d)))
         trail = np.clip((-3.0 - X) / .6, 0, 1) * np.exp(np.clip(X + 3, None, 0) / 5.) * np.exp(-(Y / (.42 + .05 * np.clip(-3 - X, 0, None))) ** 2)
         z += .0035 * trail * (1.4 + np.sin(P[:, 0] * 23 + 3 * np.sin(P[:, 1] * 5) - 2.1 * t) * np.sin(P[:, 1] * 19 + 2 * np.sin(P[:, 0] * 4) + 1.7 * t))
         z *= calm
@@ -217,8 +226,8 @@ def wake(scene, n):
                 q = np.linalg.norm(P - p, axis=1)
                 z += .008 * calm ** .5 * np.exp(-age / 1.7) * np.exp(-((q - .12 - .34 * age) / (.10 + .07 * age)) ** 2) * min(1, age / .15) * (1 + np.sin(TAU * (q - .34 * age) / .17))
         return z
-    calm = {4: .66, 5: .75, 22: 1.}[n]           # 第 4 镜离得近、水面亮，浪高同样看着就像机动船
-    drops = splash(scene, beats, cut, spot_of, way, side, v, level, 2.4 if n == 4 else 1.) if n in (4, 5) else lambda t: None
+    calm = {4: .66, 5: .75, 19: .5, 22: 1.}[n]           # 第 4 镜离得近、水面亮，浪高同样看着就像机动船
+    drops = splash(scene, beats, cut, spot_of, way, side, v, level, 2.4 if n in (4, 19) else 1.) if n in (4, 5, 19) else lambda t: None
 
     def update(t):
         if n == 5:

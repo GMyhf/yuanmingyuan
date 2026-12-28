@@ -2,31 +2,13 @@
 
 [V17.4 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v174) 已发布 1080p 版，按 V17.3 的审片意见改了九镜，见[发布说明](V174_RELEASE.md)；4K 未渲。
 
-[V17.3 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v173) 已发布 1080p 版，书屋案头与特写统一为《兰亭序》，第 19 镜行船补尾流，见[发布说明](V173_RELEASE.md)；4K 未渲。
-
-[V17.2 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v172) 已发布 1080p 版，重做海晏堂喷水，行船加尾流和桨花，诗卷换成《兰亭序》神龙本，见[发布说明](V172_RELEASE.md)；4K 未渲。
-
-[V17.1 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v171) 已发布 1080p 版，修掉上一版列出的不足，放慢行船，诗卷与方壶胜境落日换成 PR #11 的画面，见[发布说明](V171_RELEASE.md)；4K 未渲。
-
-[V17.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v170) 已发布 1080p 版，写实材质用到更多镜头，遗址石件落座，长廊改晴天，见[发布说明](V170_RELEASE.md)；4K 未渲。
-
-[V16.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v160) 已发布 1080p 版，园中一日改为盛夏晴天，重做游船、柳树与镜头衔接，见[发布说明](V160_RELEASE.md)；4K 未渲。
-
-[V15.2 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v152) 已发布 1080p 版，重做行人与船夫动作，长廊一镜换写实材质，见[发布说明](V152_RELEASE.md)；4K 未渲。
-
-[V15.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v150) 已发布 1080p 版，海晏堂三镜换写实石材、树木与池水，见[发布说明](V150_RELEASE.md)；4K 未渲。
-
-[V14.2 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v142) 已发布 1080p 版，改了船头缆绳和廊下两人的脚，见[发布说明](V142_RELEASE.md)；4K 未渲。
-
-[V14.1 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v141) 已发布 1080p 版，按观众反馈修改 V14.0，见[发布说明](V141_RELEASE.md)；4K 未渲。
-
-[V14.0 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v140) 已发布 1080p 版，24 镜、132.5 秒，见[发布说明](V140_RELEASE.md)；4K 未渲。
+V14.0–V17.3 各版的变化见[版本记录](HISTORY.md)。
 
 [V13.62 正片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362) 已发布 4K 和 1080p 两版。穿廊、舟行福海补渲 420 帧，完成全片复审与双音轨校验。见[发布说明](V1362_RELEASE.md)和[制作记录](V1362_RC.md)。
 
 [V13.51 正片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1351) 已完成六项视觉修订、三机补渲、4K 合成和双音轨校验。见[制作及发布说明](V1351_RELEASE.md)和[逐项验收记录](FILM_VISUAL_ACCEPTANCE.md)。
 
-更新：2026-12-20。项目目标是建立有资料依据、空间连贯、可游览与可成片的圆明园三园重建。大水法及猎犬喷流是西洋楼的一项局部工作，不能代表全园进度。
+更新：2026-12-28（本次只更新发布状态，以下计划正文写于 2026-12-20 以前）。项目目标是建立有资料依据、空间连贯、可游览与可成片的圆明园三园重建。大水法及猎犬喷流是西洋楼的一项局部工作，不能代表全园进度。
 
 ## 交付与证据边界
 
@@ -65,7 +47,7 @@
 
 两台 Mac 分别承担独立、连续的 CPU 流体求解；sulab 优先接可拆分 GPU 渲染，M4 Max 和 Studio 补位。sulab 20 秒、两台 Mac 60 秒复查实际负载、进程、缓存／帧数与同步；有益时重新分配未领取工作。时间依赖求解不能按帧拆给空闲 GPU，记录无可分工作原因。
 
-使用当前 [AGENTS.md](../AGENTS.md) 的三机规则；早期 CONTRACT／HARDWARE 文档中的机器布局为历史记录。原缓存、版本与文件校验清单独立保留；只按唯一帧计数。求解器为独立 4.5.18，现有 Cycles/bpy 环境为 5.2.5，二者分开记录。
+使用当前 [AGENTS.md](../AGENTS.md) 的渲染规则，机器见 [HARDWARE.md](HARDWARE.md) 开头；CONTRACT 和 HARDWARE 后文的机器布局为历史记录。原缓存、版本与文件校验清单独立保留；只按唯一帧计数。求解器为独立 4.5.18，现有 Cycles/bpy 环境为 5.2.5，二者分开记录。
 
 ### 当前记录
 

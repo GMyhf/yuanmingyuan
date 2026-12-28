@@ -1,0 +1,107 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>圆明园 · V17.3 画面审看</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#15191b;color:#ebe7df;font:16px/1.75 system-ui,sans-serif}main{max-width:1560px;margin:auto;padding:3vw;display:grid;grid-template-columns:1fr 1.13fr;gap:3vw}aside{position:sticky;top:3vh;align-self:start}h1,h2{font-family:Songti SC,STSong,serif;line-height:1.3;margin:12px 0}h1{font-size:clamp(24px,2.5vw,44px)}h2{font-size:25px}small,header,button,nav a{color:#e3bc81;font-size:14px;font-variant-numeric:tabular-nums}p{margin:12px 0}video{display:block;background:black;width:100%;aspect-ratio:1920/804;margin:18px 0 8px}article{border-top:1px solid #4e504c;padding:20px 0 28px;scroll-margin-top:16px}header,.bar{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}button,nav a{font:inherit;font-size:14px;cursor:pointer;border:1px solid #63533c;background:#25231f;padding:5px 10px;border-radius:5px;text-decoration:none}button:hover,nav a:hover,.active{color:#17191b;background:#e3bc81}nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:18px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;margin:18px 0}figure{margin:0}img{display:block;width:100%;height:auto}figcaption,.note,.bar{color:#b6bbb9;font-size:13px}figcaption{margin-top:5px}.advice{padding-left:14px;border-left:2px solid #ac8d62;color:#e7d5ba}output{font-variant-numeric:tabular-nums}a{color:inherit}summary{cursor:pointer;color:#d6b47b}
+@media(max-width:920px){main{display:block;padding:18px}aside{position:static}article{margin-top:18px}h2{font-size:22px}.pair{gap:6px}header{font-size:13px}}
+</style>
+<main><aside><small>圆明园　 /　V17.3　 ·　24 镜　 ·　02:11.25</small><h1>成片审看</h1>
+<p>先看第 5 镜的桨、第 1 镜的裁幅和第 3 → 4 镜的转场。若只改一处场景，我会先改第 6 镜的荷叶。</p>
+<video src="../../out/v173-film-1/v173-1080p.mp4" poster="407.jpg" playsinline controls preload="metadata"></video>
+<p class="note" id="missing" hidden>请选择本机的 V17.3 成片即可回放。没有视频也可以查看下方图文。<br>
+<a href="https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v173/yuanmingyuan-v173-1080p.mp4">下载 V17.3</a>　<input type="file" id="choose" accept="video/mp4"></p>
+<div class="bar"><output>00:00.00</output><span><button id="prev">− 1 帧</button> <button id="next">+ 1 帧</button> <button id="rate">1×</button></span></div>
+<nav><a href="#s0">01</a><a href="#s1">03 → 04</a><a href="#s2">04 → 05</a><a href="#s3">06</a><a href="#s4">11 → 12</a><a href="#s5">13 · 21</a><a href="#s6">15 → 16</a><a href="#s7">17</a><a href="#s8">19</a><a href="#s9">20 → 21</a><a href="#s10">22</a></nav>
+<p class="note">按镜号查看意见，点时间段回放原片，片段结束自动暂停。点图可查看大图。时间以分、秒和百分之一秒表示。金色竖线标出修改建议。</p>
+<details><summary>核对方法与范围</summary><p class="note">画面取自 v173-1080p.mp4，1920 × 804，24 帧/秒。全片解码后按镜抽帧，重点段加密取样。插图是成片缩图或局部，试裁取自第 1 镜 0143.png。第 5 镜沿用 v172-1080-boat 的源帧。按该目录冻结代码中 v152_rower.oar 的桨轴、2.36 米桨长、船体起伏和 −1.088 米基准水位估算桨尖高度，未逐点求波面交线。滴水位置见 v172_fix.py 的 splash。审看聚焦画面和剪辑，声音只测了电平。</p></details></aside>
+<section>
+<article id="s0"><header>第 01 镜　/　构图 <button data-start="3.3" data-end="6">▶　00:03.30 – 00:06.00</button></header>
+<h2>开场的残券顶到画框</h2>
+<p>推到约 4.2 秒，最高那块石头开始碰到画框，切走前已经削掉一小截。第一镜的视线全在这条轮廓上，几像素就足以让人觉得画面卡住了。</p>
+<div class="pair"><figure><a href="top.jpg" target="_blank"><img src="top.jpg" alt="00:05.96　成片上沿"></a><figcaption>00:05.96　成片上沿</figcaption></figure><figure><a href="room.jpg" target="_blank"><img src="room.jpg" alt="同帧试裁　源图上移取景，未加成片处理"></a><figcaption>同帧试裁　源图上移取景，未加成片处理</figcaption></figure></div>
+<p class="advice">用同一张源帧试过把裁切窗上移 38 像素，末帧能留出约 33 像素天空。整镜固定这个位置即可，再看底边碎石的取舍。</p></article>
+
+<article id="s1"><header>第 03 → 04 镜　/　剪辑 <button data-start="14.9" data-end="18.7">▶　00:14.90 – 00:18.70</button></header>
+<h2>大水法还没看清，船已经叠了进来</h2>
+<p>第一次叠化让人认出残券与完整门冠的关系。第二次马上把船篷、树冠和石阶压在鹿与门洞上，两个空间的轮廓相互干扰。</p>
+<div class="pair"><figure><a href="407.jpg" target="_blank"><img src="407.jpg" alt="00:16.96　门冠刚恢复完整"></a><figcaption>00:16.96　门冠刚恢复完整</figcaption></figure><figure><a href="424.jpg" target="_blank"><img src="424.jpg" alt="00:17.67　船篷、台阶和鹿叠在一起"></a><figcaption>00:17.67　船篷、台阶和鹿叠在一起</figcaption></figure></div>
+<p class="advice">将第二次叠化换成约半秒的完整大水法，再切到船。第 9 镜已有正面素材可试，水声可以跨过切点。</p></article>
+
+<article id="s2"><header>第 04 → 05 镜　/　动作 <button data-start="23.4" data-end="27.8">▶　00:23.40 – 00:27.80</button></header>
+<h2>桨还泡在水里，空中却有一串滴水</h2>
+<p>切到近景时，桨从推到末端跳到回收段。约 26.5 秒，桨叶仍切着水面，左边有一串悬空的白点。按实际使用的动作和船身起伏重算 96 帧，桨尖中心始终低于基准水面约 35–47 厘米。滴水则按回桨时间在水面上方另行生成。</p>
+<div class="pair"><figure><a href="spray.jpg" target="_blank"><img src="spray.jpg" alt="00:26.04　白色飞溅挤在桨边"></a><figcaption>00:26.04　白色飞溅挤在桨边</figcaption></figure><figure><a href="drops.jpg" target="_blank"><img src="drops.jpg" alt="00:26.50　看桨叶左边的水滴"></a><figcaption>00:26.50　看桨叶左边的水滴</figcaption></figure></div>
+<p class="advice">保留贴水回桨就去掉悬空滴水，把扰动留在桨和水的交界。若要表现提桨，先让桨尖真正离水，再从湿边落滴。两镜选在同一次推桨的相邻时刻切。</p></article>
+
+<article id="s3"><header>第 06 镜　/　材质 <button data-start="28" data-end="34">▶　00:28.00 – 00:34.00</button></header>
+<h2>荷叶的折线比殿顶更抢眼</h2>
+<p>两边的荷叶亮绿、饱满，叶面从中心放射出相似的明暗三角。近景横移时，这些反复出现的折面和后面的细柳丝形成很强的反差。</p>
+<div class="pair"><figure><a href="744.jpg" target="_blank"><img src="744.jpg" alt="00:31.00　看缩图时先落眼在哪里"></a><figcaption>00:31.00　看缩图时先落眼在哪里</figcaption></figure><figure><a href="leaves.jpg" target="_blank"><img src="leaves.jpg" alt="同帧右下　重复的扇形亮面"></a><figcaption>同帧右下　重复的扇形亮面</figcaption></figure></div>
+<p class="advice">先改靠镜头最近的几片。让叶缘卷曲或下垂，打散叶面朝向，压低最亮的黄绿色。保住中间通向建筑的水路。</p></article>
+
+<article id="s4"><header>第 11 → 12 镜　/　水景 <button data-start="50.5" data-end="59.5">▶　00:50.50 – 00:59.50</button></header>
+<h2>水在切点两边换了质感</h2>
+<p>兽首前有多股白水横穿，右侧的脸一度只剩耳朵和下颌。切到池面，水变成几条边缘整齐的长丝，两处落点都有很圆的亮圈。</p>
+<div class="pair"><figure><a href="statue.jpg" target="_blank"><img src="statue.jpg" alt="00:53.00　画右兽首被水遮住"></a><figcaption>00:53.00　画右兽首被水遮住</figcaption></figure><figure><a href="tubes.jpg" target="_blank"><img src="tubes.jpg" alt="00:57.50　左侧落水点"></a><figcaption>00:57.50　左侧落水点</figcaption></figure></div>
+<p class="advice">先给一个兽首留出清楚的嘴和出水口，再把落水的亮丝做出断续、粗细和散开的差别。两处落点的水花高度也可以错开。</p></article>
+
+<article id="s5"><header>第 13 · 21 镜　/　表演 <button data-start="59.5" data-end="66.5">▶　00:59.50 – 01:06.50</button></header>
+<h2>两人走了两遍，背影太相似</h2>
+<p>午后和掌灯都用一高一矮、双肘外张、背向镜头的两个人。脚步确实在变，肩背和两人的前后关系变化小。夜里衣服细节又暗下去，重复感更强。</p>
+<div class="pair"><figure><a href="1428.jpg" target="_blank"><img src="1428.jpg" alt="00:59.50　午后"></a><figcaption>00:59.50　午后</figcaption></figure><figure><a href="2529.jpg" target="_blank"><img src="2529.jpg" alt="01:45.38　掌灯"></a><figcaption>01:45.38　掌灯</figcaption></figure></div>
+<p class="advice">保留白天的构图，夜里让一人先走，另一人在灯亮时顿半步或抬头。动作和亮灯就有了联系。</p></article>
+
+<article id="s6"><header>第 15 → 16 镜　/　陈设 <button data-start="69.25" data-end="77.8">▶　01:09.25 – 01:17.80</button></header>
+<h2>手卷接上了，后面的书像悬着</h2>
+<p>朱印和镇尺让两个景别能认出同一卷。后架中层的书向外探，层板前沿隐进了背板，几摞亮书像粘在墙上。画面能确认的是支撑关系难读，是否真有几何间隙仍待核对。</p>
+<div class="pair"><figure><a href="1805.jpg" target="_blank"><img src="1805.jpg" alt="01:15.21　书屋切出前一帧"></a><figcaption>01:15.21　书屋切出前一帧</figcaption></figure><figure><a href="books.jpg" target="_blank"><img src="books.jpg" alt="同帧局部　看后架中层左侧"></a><figcaption>同帧局部　看后架中层左侧</figcaption></figure></div>
+<p class="advice">让层板前沿露出一道窄亮边，压深书底接触影，再把一两摞往里收。手卷可以保留。</p></article>
+
+<article id="s7"><header>第 17 镜　/　字幕 <button data-start="81.6" data-end="83.6">▶　01:21.60 – 01:23.60</button></header>
+<h2>“落日”遇上全片最亮的一片水</h2>
+<p>同样的浅色章名，“掌灯”落在暗反光里很稳，“落日”落在金色波纹上，缩小后细横画先淡掉。对照用的是字已完全显出的时刻。</p>
+<div class="pair"><figure><a href="sun.jpg" target="_blank"><img src="sun.jpg" alt="01:22.50　落日"></a><figcaption>01:22.50　落日</figcaption></figure><figure><a href="lit.jpg" target="_blank"><img src="lit.jpg" alt="01:39.75　掌灯"></a><figcaption>01:39.75　掌灯</figcaption></figure></div>
+<p class="advice">保持章名位置和字色，只给这两个字补一层贴近笔画的暗边，按手机宽度复看。</p></article>
+
+<article id="s8"><header>第 19 镜　/　环境 <button data-start="91.25" data-end="97.25">▶　01:31.25 – 01:37.25</button></header>
+<h2>船尾有水纹，右岸却像一块切平的台子</h2>
+<p>逆光里的尾流读得出来。画右柳树下是一整块光滑的斜面，右端收成尖角，石头和灌木一件件立在上面。它旁边的近岸有密草，差别尤其明显。</p>
+<div class="pair"><figure><a href="wake.jpg" target="_blank"><img src="wake.jpg" alt="01:33.92　左下船尾与桨圈"></a><figcaption>01:33.92　左下船尾与桨圈</figcaption></figure><figure><a href="bank.jpg" target="_blank"><img src="bank.jpg" alt="同帧右侧　岸尖和树根"></a><figcaption>同帧右侧　岸尖和树根</figcaption></figure></div>
+<p class="advice">先打破岸线的直边，在水际补几处不连续的湿土、草丛和倒影。保留船后的细浪。</p></article>
+
+<article id="s9"><header>第 20 → 21 镜　/　节奏 <button data-start="97.25" data-end="105.5">▶　01:37.25 – 01:45.50</button></header>
+<h2>第一盏灯容易错过</h2>
+<p>第 20 镜五秒，视线容易留在天空和倒影上。亭里亮起的两点很小，直到下一镜整排灯笼亮起，掌灯才真正被看见。</p>
+<div class="pair"><figure><a href="2334.jpg" target="_blank"><img src="2334.jpg" alt="01:37.25　切入"></a><figcaption>01:37.25　切入</figcaption></figure><figure><a href="2453.jpg" target="_blank"><img src="2453.jpg" alt="01:42.21　看左侧两座亭子"></a><figcaption>01:42.21　看左侧两座亭子</figcaption></figure></div>
+<p class="advice">试把第 20 镜缩至约 3.5 秒，或让第一盏灯在亭柱、台阶上带出一小片暖光。保持第 21 镜由远及近的点灯次序。</p></article>
+
+<article id="s10"><header>第 22 镜　/　运镜 <button data-start="107.25" data-end="111.75">▶　01:47.25 – 01:51.75</button></header>
+<h2>船往左走，远去的感觉很弱</h2>
+<p>从首帧到末帧，船身占画宽约五分之一，船灯和倒影的大小变化也很小。人物往前俯时，桨几乎融进船身，容易看成船夫在原地鞠躬。</p>
+<div class="pair"><figure><a href="2574.jpg" target="_blank"><img src="2574.jpg" alt="01:47.25　夜船切入"></a><figcaption>01:47.25　夜船切入</figcaption></figure><figure><a href="2681.jpg" target="_blank"><img src="2681.jpg" alt="01:51.71　切出前一帧"></a><figcaption>01:51.71　切出前一帧</figcaption></figure></div>
+<p class="advice">若要表现夜船驶远，让它更明显地朝纵深走，给桨杆留一点水面的亮背景。若只想表现静夜横渡，现有构图就能成立。</p></article></section></main>
+<script>
+const video=document.querySelector('video'),clock=document.querySelector('output'),rate=document.querySelector('#rate');
+const missing=document.querySelector('#missing'),choose=document.querySelector('#choose');
+let stopAt=null,localUrl=null;
+function needFile(){
+  missing.hidden=false;
+  document.querySelectorAll('button').forEach(b=>b.disabled=true);
+}
+video.addEventListener('error',needFile);
+if(video.error)needFile();
+video.addEventListener('loadedmetadata',()=>{
+  missing.hidden=true;
+  document.querySelectorAll('button').forEach(b=>b.disabled=false);
+});
+choose.onchange=()=>{
+  if(!choose.files.length)return;
+  if(localUrl)URL.revokeObjectURL(localUrl);
+  localUrl=URL.createObjectURL(choose.files[0]);
+  video.src=localUrl;
+};
+function monitor(){const t=video.currentTime;clock.textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(2).padStart(5,'0');if(stopAt!==null&&!video.seeking&&t>=stopAt-0.012){video.pause();video.currentTime=stopAt-1/48;stopAt=null}requestAnimationFrame(monitor)}
+monitor();
+document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.active').forEach(k=>k.classList.remove('active'));b.classList.add('active');stopAt=Number(b.dataset.end);video.currentTime=Number(b.dataset.start);video.play();if(innerWidth<=920)video.scrollIntoView({block:'center'})});
+function step(d){stopAt=null;video.pause();video.currentTime=(Math.max(0,Math.min(3149,Math.floor(video.currentTime*24+0.0001)+d))+0.5)/24}
+document.querySelector('#prev').onclick=()=>step(-1);document.querySelector('#next').onclick=()=>step(1);
+rate.onclick=()=>{video.playbackRate=video.playbackRate===1 ? .5 : 1;rate.textContent=video.playbackRate+'×'};
+</script></html>

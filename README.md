@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V17.3 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v173)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v173/yuanmingyuan-v173-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v173/SHA256SUMS.txt) · [发布说明](docs/V173_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v172) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；海晏堂喷水重做，行船有了尾流和桨花，诗卷换成《兰亭序》，暂无 4K 版。
+**[V17.4 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v174)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v174/yuanmingyuan-v174-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v174/SHA256SUMS.txt) · [发布说明](docs/V174_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.3](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v173) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；按审片意见改了九镜：桨真正出水滴水，兽首喷泉换机位，荷叶、柳树和水圈更自然，暂无 4K 版。
 
 **[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 

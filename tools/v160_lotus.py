@@ -3,6 +3,8 @@
 import math
 import numpy as np
 
+LEAVES = 12                                      # 立叶的叶形数
+
 
 def sheet(p):
     """网格点阵 (行, 列, 3) → 面。"""
@@ -145,7 +147,7 @@ def pond(bpy, scene, water, want, count, seed, blooms=.10):
     """want(rng) → 候选 (x, y) 或 None。返回逐秒更新：立叶随风轻摆。"""
     from mathutils import Vector
     rng, mat = np.random.default_rng(seed), material(bpy)
-    pool = {'leaf': [leaf(rng, False).mesh(bpy, 'V160 lotus leaf', mat) for _ in range(12)], 'pad': [leaf(rng, True).mesh(bpy, 'V160 lotus pad', mat) for _ in range(5)],
+    pool = {'leaf': [leaf(rng, False).mesh(bpy, 'V160 lotus leaf', mat) for _ in range(LEAVES)], 'pad': [leaf(rng, True).mesh(bpy, 'V160 lotus pad', mat) for _ in range(5)],
             'bloom': [flower(rng, k).mesh(bpy, 'V160 lotus ' + k, mat) for k in ('open', 'open', 'open', 'half', 'half', 'bud', 'bud', 'pod')]}
     rows, spots, tries = [], [], 0
     while len(rows) < count and tries < count * 60:

@@ -297,6 +297,9 @@ def glaze(mat, tiles, far=True):
     s.rough(s.span(s.noise((4, 4, 4), 2), .3, .7, .20, .55))
 
 
+RINGS = .16, 0.                                 # 海晏堂落点圈纹：圈形走样多少米、波峰断掉几成（0 为整圈）
+
+
 def clear_water(scene):
     """海晏堂池水：原材质是不透明的青绿漆面。改为折射、反射按菲涅耳分配，水色随视线在水中的路程加深，另有少量悬浮物。
     落点圈纹原是叠在水面上的圆片，透明后会露边，改为直接算进水面起伏。"""
@@ -308,13 +311,16 @@ def clear_water(scene):
     s = Skin(mat)
     t = s.clock()
     x, y, _ = s.split(s.pos)
-    wander = s.math('MULTIPLY', s.math('SUBTRACT', s.swirl((2.2, 2.2, 2.2), t, .5, 2, 0), .5), .16)
+    wander = s.math('MULTIPLY', s.math('SUBTRACT', s.swirl((2.2, 2.2, 2.2), t, .5, 2, 0), .5), RINGS[0])
+    broken = s.span(s.swirl((4.6, 4.6, 4.6), t, .9, 3, 0), .40, .60, 1 - RINGS[1], 1.) if RINGS[1] else None
     total = 0.
     for i, (fx, fy) in enumerate(feet):
         dx, dy = s.math('SUBTRACT', x, float(fx)), s.math('SUBTRACT', y, float(fy))
         q = s.math('SQRT', s.math('ADD', s.math('MULTIPLY', dx, dx), s.math('MULTIPLY', dy, dy)))
         w = s.math('ADD', q, wander)
         fade = s.math('MULTIPLY', s.math('EXPONENT', s.math('DIVIDE', q, -.62)), s.span(q, .05, .22))
+        if broken is not None:
+            fade = s.math('MULTIPLY', fade, broken)
         wave = s.math('ADD', s.math('SINE', s.math('SUBTRACT', s.math('MULTIPLY', w, 41.), s.math('MULTIPLY', t, 15.))),
                       s.math('MULTIPLY', s.math('SINE', s.math('ADD', s.math('SUBTRACT', s.math('MULTIPLY', w, 67.), s.math('MULTIPLY', t, 23.)), 1.7 * i)), .5))
         total = s.math('ADD', total, s.math('MULTIPLY', fade, wave))

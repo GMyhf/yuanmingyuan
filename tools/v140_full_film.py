@@ -12,7 +12,7 @@ from v140_sound import AT, CUTS, TOTAL
 
 NOTES = json.loads((HERE / 'v140_test_notes.json').read_text())
 FILM9 = {7: 108, 8: 192, 9: 240}                 # tools/film9 帧段
-SHIFT = {1: .5, 2: .3, 3: .75, 4: .55, 5: .9, 7: .5, 8: .5, 10: .45, 11: .7, 12: .85, 13: .5, 14: .45, 17: .6, 19: .68, 23: .6, 24: .6}
+SHIFT = {1: .362, 2: .3, 3: .75, 4: .55, 5: .9, 7: .5, 8: .5, 10: .45, 11: .7, 12: .85, 13: .5, 14: .45, 17: .6, 19: .68, 23: .6, 24: .6}
 # 用户选的 B 档：第 5 镜提亮蒙薄雾，接上前后的晨雾；第 22 镜压成月夜，船灯不变
 GRADE = {4: dict(ev=.70, tint=(1.05, 1, .93), sat=1.22, con=1.14), 5: dict(ev=.55, tint=(.99, 1, 1.05), sat=1.0, con=1.05),
          6: dict(ev=.70, tint=(1.05, 1, .92), sat=1.18, con=1.14), 13: dict(ev=.25, tint=(1.02, 1, .97), sat=1.08), 14: dict(ev=.15, tint=(1, 1, 1), sat=1.06),
@@ -24,6 +24,7 @@ NAME = {4: '舟离岸', 7: '卷叶与水线', 8: '逆光铜鹿', 9: '大水法�
 SHADE = (.28, .42)                               # 章节字下的暗：大片、贴字
 FONT = '/System/Library/Fonts/Supplemental/Songti.ttc'
 BLEND = 36                                       # 第 3 镜末：残券叠到完整门冠的帧数
+HOLD = 18                                        # 第 4 镜头几帧：完整门冠先停住，看清了再化
 MIST = 30                                        # 第 4 镜头：门冠再化入晨雾里的船
 TILT = 66                                        # 第 3 镜末：取景窗随叠化上抬，露出完整门冠
 DAWN = 26                                        # 第 23→24 镜叠化，切点前后各这么多帧
@@ -157,8 +158,8 @@ def plate(n, f, count, src, film9):
     """定稿画面（未加字）：各镜先做完 finish 再叠化，裁切各随本镜。"""
     im = finish(raw(n, f, count, src, film9), n * 1000 + f, window(n, f, count))
     last = round(CUTS[23] * 24)
-    if n == 4 and f < MIST:                      # 门冠化入晨雾，不再硬切
-        im = Image.blend(finish(source(9, BLEND + f, src, film9), 9500 + f, window(9, BLEND + f)), im, smooth(-1, MIST, f))
+    if n == 4 and f < HOLD + MIST:               # 门冠化入晨雾，不再硬切
+        im = Image.blend(finish(source(9, BLEND + f, src, film9), 9500 + f, window(9, BLEND + f)), im, smooth(-1, MIST, f - HOLD))
     if n == 23 and f >= count - DAWN:
         g = f - count
         im = Image.blend(im, finish(raw(24, g, LONG, src, film9), 24500 + g, SHIFT[24]), smooth(-DAWN - 1, DAWN, g))
@@ -173,8 +174,8 @@ def picture(n, f, count, src, film9):
     small = np.asarray(im.resize((240, 100), Image.Resampling.BOX), 'f4')
     t = f / 24
     if n in CHAPTER:
-        late = .5 if n == 4 else 0               # 第 4 镜等叠化过半再出字
-        im = text(im, [(CHAPTER[n], 21, 54, CROP / K - 46, False)], smooth(.7, 1.5, t - late) * (1 - smooth(3.0, 3.8, t - late)), {4: None, 17: (0, .42)}.get(n, SHADE))      # 第 17 镜字旁是落日的光带，大片压暗会发灰
+        late = .5 + HOLD / 24 if n == 4 else 0               # 第 4 镜等叠化过半再出字
+        im = text(im, [(CHAPTER[n], 21, 54, CROP / K - 46, False)], smooth(.7, 1.5, t - late) * (1 - smooth(3.0, 3.8, t - late)), {4: None, 17: (.10, .80)}.get(n, SHADE))      # 第 17 镜字旁是落日的光带，大片压暗会发灰
     if n == 24:                                  # 11.5 秒：叠化 1 秒，看残柱，压暗出字，字全亮约 4 秒，留半秒黑
         dim = smooth(3.8, 5.4, t)
         im = Image.blend(im, Image.new('RGB', im.size, (6, 7, 9)), .72 * dim)

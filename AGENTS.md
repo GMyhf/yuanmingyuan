@@ -46,7 +46,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 
 ## 当前状态
 
-V17.2 已于 2026-12-28 发布 1080p 版（标签 `cycles-v172`），见 [发布说明](docs/V172_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V17.3 已于 2026-12-28 发布 1080p 版（标签 `cycles-v173`），见 [发布说明](docs/V173_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
@@ -64,7 +64,9 @@ V17.0 把大水法的写实做法用到第 4、5、6、11、14、15 镜，第 1�
 
 V17.1 修 V17.0 列出的已知不足（第 4、5、7、8、9、11、13 镜），放慢第 19、22 镜行船并让开荷丛，第 16、17 镜换成 PR #11 的画面，入口 `tools/v171_fix.py`。成片 `out/v171-film-3/v171-1080p.mp4`，发布件在 Studio `out/v171-release`；`out/v171-film-1` 不完整、`out/v171-film-2` 已被取代，都不用。`out/v171-1080`、`out/v171-1080-row` 均已 `collected`，`out/v171-1080-08` 已完成，勿重启。没有待渲染任务。
 
-V17.2 重做海晏堂第 10–12 镜的水，给第 4、5、22 镜行船加尾流和桨花，第 16 镜诗卷换成《兰亭序》神龙本，入口 `tools/v172_fix.py`、`tools/film16_17/lanting.py`。成片 `out/v172-film-1/v172-1080p.mp4`，发布件在 Studio `out/v172-release`。`out/v172-1080`、`out/v172-1080-boat` 均已 `collected`，`out/v172/ink` 已完成，勿重启。第 12 镜重，Studio 一帧要六七分钟，只派 M4 Max 和 M4 Pro。没有待渲染任务。
+V17.2 重做海晏堂第 10–12 镜的水，给第 4、5、22 镜行船加尾流和桨花，第 16 镜诗卷换成《兰亭序》神龙本，入口 `tools/v172_fix.py`、`tools/film16_17/lanting.py`。成片 `out/v172-film-1/v172-1080p.mp4`，发布件在 Studio `out/v172-release`。`out/v172-1080`、`out/v172-1080-boat` 均已 `collected`，`out/v172/ink` 已完成，勿重启。第 12 镜重，Studio 一帧要六七分钟，只派 M4 Max 和 M4 Pro。
+
+V17.3 把第 15 镜案头也换成《兰亭序》手卷，第 19 镜行船补尾流，入口 `tools/v173_fix.py`。成片 `out/v173-film-1/v173-1080p.mp4`，发布件在 Studio `out/v173-release`。`out/v173-1080` 已 `collected`，勿重启。没有待渲染任务。
 
 ## 历史记录
 

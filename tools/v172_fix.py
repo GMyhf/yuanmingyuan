@@ -136,6 +136,7 @@ def torrent(scene, plain, n):
 
 # ---- 第 4、5、22 镜：船在水上走
 CRUISE = {4: (.24, .5), 5: (.30, .3), 22: (None, .5)}      # 航速（米/秒；空的取 v171_fix.PACE）、推桨动作比画面早多少秒（v140_previs.aboard）
+DRIP = True                                      # 收桨时滴水；桨叶不离水的镜头应关掉（v174_fix）
 FOLLOW = .70                                     # 第 5 镜镜头跟船的比例：跟得慢一点，船在画面里往前走，水和背景往后退
 
 
@@ -257,7 +258,7 @@ def splash(scene, beats, cut, spot_of, way, side, v, level, big):
     pearl, tri = ball()
     rows = []                                    # 出生时刻、位置、速度、半径、是否浮沫
     for s, push, back in beats:
-        for kind, count in (('catch', 230), ('pull', 120), ('leave', 170), ('drip', 46), ('foam', 420)):
+        for kind, count in (('catch', 230), ('pull', 120), ('leave', 170), ('drip', 46 if DRIP else 0), ('foam', 420)):
             for h in rng.random((count, 7)):
                 e = dict(catch=s + .02 + .16 * h[0], pull=s + .2 + (push - .2) * h[0], leave=s + push - .04 + .20 * h[0], drip=s + push + .15 + .7 * back * h[0] ** 1.4, foam=s + .1 + push * h[0])[kind]
                 if not -3 < e < 8.5:

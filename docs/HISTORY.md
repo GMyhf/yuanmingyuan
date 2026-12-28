@@ -1,4 +1,30 @@
-# 版本记录（V13.4–V13.37）
+# 版本记录
+
+## 离线短片历次发布
+
+日期为北京时间。制作过程见 [RENDER_LOG.md](RENDER_LOG.md)。
+
+| 版本 | 日期 | 规格 | 主要变化 |
+|---|---|---|---|
+| [V17.4](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v174) | 2026-12-28 | 1080p，131.25 秒 | 按审片意见改九镜：桨真正出水，兽首喷泉换机位，荷叶、柳树、水圈更自然，见[说明](V174_RELEASE.md) |
+| [V17.3](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v173) | 2026-12-28 | 同上 | 书屋案头换成《兰亭序》手卷，第 19 镜行船补尾流，见[说明](V173_RELEASE.md) |
+| [V17.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v172) | 2026-12-28 | 同上 | 重做海晏堂喷水，行船加尾流，诗卷换成《兰亭序》，见[说明](V172_RELEASE.md) |
+| [V17.1](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v171) | 2026-12-27 | 同上 | 放慢行船，诗卷与方壶胜境落日换成 PR #11 的画面，见[说明](V171_RELEASE.md) |
+| [V17.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v170) | 2026-12-27 | 同上 | 写实材质用到更多镜头，遗址石件落座，长廊改晴天，见[说明](V170_RELEASE.md) |
+| [V16.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v160) | 2026-12-26 | 同上 | 园中一日改为盛夏晴天，重做游船、柳树与镜头衔接，见[说明](V160_RELEASE.md) |
+| [V15.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v152) | 2026-12-25 | 1080p，132.5 秒 | 重做行人与船夫动作，长廊一镜换写实材质，见[说明](V152_RELEASE.md) |
+| [V15.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v150) | 2026-12-24 | 同上 | 海晏堂三镜换写实石材、树木与池水，见[说明](V150_RELEASE.md) |
+| [V14.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v142) | 2026-12-24 | 同上 | 改船头缆绳和廊下两人的脚，见[说明](V142_RELEASE.md) |
+| [V14.1](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v141) | 2026-12-23 | 同上 | 按观众反馈改舟行、水法、石材、脊兽与步态，见[说明](V141_RELEASE.md) |
+| [V14.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v140) | 2026-12-22 | 同上 | 重新分镜的 24 镜电影感短片，实录环境声，见[说明](V140_RELEASE.md) |
+| [V13.62](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362) | 2026-12-20 | 4K / 1080p，92.5 秒，含解说 | 穿廊与舟行福海补渲，见[说明](V1362_RELEASE.md) |
+| [V13.51](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1351) | 2026-12-19 | 同上 | 六项视觉修订，见[说明](V1351_RELEASE.md) |
+| [V13.30](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1330) | 2026-12-18 | 4K / 1080p | 按段重渲的新正片，见[说明](V1330_RELEASE.md) |
+| [V5–V8.3](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v83) | 2026-12-15 | 4K / 1080p | 《水法遗影》早期各版 |
+
+更早的《水法遗影》首版、二十景导览版和 WebGL 成片见 [README](../README.md)。V15.1、V15.3 没有单独发布，分别并入 V15.2 和 V16.0。
+
+## V13.4–V13.37 逐版记录
 
 原在 README 首屏的逐版记录。链接到 `out/` 的对照页和视频只存在于制作机本地，未入库，在 GitHub 上打不开。
 

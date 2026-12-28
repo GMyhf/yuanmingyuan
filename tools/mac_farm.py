@@ -6,6 +6,8 @@ python3 tools/mac_farm.py run <目录>      派帧并每 60 秒收帧，收齐�
   {"studio": {"python": "out/studio-env/bin/python"},
    "max": {"ssh": "<登录名@地址或别名>", "home": "<远端目录>", "python": ".venv/bin/python"},
    "mini1": {"ssh": "<别名>", "home": "ymy-cycles", "python": "python/bin/python3.13", "env": "PYTHONPATH=site-packages", "light": true}}
+  "nv0": {"ssh": "<登录名@地址>", "port": 2200, "home": "<远端目录>", "python": "<python>", "card": 0}
+  带 card 的是 Linux 上的一张 N 卡，每 20 秒查一次，别人的计算进程一进来，渲完手上一帧就让；共享机器须先经用户同意，另存一份机器表用 farm 指过去。
   没有 ssh 的就是本机；light 表示内存小、显卡慢，只派 plan 里 light 列出的镜头。
 任务表 <目录>/plan.json：
   {"shots": {"13": 168, "16": 120}, "light": [16], "first": {"max": [13]}, "ban": {"studio": [10, 11]},
@@ -36,6 +38,14 @@ def load(d):
     return plan, {k: farm[k] for k in names}, shots
 
 
+def dial(m):
+    return [*SSH, *(['-p', str(m['port'])] if 'port' in m else []), m['ssh']]
+
+
+def sync(m, *a):
+    return ['rsync', *(['-e', f"ssh -o BatchMode=yes -o ConnectTimeout=10 -p {m['port']}"] if 'port' in m else []), *a]
+
+
 def each(farm, job):
     """每台一条线程并行做，按机器表顺序打印。"""
     out = {}
@@ -48,7 +58,7 @@ def each(farm, job):
 
 def shell(m, line, wait=40):
     try:
-        r = sp.run([*SSH, m['ssh'], f"cd {m['home']} && {{ {line} ; }}"] if 'ssh' in m else ['bash', '-c', line], stdin=sp.DEVNULL, capture_output=True, text=True, timeout=wait)
+        r = sp.run([*dial(m), f"cd {m['home']} && {{ {line} ; }}"] if 'ssh' in m else ['bash', '-c', line], stdin=sp.DEVNULL, capture_output=True, text=True, timeout=wait)
         return r.returncode, (r.stdout + r.stderr).strip()
     except sp.TimeoutExpired:
         return 255, '超时'
@@ -60,6 +70,9 @@ def check(d):
         line = ('for i in 1 2 3; do ioreg -r -d 1 -c IOAccelerator | grep -o "Device Utilization %.=[0-9]*" | head -1; sleep 1; done | tr "\\n" " "; echo; uptime; df -h . | tail -1; '
                 'sysctl -n hw.memsize vm.swapusage; ps axo pid,etime,%cpu,rss,command -r | cut -c1-110 | sed -n 2,5p; echo 本项目渲染: $(pgrep -fl "code/.*[.]py .*/frames " | grep -cE "^[0-9]+ [^ ]*[Pp]ython"); '
                 f"env {m.get('env', '')} {m['python']} -c 'import bpy; print(\"bpy\", bpy.app.version_string)' 2>&1 | tail -1")
+        if 'card' in m:
+            line = (f"nvidia-smi -i {m['card']} --query-gpu=name,utilization.gpu,memory.used,temperature.gpu --format=csv,noheader; echo 计算进程: $(nvidia-smi -i {m['card']} --query-compute-apps=pid,used_memory,name --format=csv,noheader); "
+                    f"uptime; free -g | sed -n 2p; df -h . | tail -1; CUDA_VISIBLE_DEVICES={m['card']} {m['python']} -c 'import bpy; print(\"bpy\", bpy.app.version_string)' 2>&1 | tail -1")
         code, text = shell(m, line)
         return ('' if code == 0 else f'连不上或环境不全（退出码 {code}）：') + text
     each(load(d)[1], look)
@@ -77,10 +90,10 @@ def deploy(d):
             return f'本机缺 {lost}'
         if 'ssh' in m:
             code, text = shell({**m, 'home': '.'}, f"mkdir -p {m['home']}")
-            r = sp.run(['rsync', '-aLR', '--exclude', '__pycache__', *paths, f"{m['ssh']}:{m['home']}/"], stdin=sp.DEVNULL, capture_output=True, text=True)
+            r = sp.run(sync(m, '-aLR', '--exclude', '__pycache__', *paths, f"{m['ssh']}:{m['home']}/"), stdin=sp.DEVNULL, capture_output=True, text=True)
             if code or r.returncode:
                 return f'没送到：{text} {r.stderr.strip()[-300:]}'
-        code, text = shell(m, f"cat {d}/code/*.py | shasum | cut -c1-12")
+        code, text = shell(m, f"cat $(ls {d}/code/*.py | LC_ALL=C sort) | shasum | cut -c1-12")
         return f'代码 {text}，场景与素材 {len(paths) - 1} 项就位' + ('' if code == 0 else '（核对失败）')
     out = each(farm, send)
     same = {v.split('，')[0] for v in out.values()}
@@ -94,14 +107,16 @@ def run(d):
     done = lambda n, f: (d / 'frames' / f'{n:02}' / f'{f:04}.png').exists()
     left = {n: [f for f in r if not done(n, f)] for n, r in shots.items()}
     owner, fails, pace, bench, hand = {}, {}, {}, set(), {}
-    paused = lambda who: (d / f'pause-{who}').exists()
+    guest = set()                                # 有别人的计算进程的 N 卡
+    paused = lambda who: who in guest or (d / f'pause-{who}').exists()
     (d / 'log').mkdir(exist_ok=True), (d / 'frames').mkdir(exist_ok=True)
 
     def command(who, n):
         m = farm[who]
-        line = (f"exec /usr/bin/caffeinate -i /usr/bin/env {ENV} {plan.get('env', '')} {m.get('env', '')} nice -n 12 {m['python']} -u "
+        head = f"/usr/bin/env CUDA_VISIBLE_DEVICES={m['card']}" if 'card' in m else '/usr/bin/caffeinate -i /usr/bin/env'
+        line = (f"exec {head} {ENV} {plan.get('env', '')} {m.get('env', '')} nice -n 12 {m['python']} -u "
                 f"{d}/code/{plan.get('script', 'v170_look.py')} {d}/frames {plan.get('width', 1920)} {plan.get('samples', 128)} {n} --queue 2>&1")
-        return [*[x for x in SSH if x != '-n'], m['ssh'], f"cd {m['home']} && {line}"] if 'ssh' in m else ['bash', '-c', line]
+        return [*[x for x in dial(m) if x != '-n'], f"cd {m['home']} && {line}"] if 'ssh' in m else ['bash', '-c', line]
 
     def may(who, n):
         return n not in plan.get('ban', {}).get(who, []) and (not farm[who].get('light') or n in light)
@@ -199,15 +214,29 @@ def run(d):
         say(who, '没有可领的帧，结束')
 
     def pull(m):
-        return sp.run(['rsync', '-a', '--exclude', '.*', f"{m['ssh']}:{m['home']}/{d}/frames/", f'{d}/frames/'], stdin=sp.DEVNULL, stderr=sp.DEVNULL).returncode
+        return sp.run(sync(m, '-a', '--exclude', '.*', f"{m['ssh']}:{m['home']}/{d}/frames/", f'{d}/frames/'), stdin=sp.DEVNULL, stderr=sp.DEVNULL).returncode
 
+    def guard(who):
+        """每 20 秒看这张卡上有没有别人的计算进程；连不上时维持原判，不当空闲。"""
+        m = farm[who]
+        while True:
+            code, text = shell(m, f"nvidia-smi -i {m['card']} --query-compute-apps=pid --format=csv,noheader > /dev/null || exit 9; for p in $(nvidia-smi -i {m['card']} --query-compute-apps=pid --format=csv,noheader); do tr '\\0' ' ' < /proc/$p/cmdline | grep -q '{d}/code' || echo $p; done; true")
+            if code == 0 and bool(text) != (who in guest):
+                (guest.add if text else guest.discard)(who)
+                say(who, f'有别人的进程 {text.split()}，让卡' if text else '卡空出来了')
+            time.sleep(20)
+
+    for w in farm:
+        if 'card' in farm[w]:
+            guest.add(w)                         # 查过确实空闲才用
+            threading.Thread(target=guard, args=(w,), daemon=True).start()
     crew = [threading.Thread(target=work, args=(w,), daemon=True) for w in farm]
     [t.start() for t in crew]
     total = sum(map(len, shots.values()))
     while True:
         time.sleep(plan.get('every', 60))
         busy = bool(hand) or any(may(k, n) and k not in bench for n in left if left[n] for k in farm)
-        codes = {k: pull(m) for k, m in farm.items() if 'ssh' in m}      # 23 多半是那台还没出帧
+        codes = {k: pull(m) for k, m in {(m['ssh'], m['home']): (k, m) for k, m in farm.items() if 'ssh' in m}.values()}      # 23 多半是那台还没出帧
         have = {n: sum(done(n, f) for f in r) for n, r in shots.items()}
         rate = sum(1 / t for k, t in pace.items() if k not in bench and not paused(k))
         say(f'已收 {sum(have.values())} / {total}', have, '每帧秒', {k: round(t) for k, t in pace.items()}, 'rsync', codes, f'按现速约剩 {(total - sum(have.values())) / rate / 60:.0f} 分钟' if rate else '')

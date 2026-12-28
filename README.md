@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V17.3 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v173)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v173/yuanmingyuan-v173-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v173/SHA256SUMS.txt) · [发布说明](docs/V173_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v172) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；海晏堂喷水重做，行船有了尾流和桨花，诗卷换成《兰亭序》，暂无 4K 版。
+**[V17.4 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v174)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v174/yuanmingyuan-v174-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v174/SHA256SUMS.txt) · [发布说明](docs/V174_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.3](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v173) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；按审片意见改了九镜：桨真正出水滴水，兽首喷泉换机位，荷叶、柳树和水圈更自然，暂无 4K 版。
 
 **[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 
@@ -35,36 +35,36 @@ The Old Summer Palace (Yuanmingyuan) reconstructed with three.js and an offline 
 - 离线渲染：抖动累积采样（抗锯齿、软阴影、运动模糊）、AgX 色调映射、泛光与调色
 
 参考图为《圆明园四十景图》（1744）和西洋楼铜版画（1783–1786），见 [refs/SOURCES.md](refs/SOURCES.md)。
-规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`；机器配置与 GPU 用时见 [docs/HARDWARE.md](docs/HARDWARE.md)。
+规划与规范见 [docs/](docs)：工程约定 `CONTRACT.md`、美术圣经 `ART_BIBLE.md`、构图规划 `COMPOSITION.md`；机器配置与 GPU 用时见 [docs/HARDWARE.md](docs/HARDWARE.md)，历次发布见 [docs/HISTORY.md](docs/HISTORY.md)。
 
 早期成片（58 秒，4K 30fps，带程序化配乐）：[film-v1](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v1)、[film-v2](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v2)、[film-v3](https://github.com/GMyhf/yuanmingyuan/releases/tag/film-v3)。
 
 ## 代码规模
 
-截至 2026-12-04（第 9 轮后），共约 **5.5 万行**代码（JS、MJS、Python、HTML、Shell），不计 `generated/`、`refs/`、`out/`、`course/`；另有约 9,300 行 Markdown 文档。
+截至 2026-12-28（V17.4），共约 **10.7 万行**代码（JS、MJS、Python、HTML、Shell），不计 `generated/`、`refs/`、`out/`、`course/`；另有约 1.4 万行 Markdown 文档。
 
 | 目录 | 行数 | 内容 |
 |---|---:|---|
-| `src/sites` | 8,920 | 景区：九州清晏、正大光明、福海、长春园等 |
-| `src/arch-cn` | 6,222 | 中式建筑构件库：斗拱、屋顶、游廊、桥等 |
-| `src/xiyang` | 5,784 | 西洋楼：谐奇趣、海晏堂、大水法、远瀛观等 |
-| `src/vegetation` | 5,495 | 植被生成与散布、树木近景精模、林下地被 |
-| `src/materials` | 4,518 | 程序化材质 |
+| `tools` | 52,631 | 离线 Cycles 短片（V5–V17）的场景、动作、水、渲染调度、合成与混音脚本，以及 WebGL 渲染、烘焙、导览工具；各版脚本都保留，便于复现 |
+| `src/sites` | 9,138 | 景区：九州清晏、正大光明、福海、长春园等 |
+| `src/arch-cn` | 6,370 | 中式建筑构件库：斗拱、屋顶、游廊、桥等 |
+| `src/vegetation` | 5,790 | 植被生成与散布、树木近景精模、林下地被 |
+| `src/xiyang` | 5,785 | 西洋楼：谐奇趣、海晏堂、大水法、远瀛观等 |
+| `src/materials` | 4,184 | 程序化材质 |
 | `src/core` | 3,946 | 渲染引擎（主要移植自 athenaion） |
-| `src/modules` | 2,974 | 各模块入口 |
-| `src/props` | 2,740 | 道具：匾额、灯笼、石狮等 |
-| `src/sculpt` | 2,422 | SDF 雕塑（兽首等） |
+| `src/modules` | 3,007 | 各模块入口 |
+| `src/props` | 2,767 | 道具：匾额、灯笼、石狮等 |
 | `src/water` | 2,415 | 水面、反射、水雾 |
-| `src/rockery` | 1,830 | 太湖石与叠石 |
+| `src/rockery` | 1,910 | 太湖石与叠石 |
+| `src/sculpt` | 1,909 | SDF 雕塑（兽首等） |
 | `src/flora` | 1,524 | 荷花、草丛、地被等花卉 |
-| `src/terrain` | 1,468 | 地形与远山 |
-| `src/world` | 1,373 | 布局、镜头、调色 |
-| `tools` | 1,365 | 渲染、成片、配乐脚本 |
+| `src/world` | 1,499 | 布局、镜头、调色 |
+| `src/terrain` | 1,482 | 地形与远山 |
 | `src/fountain` | 1,316 | 喷泉水柱 |
-| 其他 | 681 | `main.js`、测试、运镜序列、`index.html` |
-| **合计** | **54,993** | |
+| 其他 | 1,034 | `main.js`、测试、运镜序列、网页入口等 |
+| **合计** | **106,707** | |
 
-从 athenaion 移植的主要是 `src/core` 和大部分 `tools`，约 5 千行。`src/sculpt`、`src/vegetation`、`src/water` 移植后有改动，其余是新写的。
+从 athenaion 移植的主要是 `src/core` 和 `tools` 中的 WebGL 渲染脚本，约 5 千行。`src/sculpt`、`src/vegetation`、`src/water` 移植后有改动，其余是新写的。
 
 ## 通识课材料
 

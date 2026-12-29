@@ -17,13 +17,12 @@ JETS = (12, 1.2, .62, .21, .8, 17000, 16000, .86, .985, .92, .40, .32)      # �
 
 
 # ---- 第 5 镜
-def lifted(plain):
-    import v140_rower as base
+def lifted(plain, up=LIFT, rest=0.):
+    import v140_rower as base, v152_rower as rower
 
     def oar(f):
         top, axis, go, lift = plain(f)
-        k = min(1, max(0, (lift - .10) / .75))
-        top = top + np.array(LIFT) * (k * k * (3 - 2 * k))
+        top = top + np.array(up) * rower.EASE(lift) - (0, 0, rest)
         return top, (base.THOLE - top) / np.linalg.norm(base.THOLE - top), go, lift
     return oar
 
@@ -53,12 +52,12 @@ def water(name, clear):
     return m
 
 
-def spill(scene, beats, cut, spot_of, way, side, v, level, big):
-    """第 5 镜的桨花。入水、出水的时刻取叶尖真正过水面的时刻；滴水从叶尖当时的位置落下，落到水面激起小圈。"""
+def spill(scene, beats, cut, spot_of, way, side, v, level, big, shot=5, boat='V14 rower boat', sheet='V14 pole rings', fat=1.):
+    """第 5 镜的桨花（V17.6 起第 4、19 镜也用，水珠按远近放大 fat 倍）。入水、出水的时刻取叶尖真正过水面的时刻；滴水从叶尖当时的位置落下，落到水面激起小圈。"""
     from v140_haiyan import solid, ball
     import v172_fix, v152_rower as rower
-    base, lead, rng = rower.use(), v172_fix.CRUISE[5][1], np.random.default_rng(1741)
-    lift = level - float(scene.objects['V14 rower boat'].matrix_world.translation[2])      # 水面在船坐标里的高度
+    base, lead, rng = rower.use(), v172_fix.CRUISE[shot][1], np.random.default_rng(1741)
+    lift = level - float(scene.objects[boat].matrix_world.translation[2])      # 水面在船坐标里的高度
     S = np.arange(-3, 8.5, 1 / 240)
     T = np.array([tip(base, rower.oar, (s + lead) * 24) for s in S])
     high = T[:, 2] - lift
@@ -103,8 +102,8 @@ def spill(scene, beats, cut, spot_of, way, side, v, level, big):
     pearl, tri = ball()
     o = solid(scene, 'V174 oar splash', np.zeros((len(R) * 12, 3)), (tri[None] + (np.arange(len(R)) * 12)[:, None, None]).reshape(-1, 3), water('drops', .10))
     o.data.attributes.new('velocity', 'FLOAT_VECTOR', 'POINT')
-    e, p, u, r = R[:, 0], R[:, 1:4], R[:, 4:7], R[:, 7]
-    disc = scene.objects['V14 pole rings'].data
+    e, p, u, r = R[:, 0], R[:, 1:4], R[:, 4:7], R[:, 7] * fat
+    disc = scene.objects[sheet].data
 
     def update(t):
         age = np.clip(t - e, 0, None)

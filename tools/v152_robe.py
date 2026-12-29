@@ -34,7 +34,15 @@ if os.environ.get('V175_OFF') != '1':              # V17.5：料子加重、空�
 LOOK.update(json.loads(os.environ.get('V175_ROBE', '{}')))
 
 
+def behind(side):
+    """背手：上臂略向后，两袖在腰后合拢。"""
+    return [np.array(p) for p in ((side * .148, .026, 1.292), (side * .236, -.070, 1.085), (side * .150, -.152, 1.005), (side * .030, -.186, .985))]
+
+
 def bake(out, second, start, count, pre=32, ramp=12):
+    back = bool(second) in walk.BEHIND
+    if back:
+        base.arm = behind
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.fps = 24
@@ -54,7 +62,7 @@ def bake(out, second, start, count, pre=32, ramp=12):
     x, y, z = v.T
     shoulder = np.clip((z - 1.27) / .09, 0, 1) * np.clip((.21 - abs(x)) / .05, 0, 1)
     waist = np.clip(1.4 - abs(z - base.WAIST) / .020, 0, 1) * (base.body_sdf(v, .010) < .022)
-    hand = np.clip((y - .15) / .05, 0, 1) * (z > .93)
+    hand = np.clip(((-y - .02 if back else y) - .15) / .05, 0, 1) * (z > .90 if back else z > .93)
     pin = np.maximum.reduce((shoulder, waist, hand))
     group = robe.vertex_groups.new(name='pin')
     for i in np.flatnonzero(pin > .01):
@@ -181,6 +189,7 @@ def poke(src):
     print('POKE', '/'.join(src.split('/')[-2:]), '戳出 %d 点，%d/%d 帧，最深 %.1f cm' % (count, sum(x > .002 for x in worst), len(worst), max(worst) * 100), '最深帧', int(d['start']) + 2 * int(np.argmax(worst)), flush=True)
 
 
+walk.BEHIND.update(bool(int(x)) for x in os.environ.get('V176_BEHIND', '').split(',') if x)      # 谁背手：0 高个，1 矮个
 if __name__ == '__main__' and sys.argv[1] == 'iron':
     iron(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else 0)
 elif __name__ == '__main__' and sys.argv[1] == 'poke':

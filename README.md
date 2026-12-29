@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V17.5 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v175)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v175/yuanmingyuan-v175-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v175/SHA256SUMS.txt) · [发布说明](docs/V175_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.4](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v174) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；行人衣摆不再左右甩，船夫换成宽松扎脚的布裤，暂无 4K 版。
+**[V17.6 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v176)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v176/yuanmingyuan-v176-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v176/SHA256SUMS.txt) · [发布说明](docs/V176_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.5](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v175) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；划桨真正提出水面，黄昏的亭灯更亮，廊下两人一前一后，暂无 4K 版。
 
 **[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 

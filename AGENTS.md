@@ -47,7 +47,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 
 ## 当前状态
 
-V17.4 已于 2026-12-28 发布 1080p 版（标签 `cycles-v174`），见 [发布说明](docs/V174_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.3（`cycles-v173`）见 [发布说明](docs/V173_RELEASE.md)；V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V17.5 已于 2026-12-29 发布 1080p 版（标签 `cycles-v175`），见 [发布说明](docs/V175_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.4（`cycles-v174`）见 [发布说明](docs/V174_RELEASE.md)；V17.3（`cycles-v173`）见 [发布说明](docs/V173_RELEASE.md)；V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
@@ -70,6 +70,8 @@ V17.2 重做海晏堂第 10–12 镜的水，给第 4、5、22 镜行船加尾�
 V17.3 把第 15 镜案头也换成《兰亭序》手卷，第 19 镜行船补尾流，入口 `tools/v173_fix.py`。成片 `out/v173-film-1/v173-1080p.mp4`，发布件在 Studio `out/v173-release`。`out/v173-1080` 已 `collected`，勿重启。
 
 V17.4 按 `docs/V173_REVIEW.md` 改第 1、3→4、17 镜的剪辑和第 5、6、11、12、15、19 镜的画面，入口 `tools/v174_fix.py`，混音 `out/v174/mix/mix4.wav`，剪辑代码 `out/v174/cut`。成片 `out/v174-film-1/v174-1080p.mp4`，发布件在 Studio `out/v174-release`。`out/v174-1080`（其中第 5 镜已作废）、`out/v174-1080-05` 均已 `collected`，勿重启。审片意见里第 13、20、21 镜留待下一版。没有待渲染任务。
+
+V17.5 改第 13、21 镜两人的骨盆侧倾、步幅和袍子（`tools/v152_walk.py`、`v152_robe.py`，`V175_OFF=1` 退回 V17.4），第 4、5 镜船夫的裤子（`tools/v175_fix.py`，`V175_FIX_OFF=trousers` 可关）；袍子缓存 `out/v175/robe-final`，剪辑和混音沿用 V17.4。成片 `out/v175-film-2/v175-1080p.mp4`，发布件在 Studio `out/v175-release`；第一版 `out/v175-film-1`（旧裤子）保留。`out/v175-seq13`、`out/v175-seq21`、`out/v175-1080-13`、`out/v175-1080-21`、`out/v175-1080-boat` 均已 `collected`，勿重启。第 19、22 镜船夫仍是旧裤子。没有待渲染任务。
 
 ## 历史记录
 

@@ -38,7 +38,7 @@ python tools/film16_17/prepare.py 16 --font "/path/to/handwriting.ttf"
 blender -b --factory-startup --disable-autoexec -t 2 --python-exit-code 1 --python tools/film16_17/build.py -- 16 --out out/film16_17/ink.blend
 ```
 
-第 17 镜还用到 Node.js 24、仓库锁定的依赖和本机 Chrome 或 Edge。浏览器只在临时配置中离线绘制彩画和树叶。匾额需要包含「哕鸾殿」的单字面中文 TTF，参考字体为华文楷体。已有第 9 镜的材质库可用 `--materials out/film9/input/materials` 替换 `--download`，文件名见[素材清单](SOURCES.md)。
+第 17 镜还用到 Node.js 24、仓库锁定的依赖和本机 Chrome 或 Edge。浏览器只在临时配置中离线绘制彩画和树叶。匾额需要包含「哕鸾殿」的单字面中文 TTF，参考字体为华文楷体，随附样片用的就是它。重新生成并公开发布时，建议换成开源的[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)（SIL OFL 1.1，v1.530 三字齐全）。1080p 成片里匾额只有十几个像素宽，字认不出来，现有画面不必为此重渲。已有第 9 镜的材质库可用 `--materials out/film9/input/materials` 替换 `--download`，文件名见[素材清单](SOURCES.md)。
 
 ```sh
 npm ci --ignore-scripts

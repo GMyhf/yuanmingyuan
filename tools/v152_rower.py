@@ -82,12 +82,25 @@ def oar(f):
     return top, axis, go, lift
 
 
+GRIP = .200                                      # 下手（右手）握在离柄端多远
+def quick(lift):
+    """提桨程度 0–1，起落较急（V17.4 第 5 镜）。"""
+    k = min(1, max(0, (lift - .10) / .75))
+    return k * k * (3 - 2 * k)
+
+
+EASE = quick
+STOOP = (0, 0, 0)                                # V17.6：提桨出水时屈膝下沉（米）、前俯（弧度）、胯后移（米）；0 即旧动作
+
+
 def pose(f):
     turn, q = base.turn, at(f)
     top, axis, go, lift = oar(f)
     hip, trunk, tw, load, sway = q['hip'], q['trunk'], q['turn'], q['load'], q['drift']
     lean = .185 + .195 * trunk + .05 * load + .010 * sway                                            # 近乎直立到前俯约 25 度
-    pelvis = np.array((.006 - .024 * hip + .006 * sway, -.004 + .088 * hip, base.HIP - .030 - .030 * hip * hip - .014 * load))
+    k = EASE(lift)
+    lean += STOOP[1] * k
+    pelvis = np.array((.006 - .024 * hip + .006 * sway, -.004 + .088 * hip, base.HIP - .030 - .030 * hip * hip - .014 * load)) - np.array((0, STOOP[2], STOOP[0])) * k
     spine = turn('z', .11 * tw - .05) @ turn('x', -lean) @ turn('y', .02 * hip)
     chest = turn('z', .22 * tw - .09 + .02 * sway) @ turn('x', -(lean * 1.10 + .10 * load + .03)) @ turn('y', .045 + .05 * lift - .03 * tw)
     r = dict(f=f, top=top, axis=axis, go=go, lift=lift, pelvis=pelvis, spine=spine, chest=chest, reach=[], braid=.045 * (q['braid'] - go) + .010 * sway)
@@ -95,7 +108,7 @@ def pose(f):
     r['look'] = turn('z', -.06 + .10 * q['head'] + .03 * sway - .38 * q['gaze']) @ turn('x', -(.10 + .13 * q['head'] + .10 * q['gaze'])) @ turn('y', .03 * tw)
     low = base.NECK - base.HIP
     r['neck'] = pelvis + spine @ np.array((0, 0, low - .02)) + chest @ np.array((0, 0, .02))
-    for side, along in ((-1, .045), (1, .200)):
+    for side, along in ((-1, .045), (1, GRIP)):
         grip = top + axis * along
         give = np.array((side * (.150 - .006 * go), .012 + .028 * go, low - .25 - .012 + .012 * lift + .010 * load))                    # 肩胛随手前送、后收
         sh = pelvis + spine @ np.array((0, 0, .25)) + chest @ give

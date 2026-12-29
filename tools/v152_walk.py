@@ -37,6 +37,7 @@ CURL = ((0, 0), (.33, 0), (.48, .29), (.56, .47), (.62, .50), (.70, .18), (.78, 
 KNOTS = np.array((.86, 1.03, 1.25, 1.44, 1.54))                    # 骨盆、腰、胸、颈、头
 GAIN = np.array((1., 1., 1., 1., 1.))
 LINE = np.linspace(.0, 1.9, 96)                                    # 躯干中线的取样高度
+BEHIND = set()                                     # V17.6：背着手走的人（False 高个，True 矮个）；袖、手跟胸，袍子须另行解算
 GLANCE = {True: ((205, 222, 262, 284), .42)}                       # 矮个中途侧头看同伴：起、到位、回、复原，弧度（正为向左）。艺术处理
 
 
@@ -195,9 +196,11 @@ def spine(frame, second):
     v = row('rot', frame, second) * GAIN[:, None]
     v = v + np.array(((0, 0, 0), (-.01, 0, 0), (-.035, 0, 0), (-.05, 0, 0), (-.01, 0, 0)))             # 缓步时略含胸
     if bool(second) in GLANCE:
-        (a, b, c, d), turn = GLANCE[bool(second)]
+        (a, b, c, d), turn, *up = GLANCE[bool(second)]              # 可加第三项：抬头，弧度
         e = np.interp(frame, (a, b, c, d), (0, 1, 1, 0))
         v = v + (e * e * (3 - 2 * e) * turn) * np.array((0, 0, .12, .60, 1.))[:, None] * np.array((0, 0, 1))
+        if up:
+            v = v + (e * e * (3 - 2 * e) * up[0]) * np.array((0, 0, .10, .55, 1.))[:, None] * np.array((1, 0, 0))
     r = matrix(np.stack([np.interp(LINE, KNOTS, v[:, i]) for i in range(3)], 1))
     c, _ = pelvis(frame, second)
     seg = (r[1:, :, 2] + r[:-1, :, 2]) / 2 * np.diff(LINE)[:, None]
@@ -206,16 +209,17 @@ def spine(frame, second):
     return r, at
 
 
-def anchors(rest):
+def anchors(rest, second=None):
     """每点跟随中线上的哪个高度：躯干跟自身高度，两臂、拢着的手和袖子整体跟胸。"""
     x, y, z = np.moveaxis(rest, -1, 0)
     ease3 = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
-    arm = np.maximum(ease3((abs(x) - .165) / .05), ease3((y - .125) / .06)) * ease3((z - .90) / .08) * ease3((1.36 - z) / .08)
-    return z + (1.25 - z) * arm, arm * ease3((y - .02) / .15)
+    fore = -y - .015 if second in BEHIND else y
+    arm = np.maximum(ease3((abs(x) - .165) / .05), ease3((fore - .125) / .06)) * ease3((z - .90) / .08) * ease3((1.36 - z) / .08)
+    return z + (1.25 - z) * arm, arm * ease3((fore - .02) / .15)
 
 
 def frames(rest, frame, second):
-    h, hand = anchors(rest)
+    h, hand = anchors(rest, bool(second))
     r, at = spine(float(frame), bool(second))
     i = np.clip(np.searchsorted(LINE, h) - 1, 0, len(LINE) - 2)
     t = (h - LINE[i]) / (LINE[1] - LINE[0])

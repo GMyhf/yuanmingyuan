@@ -1,8 +1,8 @@
 # 圆明园重建总计划
 
-[V17.6 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v176) 已发布 1080p 版，改了划桨、黄昏亭灯和廊下两人，见[发布说明](V176_RELEASE.md)；4K 未渲。
+[V17.7 短片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v177) 已发布 1080p 版，改了傍晚到入夜三镜的灯光，见[发布说明](V177_RELEASE.md)；4K 未渲。
 
-V14.0–V17.5 各版的变化见[版本记录](HISTORY.md)。
+V14.0–V17.6 各版的变化见[版本记录](HISTORY.md)。
 
 [V13.62 正片](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362) 已发布 4K 和 1080p 两版。穿廊、舟行福海补渲 420 帧，完成全片复审与双音轨校验。见[发布说明](V1362_RELEASE.md)和[制作记录](V1362_RC.md)。
 

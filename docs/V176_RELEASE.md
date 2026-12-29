@@ -28,7 +28,7 @@
 - 人物动作均为示意，不是有史料依据的清代动作；桨提起的高度是示意，背手、抬头看灯是艺术处理；布靴样式、船夫的帽子和褂子，以及鹿角水柱高度和狮首样式均为推演。
 - 脊兽取五只是在几种说法之间折中；《四十景图》侧亭屋顶画法与现模型不同，未改。
 
-已知不足：第 20 镜灯亮后，亭边灌木的叶子被照亮，随风有细碎闪动；第 21 镜两人仍偏暗，背手不易看清；第 5 镜白裤与深色的桨反差较大，有细碎闪动；第 10 镜水花的细碎闪动仍多于 V17.1；大水法三镜雾较薄，水花略闪；第 17 镜取自 PR 随附的压缩视频，细节略逊于直接渲染的画面，匾额字迹太小，认不出来；部分远景、人物和第 7 镜水束仍有简化。
+已知不足：第 20 镜灯亮后，亭后被照亮的石栏有细碎闪动（渲染采样的噪点，下一版修正）；第 21 镜两人仍偏暗，背手不易看清；第 5 镜白裤与深色的桨反差较大，有细碎闪动；第 10 镜水花的细碎闪动仍多于 V17.1；大水法三镜雾较薄，水花略闪；第 17 镜取自 PR 随附的压缩视频，细节略逊于直接渲染的画面，匾额字迹太小，认不出来；部分远景、人物和第 7 镜水束仍有简化。
 
 天空、树石和表面贴图来自 [Poly Haven](https://polyhaven.com)（CC0）。《兰亭序》图像取自 Wikimedia Commons 的 [LantingXu.jpg](https://commons.wikimedia.org/wiki/File:LantingXu.jpg) 和 [神龍蘭亭序全.JPG](https://commons.wikimedia.org/wiki/File:%E7%A5%9E%E9%BE%8D%E8%98%AD%E4%BA%AD%E5%BA%8F%E5%85%A8.JPG)，该站标为公有领域，并提示个别法域可能仍有限制；本片为非商业用途，图像文件不在源码包内。第 16、17 镜所用素材及作者见 [PR #11 的来源说明](https://github.com/GMyhf/yuanmingyuan/blob/cycles-v176/tools/film16_17/SOURCES.md)。环境声为氛围设计，不是圆明园声景考证，来源见 [音效清单](https://github.com/GMyhf/yuanmingyuan/blob/cycles-v176/docs/V140_SOUND.md)。大水法场景与机位来自 [@xuantong375149](https://github.com/xuantong375149) 的 [PR #2](https://github.com/GMyhf/yuanmingyuan/pull/2)。
 

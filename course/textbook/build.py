@@ -39,7 +39,7 @@ nav { font-size: 10.5pt } nav h2 { font-size: 18pt; color: var(--ink) } nav ul {
 nav > ul > li { margin-top: 6pt; break-inside: avoid } nav a { text-decoration: none }
 '''
 COVER = ('<section class="cover"><img src="img/cover.jpg" alt=""><div><b>把圆明园拍成电影</b><span>用代码、Blender 与 AI 制作一部数字重建短片</span></div>'
-         '<small>通识课《万园之园》配套教材<br>依据 V14.0–V17.4 制作记录编写　2026 年 12 月<br>建筑与园景为数字推演复原，不是实测复原</small></section>')
+         '<small>通识课《万园之园》配套教材<br>依据 V14.0–V17.5 制作记录编写　2026 年 12 月<br>建筑与园景为数字推演复原，不是实测复原</small></section>')
 
 
 def link(m):

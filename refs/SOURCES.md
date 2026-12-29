@@ -68,3 +68,5 @@ DASHUIFA_MOVIE=out/v3-final/3840/dashuifa.mp4 python tools/cycles-film.py --v3-p
 - V13.58 船夫：MakeHuman [Skins 02](https://static.makehumancommunity.org/assets/assetpacks/skins02.html) 中 Mindfront 的 Aksel，使用 [CC0 包](https://files.makehumancommunity.org/asset_packs/skins02/skins02_cc0.zip) 中 diffuse、NRM、SPEC 三张图。压缩包哈希和 HM08 逐面 UV 对应见 tools/v1358_cast.py；仅头、手使用，保留既有成人形态及撑篙动作。
 
 - V13.59 穿廊：Poly Haven [Chinese Hackberry Bark](https://polyhaven.com/a/chinese_hackberry_bark)，Charlotte Baglioni，CC0。使用 out/v12/library/chinese_hackberry_bark 的 4K Diffuse 和 Displacement，来源及 SHA-256 见 verified.json。按 1.8 米世界坐标投影到 V13.58 的树干，仅材质试验，不据此推断园内树种。
+
+- V17.5 船夫裤子：William Alexander, *Picturesque Representations of the Dress and Manners of the Chinese*（London, 1814），[Project Gutenberg 59677](https://www.gutenberg.org/ebooks/59677)。看图取形：[图版 46](https://www.gutenberg.org/cache/epub/59677/images/pl46.jpg) 纤夫、[图版 8](https://www.gutenberg.org/cache/epub/59677/images/pl08.jpg) 拾粪孩童、[图版 35](https://www.gutenberg.org/cache/epub/59677/images/pl35.jpg) 船夫、[图版 3](https://www.gutenberg.org/cache/epub/59677/images/pl03.jpg) 渔夫。所画为使团途中所见的民间人物，不是圆明园中人，读到的正文也没有描述船工衣着；图像不入库。园中驾船人衣着**待核**。

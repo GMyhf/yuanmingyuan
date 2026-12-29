@@ -1,13 +1,18 @@
 """V15.2 行走：上身、骨盆、落脚取自真人慢走的动作捕捉（CMU 动作库，动作表 v152_walk.npz），替换 v140_gait 的正弦步态。
 接口与 v140_gait 相同（speed、boot、foot、leg、body、contacts），另有 travel、cloth、braid。只依赖 numpy。
 局部坐标：+y 向前，地面 z=0，+x 为右侧；frame 为步态时钟（24 fps）。"""
-import math
+import json, math, os
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
 from v140_gait import BALL, HEEL, STAND, TIP
 
 STRIDE, SWAY = .92, .55                            # V15.3：步幅、左右摇摆相对动作表收小；落脚时刻不变
+# V17.5：矮个那段动作捕捉骨盆左右侧倾 ±11 度，袍子系在腰上，整条裙摆跟着像钟摆一样甩；重心又偏前，后腿每步都把后摆顶出去再弹回。
+# TILT 高个、矮个上身与骨盆的侧倾，TWIST 骨盆扭转，均相对动作表；BACK 骨盆后移（米）；STRIDE 步幅再乘。落脚时刻不变，脚步声不用重做。V175_OFF=1 退回 V17.4
+MILD = dict(TILT=(.5, .36), TWIST=(.6, 1), BACK=(0, .06), STRIDE=.92) if os.environ.get('V175_OFF') != '1' else dict(TILT=(1, 1), TWIST=(1, 1), BACK=(0, 0), STRIDE=1)
+MILD.update(json.loads(os.environ.get('V175_WALK', '{}')))
+STRIDE *= MILD['STRIDE']
 DATA = {k: v.copy() for k, v in np.load(Path(__file__).with_name('v152_walk.npz')).items()}
 FIRST = int(DATA['first'])
 
@@ -20,8 +25,10 @@ def hann(x, n):
 for _i in '01':
     DATA['speed' + _i] = DATA['speed' + _i] * STRIDE
     DATA['steps' + _i][:, 3] *= STRIDE
-    DATA['hip' + _i][:, 1] = hann(DATA['hip' + _i][:, 1], 3) * STRIDE
+    DATA['hip' + _i][:, 1] = hann(DATA['hip' + _i][:, 1], 3) * STRIDE - MILD['BACK'][int(_i)]
     DATA['hip' + _i][:, 0] *= SWAY
+    DATA['rot' + _i][:, :, 1] *= MILD['TILT'][int(_i)]
+    DATA['rot' + _i][:, 0, 2] *= MILD['TWIST'][int(_i)]
     for _j in np.ndindex(5, 3):                    # 片段拼接处的小顿挫
         DATA['rot' + _i][(slice(None), *_j)] = hann(DATA['rot' + _i][(slice(None), *_j)], 4)
 HIP, ANKLE, KNEE, HALF = .86, .075, .455, .075                     # 静止时胯、踝、膝的高度和半胯宽

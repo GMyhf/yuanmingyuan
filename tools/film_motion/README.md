@@ -1,5 +1,7 @@
 # 行人与船夫 · 五镜动作候选
 
+动作版可单独使用。另见[五镜材质与光影精修](detail/README.md)，可复用本页导出的动作，逐帧对照衣褶、接触影、船篷和灯光。
+
 [看 27.5 秒同速对照](https://github.com/GMyhf/yuanmingyuan/releases/download/pr-19-previews/motion-compare.mp4) · [下载七组关节轨迹](preview/motion-curves.npz) · [仓库文件校验值](preview/SHA256SUMS.txt)
 
 [![第 4 镜清晨离岸，左边为 V17.5，右边为动作候选](preview/cover.jpg)](https://github.com/GMyhf/yuanmingyuan/releases/download/pr-19-previews/motion-compare.mp4)

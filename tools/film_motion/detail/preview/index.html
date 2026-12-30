@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圆明园 · 五镜细节审片</title>
+<style>
+:root{color-scheme:dark;--ink:#edecdf;--fog:#a8b5ae;--gold:#e6c28d;--line:#303b36;--panel:#131c19}
+*{box-sizing:border-box}
+body{margin:0;background:#0c1110;color:var(--ink);font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1500px,95vw);margin:2.3vh auto 24px}
+header,nav,footer,.bar,.controls{display:flex;align-items:center;gap:12px}
+header,footer,.bar{justify-content:space-between}
+header{margin-bottom:1.8vh}
+h1{font:500 clamp(24px,2.6vw,40px)/1.25 "Noto Serif SC","Songti SC",SimSun,serif;letter-spacing:.09em;margin:0}
+small{color:var(--fog);font-size:13px;letter-spacing:.05em}
+button,a{font:inherit;cursor:pointer;text-decoration:none;transition:color .12s,border-color .12s,background-color .12s}
+button{color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:8px 16px}
+a,button:hover{color:var(--gold)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button.active,button[aria-pressed=true]{background:#27352f;color:var(--gold);border-color:#7b7053}
+.mode{display:flex;gap:8px;flex-wrap:wrap}
+video{display:block;background:black;width:100%;height:min(61vh,48.3vw);object-fit:contain;outline:1px solid #202926}
+nav{margin:14px 0;gap:9px}
+nav button{flex:1;text-align:left;display:flex;align-items:center;gap:12px;padding:11px min(1.4vw,19px);background:var(--panel);min-width:0}
+nav b{color:var(--gold);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+nav small{margin-left:auto;font-size:12px;color:#8e9f97}
+.bar{margin:16px 0 11px;flex-wrap:wrap}
+.controls button{font-size:14px;min-width:78px;padding:6px 14px}
+#count{color:var(--fog);font-size:13px;font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace}
+#note{margin:0;font-size:16px;letter-spacing:.025em}
+footer{padding:13px 0;border-top:1px solid var(--line);flex-wrap:wrap;color:var(--fog);font-size:13px}
+#fault{margin:0;padding:12px;background:#301f13}
+@media(max-width:1024px){nav small{display:none}nav button{font-size:14px;gap:6px}.mode button{padding:6px 11px}footer{gap:8px}}
+@media(max-width:710px){header{align-items:flex-start;flex-direction:column}nav{display:grid;grid-template-columns:repeat(3,1fr)}nav button{justify-content:center;gap:7px;font-size:13px;padding:9px 5px}.bar{flex-direction:column;align-items:flex-start}.controls{gap:7px}#note{font-size:14px}#count{font-size:12px}video{height:min(61vh,51vw)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>圆明园 <span style="color:#8e8a73">·</span> 五镜细看</h1>
+<div class="mode" role="group" aria-label="观看方式">
+<button id="duo" aria-pressed="true">同帧对照</button>
+<button id="wide" aria-pressed="false">全画幅精修</button>
+</div>
+</header>
+<video id="player" src="compare.mp4" controls playsinline preload="metadata" aria-label="五镜审片视频"></video>
+<p id="fault" hidden>本地播放器未能载入视频。请将 <a href="https://github.com/GMyhf/yuanmingyuan/releases/download/pr-19-previews/compare.mp4">compare.mp4</a> 和 <a href="https://github.com/GMyhf/yuanmingyuan/releases/download/pr-19-previews/five-shots.mp4">five-shots.mp4</a> 下载到此网页所在目录后刷新。</p>
+<nav aria-label="跳到镜头" id="shots"></nav>
+<div class="bar"><p id="note"></p><div class="controls">
+<button id="prev" aria-label="上一帧">← 上帧</button>
+<span id="count"></span>
+<button id="next" aria-label="下一帧">下帧 →</button>
+</div></div>
+<footer><span id="status">左侧为 PR #19 动作版，右侧为精修候选。</span><span><a id="direct" href="five-shots.mp4#t=7,14">打开本镜</a>　·　24 fps　·　无声</span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const player=$('player');
+const rows={
+ 4:['清晨离岸',168,288,0,'看帽檐下的逆光和篷布下沿。'],
+ 13:['穿廊',168,0,168,'看腰带下方的衣褶和鞋跟落地的阴影。'],
+ 19:['湖上行船',144,408,336,'看船夫前倾时的侧脸、袖口和握桨处。'],
+ 21:['长廊掌灯',120,168,480,'看灯罩的明暗过渡、下方的流苏和肩头的暖光。'],
+ 22:['夜渡',108,552,600,'沿船灯往下看，倒影会随水纹展开。']
+};
+const order=[[13,21,4,19,22],[4,13,19,21,22]];
+const total=[660,708];
+let mode=0, active=0, position=0, target=null, resume=false;
+function skip(n){return mode===0&&n===4?48:0}
+function frameInfo(f){
+ const n=order[mode].filter(k=>f>=rows[k][2+mode]).pop()||order[mode][0];
+ return [n,f-rows[n][2+mode]+skip(n)];
+}
+function dest(n,local){return rows[n][2+mode]+Math.max(0,Math.min(rows[n][1]-1,local)-skip(n))}
+function paint(f){
+ position=Math.min(Math.max(0,f),total[mode]-1);
+ const [n,j]=frameInfo(position);
+ if(n!==active){
+  active=n;
+  for(const b of $('shots').children)b.setAttribute('aria-pressed',String(Number(b.dataset.id)===n));
+  $('note').textContent=rows[n][4];
+  $('direct').href='five-shots.mp4#t='+(rows[n][3]/24)+','+((rows[n][3]+rows[n][1])/24);
+  $('direct').textContent='打开第 '+n+' 镜';
+ }
+ $('count').textContent=String(j+1).padStart(3,'0')+' / '+rows[n][1]+' 帧';
+}
+function seek(f){
+ f=Math.min(Math.max(0,f),total[mode]-1);
+ paint(f);
+ if(!player.readyState){target=f;return}
+ player.currentTime=(f+.35)/24;
+}
+function build(){
+ $('shots').replaceChildren();
+ for(const id of order[mode]){
+  const b=document.createElement('button');
+  b.dataset.id=id;
+  b.innerHTML='<b>'+String(id).padStart(2,'0')+'</b>'+rows[id][0]+'<small>'+((rows[id][1]-skip(id))/24)+' 秒</small>';
+  b.addEventListener('click',()=>seek(rows[id][2+mode]));
+  $('shots').append(b);
+ }
+ active=0;
+}
+function switchView(which){
+ if(which===mode)return;
+ observe();
+ const [n,local]=frameInfo(position);
+ resume=!player.paused;
+ player.pause();
+ mode=which;
+ $('fault').hidden=true;
+ $('duo').setAttribute('aria-pressed',String(mode===0));
+ $('wide').setAttribute('aria-pressed',String(mode===1));
+ $('status').textContent=mode?'全画幅按原镜号顺序播放，保留第 4 镜的片头叠化。':'左侧为 PR #19 动作版，右侧为精修候选。对照中略去第 4 镜开头 48 帧。';
+ build();
+ target=dest(n,local);
+ paint(target);
+ player.src=mode?'five-shots.mp4':'compare.mp4';
+ player.load();
+}
+function step(d){if(!player.paused)observe();player.pause();resume=false;seek(position+d)}
+player.addEventListener('loadedmetadata',()=>{
+ if(target!==null){const f=target;target=null;seek(f)}
+ if(resume){resume=false;player.play().catch(()=>{})}
+});
+function observe(){if(target===null&&!player.seeking)paint(Math.floor(24*player.currentTime+.001))}
+player.addEventListener('timeupdate',observe);
+player.addEventListener('seeked',observe);
+player.addEventListener('pause',observe);
+player.addEventListener('error',()=>{$('fault').hidden=false});
+$('duo').onclick=()=>switchView(0);
+$('wide').onclick=()=>switchView(1);
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+document.addEventListener('keydown',e=>{
+ if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
+},true);
+build();paint(0);
+$('status').textContent+='对照中略去第 4 镜开头 48 帧。';
+</script>
+</body>
+</html>

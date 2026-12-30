@@ -6,6 +6,7 @@
 
 | 版本 | 日期 | 规格 | 主要变化 |
 |---|---|---|---|
+| [V17.8](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v178) | 2026-12-30 | 1080p，131.25 秒 | 园中建筑做旧，月夜岸坡铺了草坪和石板路，见[说明](V178_RELEASE.md) |
 | [V17.7](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v177) | 2026-12-29 | 1080p，131.25 秒 | 廊下灯笼改成暖黄绢色，两人和船夫的脸接到光，亭后石栏不再闪动，见[说明](V177_RELEASE.md) |
 | [V17.6](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v176) | 2026-12-29 | 1080p，131.25 秒 | 三个行船镜头的桨平缓提出水面，黄昏亭灯更亮，廊下两人一前一后，见[说明](V176_RELEASE.md) |
 | [V17.5](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v175) | 2026-12-29 | 1080p，131.25 秒 | 行人衣摆不再像钟摆一样甩，船夫换成宽松扎脚的布裤，见[说明](V175_RELEASE.md) |

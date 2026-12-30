@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V17.7 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v177)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v177/yuanmingyuan-v177-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v177/SHA256SUMS.txt) · [发布说明](docs/V177_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.6](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v176) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；廊下灯笼改成暖黄绢色，两人背上接到灯光，黄昏亭后的石栏不再闪动，暂无 4K 版。
+**[V17.8 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v178)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v178/yuanmingyuan-v178-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v178/SHA256SUMS.txt) · [发布说明](docs/V178_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.7](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v177) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；园中建筑有了岁月痕迹，月夜的岸边铺上草坪和石板路，暂无 4K 版。
 
 **[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 

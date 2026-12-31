@@ -1,6 +1,6 @@
 # 圆明园 · 二十景漫游
 
-**[V17.9 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v179)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v179/yuanmingyuan-v179-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v179/SHA256SUMS.txt) · [发布说明](docs/V179_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.8](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v178) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；修了十镜里像模型的地方：石面竖纹、水面反光、窗外湖景、灯下红漆和远处枯枝，暂无 4K 版。
+**[V18.0 短片 · 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v180)** · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v180/yuanmingyuan-v180-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v180/SHA256SUMS.txt) · [发布说明](docs/V180_RELEASE.md) · [分镜](docs/V140_STORYBOARD.md) · [上一版 V17.9](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v179) —— 24 镜、131.25 秒、2.39:1、24fps，实录环境声，无解说；修了五镜：檐口白齿、船夫裤褶、铜鹿水珠、廊柱描边和亭子宝顶，暂无 4K 版。
 
 **[V13.62 正式成片 · 4K / 1080p](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v1362)** · [下载4K](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-4k.mp4) · [下载1080p](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/yuanmingyuan-v1362-1080p.mp4) · [校验清单](https://github.com/GMyhf/yuanmingyuan/releases/download/cycles-v1362/SHA256SUMS.txt) · [制作记录](docs/V1362_RELEASE.md) —— 3840×2160、24fps、2220帧、92.5秒；双音轨与 V13.55 逐字节一致。发布标签 `cycles-v1362`，含10镜预览与技术校验摘要。
 

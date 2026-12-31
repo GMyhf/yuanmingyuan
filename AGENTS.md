@@ -47,7 +47,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 
 ## 当前状态
 
-V17.9 已于 2026-12-31 发布 1080p 版（标签 `cycles-v179`），见 [发布说明](docs/V179_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.8（`cycles-v178`）见 [发布说明](docs/V178_RELEASE.md)；V17.7（`cycles-v177`）见 [发布说明](docs/V177_RELEASE.md)；V17.6（`cycles-v176`）见 [发布说明](docs/V176_RELEASE.md)；V17.5（`cycles-v175`）见 [发布说明](docs/V175_RELEASE.md)；V17.4（`cycles-v174`）见 [发布说明](docs/V174_RELEASE.md)；V17.3（`cycles-v173`）见 [发布说明](docs/V173_RELEASE.md)；V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V18.0 已于 2026-12-31 发布 1080p 版（标签 `cycles-v180`），见 [发布说明](docs/V180_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.9（`cycles-v179`）见 [发布说明](docs/V179_RELEASE.md)；V17.8（`cycles-v178`）见 [发布说明](docs/V178_RELEASE.md)；V17.7（`cycles-v177`）见 [发布说明](docs/V177_RELEASE.md)；V17.6（`cycles-v176`）见 [发布说明](docs/V176_RELEASE.md)；V17.5（`cycles-v175`）见 [发布说明](docs/V175_RELEASE.md)；V17.4（`cycles-v174`）见 [发布说明](docs/V174_RELEASE.md)；V17.3（`cycles-v173`）见 [发布说明](docs/V173_RELEASE.md)；V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
@@ -79,7 +79,9 @@ V17.7 改第 19 镜船夫侧脸受光、第 20 镜石栏闪动、第 21 镜灯�
 
 V17.8 给第 4、6、10、11、12、18、20 镜的建筑做旧（`tools/v178_fix.py`，`V178_OFF=tile,wood,gold,stone,cornice,window,bronze,bank` 可逐项关），重做第 23 镜岸坡：草坪、石板路、花丛（`tools/v178_bank.py`），剪辑、混音和缓存沿用 V17.6。成片 `out/v178-film-3/v178-1080p.mp4`，发布件在 Studio `out/v178-release`；前两版 `out/v178-film-1`（岸上随机撒草、无路）、`-film-2`（草坪有麻点）保留。第 23 镜用 `out/v178-1080-23b`，`out/v178-1080`、`out/v178-1080-23` 里的第 23 镜作废。以上目录及低清 `out/v178-seq`、`-seq23`、`-seq23b` 均已 `collected`，勿重启。
 
-V17.9 改第 1、3、12、15、19–24 镜的石纹、水面、窗外湖景、灯光和远景树木，入口 `tools/v179_fix.py`（`V179_OFF=lake,brush,lamp,dusk,glare,glitter,horizon,glint,grove,streak` 可逐项关），剪辑、混音和缓存沿用 V17.6。成片 `out/v179-film-1/v179-1080p.mp4`，发布件在 Studio `out/v179-release`。`out/v179-1080` 已 `collected`，勿重启。没有待渲染任务。
+V17.9 改第 1、3、12、15、19–24 镜的石纹、水面、窗外湖景、灯光和远景树木，入口 `tools/v179_fix.py`（`V179_OFF=lake,brush,lamp,dusk,glare,glitter,horizon,glint,grove,streak` 可逐项关），剪辑、混音和缓存沿用 V17.6。成片 `out/v179-film-1/v179-1080p.mp4`，发布件在 Studio `out/v179-release`。`out/v179-1080` 已 `collected`，勿重启。
+
+V18.0 改第 4 镜檐口滴水、第 5 镜船夫裤子（布料解算，缓存 `out/v180/legs.npz`，用 `V180_LEGS` 指过去）、第 8 镜水珠、第 14 镜雀替描边、第 19 镜波光和宝顶，入口 `tools/v180_fix.py`（`V180_OFF=drip,cloth,bead,bracket,calm,finial` 可逐项关），剪辑、混音和缓存沿用 V17.6。成片 `out/v180-film-1/v180-1080p.mp4`，发布件在 Studio `out/v180-release`。`out/v180-1080` 及低清 `out/v180-seq`、`-seq-s`、`-seq2` 均已 `collected`，勿重启。没有待渲染任务。
 
 ## 历史记录
 

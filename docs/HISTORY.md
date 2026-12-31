@@ -6,6 +6,7 @@
 
 | 版本 | 日期 | 规格 | 主要变化 |
 |---|---|---|---|
+| [V18.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v180) | 2026-12-31 | 1080p，131.25 秒 | 五镜精修：檐口白齿变回黄琉璃，船夫裤子有了布的褶子，铜鹿上方的水珠有深有浅，廊柱描边改旧金，亭子宝顶不再发蓝，见[说明](V180_RELEASE.md) |
 | [V17.9](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v179) | 2026-12-31 | 1080p，131.25 秒 | 十镜精修：遗址石面去竖纹，窗外的湖有了倒影，落日波光化开，灯下红漆收暗，远处枯枝长回叶子，见[说明](V179_RELEASE.md) |
 | [V17.8](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v178) | 2026-12-30 | 1080p，131.25 秒 | 园中建筑做旧，月夜岸坡铺了草坪和石板路，见[说明](V178_RELEASE.md) |
 | [V17.7](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v177) | 2026-12-29 | 1080p，131.25 秒 | 廊下灯笼改成暖黄绢色，两人和船夫的脸接到光，亭后石栏不再闪动，见[说明](V177_RELEASE.md) |

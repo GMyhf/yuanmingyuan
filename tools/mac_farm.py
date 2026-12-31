@@ -12,7 +12,7 @@ python3 tools/mac_farm.py run <目录>      派帧并每 60 秒收帧，收齐�
 任务表 <目录>/plan.json：
   {"shots": {"13": 168, "16": 120}, "light": [16], "first": {"max": [13]}, "ban": {"studio": [10, 11]},
    "script": "v170_look.py", "env": "V140_CROP=1", "width": 1920, "samples": 128, "machines": ["studio", "max"], "need": ["另需的素材路径"]}
-  shots 必填，其余可省；shots 的值也可写成 [起, 止]（含止）。代码冻结在 <目录>/code。
+  shots 必填，其余可省；envs 按镜头追加环境变量，如 {"3": "V140_CROP=0"}；shots 的值也可写成 [起, 止]（含止）。代码冻结在 <目录>/code。
 目录内建 pause-<机器名> 文件，那台渲完手上一帧就让出显卡；删掉即恢复。"""
 import json, re, subprocess as sp, sys, threading, time
 from pathlib import Path
@@ -115,7 +115,7 @@ def run(d):
     def command(who, n):
         m = farm[who]
         head = f"/usr/bin/env CUDA_VISIBLE_DEVICES={m['card']}" if 'card' in m else '/usr/bin/caffeinate -i /usr/bin/env'
-        line = (f"exec {head} {ENV} {plan.get('env', '')} {m.get('env', '')} nice -n 12 {m['python']} -u "
+        line = (f"exec {head} {ENV} {plan.get('env', '')} {plan.get('envs', {}).get(str(n), '')} {m.get('env', '')} nice -n 12 {m['python']} -u "
                 f"{d}/code/{plan.get('script', 'v170_look.py')} {d}/frames {plan.get('width', 1920)} {plan.get('samples', 128)} {n} --queue 2>&1")
         return [*[x for x in dial(m) if x != '-n'], f"cd {m['home']} && {line}"] if 'ssh' in m else ['bash', '-c', line]
 

@@ -137,6 +137,7 @@ def torrent(scene, plain, n):
 # ---- 第 4、5、22 镜：船在水上走
 CRUISE = {4: (.24, .5), 5: (.30, .3), 22: (None, .5)}      # 航速（米/秒；空的取 v171_fix.PACE）、推桨动作比画面早多少秒（v140_previs.aboard）
 DRIP = True                                      # 收桨时滴水；桨叶不离水的镜头应关掉（v174_fix）
+BENT = {19}                                      # 这些镜的尾流打弯、打断
 FOLLOW = .70                                     # 第 5 镜镜头跟船的比例：跟得慢一点，船在画面里往前走，水和背景往后退
 
 
@@ -202,7 +203,7 @@ def wake(scene, n):
     print('WAKE', n, '航速', v, '水面', round(level, 3), '桨圈', len(puffs), [round(s, 1) for s, _ in puffs], flush=True)
 
     def broken(P):
-        if n != 19:
+        if n not in BENT:
             return 1.
         q = np.sin(P[:, 0] * 2.9 + 1.8 * np.sin(P[:, 1] * 3.7)) + np.sin(P[:, 0] * 1.3 - P[:, 1] * 5.1 + 2 * np.sin(P[:, 0] * .8))
         return np.clip(.55 + .45 * q, .08, 1.3)
@@ -214,7 +215,7 @@ def wake(scene, n):
         for nose, half, high in ((3.2, .10, .010), (-3.0, .34, .007)):
             d = np.clip(nose - X, 0, None)
             y = np.abs(Y) - half - .34 * d
-            if n == 19:                          # 逆光低机位正对船侧，整齐的浪峰看着像梳齿：让它弯、让它断
+            if n in BENT:                        # 逆光低机位正对船侧，整齐的浪峰看着像梳齿：让它弯、让它断
                 y = y + .05 * np.sin(P[:, 0] * 2.3 + 2 * np.sin(P[:, 1] * 1.7)) * np.clip(d, 0, 1)
                 y = y + .03 * np.sin(P[:, 0] * 5.9 - P[:, 1] * 3.1)
             z += high * broken(P) * np.exp(-(y / (.10 + .075 * d)) ** 2) * np.exp(-d / (4. if n == 19 else 6.5)) * np.clip(d / .5, 0, 1) * (1 + np.sin(TAU * y / (.20 + .02 * d)))

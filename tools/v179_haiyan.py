@@ -1,11 +1,6 @@
 """第 10 镜水柱落点修正与原生工程导出。由 v180_courtyard.py 调用。"""
-import os
-from pathlib import Path
-import sys
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import v179_fix
 import v179_shot10 as candidate
 
 
@@ -63,32 +58,71 @@ def landing(scene):
     return at
 
 
-ACTS = {10: (('hy_landing', landing),)}
+def depth(scene):
+    """主流末端沉入水面 7.5 厘米。沿程九次渐入，只影响入水段。"""
+    if 'HY10_nozzles' in scene:
+        scene['HY10_depth'] = .075
 
 
-def configure(n):
-    for name in v179_fix.OFF:
-        if name.startswith('shot10_'):
-            candidate.OFF.add(name[len('shot10_'):])
-    if 'all' in candidate.OFF:
-        return False
-    names = {key for key, _ in v179_fix.ACTS.get(n, ())}
-    additions = [(key, fn) for key, fn in ACTS.get(n, ())
-                 if key not in v179_fix.OFF and key[3:] not in candidate.OFF and key not in names]
-    if additions:
-        v179_fix.ACTS[n] = (*v179_fix.ACTS.get(n, ()), *additions)
-    return bool(additions)
+def node(tree, kind, x, y, label=''):
+    n = tree.nodes.new('ShaderNode' + kind)
+    n.location = (x, y)
+    n.label = label
+    return n
 
 
-def main():
-    if sys.argv[1:2] == ['--blend']:
-        from haiyan_blend import options, build
-        args = options(sys.argv[2:])
-        active = configure(10)
-        # 仅替代渲染入口，仍调用原版的 shoot、逐层 setup 和 pose。
-        os.environ['SHOT10_CPU'] = '2'
-        candidate.cpu_preview = lambda p, threads, n: build(p, args, active)
-        sys.argv = [sys.argv[0], str(args.file.parent), '1920', '16', '10', '72']
-    else:
-        configure(int(sys.argv[4]))
-    candidate.main()
+def clear_outlet(s):
+    """A coherent, clear core at each nozzle, gradually aerating downstream.
+
+    The persistent attributes live on the *render* mesh. Its topology remains
+    unchanged across both the original V172 update and the native node bake.
+    """
+    jet=s.objects.get('V172 torrent')
+    if not jet:
+        return
+    n=len(jet.data.vertices)
+    block=12*460*9
+    if n%block:
+        raise ValueError('水束的截面拓扑发生变化')
+    t=np.tile(np.repeat(np.linspace(0.,1.,460),9),n//(460*9))
+    foam=np.clip((t-.025)/.449,0.,1.)
+    foam=foam*foam*(3.-2.*foam)
+    weight=.989 * (1.-foam*.831)
+    loose=weight*0.
+    loose[block:]=np.clip((.23-t[block:])/.159,0.,1.)
+    loose=loose*loose*(3.-2.*loose)
+    mat=jet.data.materials[0].copy()
+    mat.name='HY10 喷口清流'
+    jet.data.materials[0]=mat
+    tree=mat.node_tree
+    add=tree.links.new
+    output=next(n for n in tree.nodes if n.type=='OUTPUT_MATERIAL')
+    old=output.inputs['Surface'].links[0].from_socket
+    x,y=output.location
+    output.location.x+=741
+    def attr(label,values,dx,dy):
+        a=jet.data.attributes.new(label,'FLOAT','POINT')
+        a.data.foreach_set('value',values.astype('f'))
+        read=node(tree,'Attribute',x+dx,y+dy,label)
+        read.attribute_name=a.name
+        return read.outputs['Fac']
+    wet=attr('hy_clear',weight,-184,648)
+    free=attr('hy_fins',loose,138,751)
+    clear=node(tree,'BsdfGlass',x-323,y+393,'初段未卷气')
+    clear.inputs['Color'].default_value=(.949,.991,.989,1.)
+    clear.inputs['IOR'].default_value=1.333
+    clear.inputs['Roughness'].default_value=.037
+    trans=node(tree,'BsdfTransparent',x-345,y+553)
+    path=node(tree,'LightPath',x-543,y+982)
+    shade=node(tree,'MixShader',x-73,y+266,'喷口透光')
+    add(path.outputs['Is Shadow Ray'],shade.inputs[0])
+    add(clear.outputs[0],shade.inputs[1])
+    add(trans.outputs[0],shade.inputs[2])
+    mix=node(tree,'MixShader',x+151,y+115,'逐渐掺气')
+    add(wet,mix.inputs[0]); add(old,mix.inputs[1]); add(shade.outputs[0],mix.inputs[2])
+    end=node(tree,'MixShader',x+474,y+184,'散丝离开主束后显形')
+    add(free,end.inputs[0]); add(mix.outputs[0],end.inputs[1]); add(trans.outputs[0],end.inputs[2])
+    add(end.outputs[0],output.inputs['Surface'])
+    jet.data.update()
+    s.cycles.transparent_max_bounces=max(22,s.cycles.transparent_max_bounces)
+    print('COURT aeration mask',n//block,'layers',flush=True)

@@ -1,7 +1,6 @@
-"""Windows 低负荷运行入口。只启动海晏堂和水岸的脚本，不改全局电源选项。
+"""Windows 低负荷运行入口。只启动海晏堂的脚本，不改全局电源选项。
 
 python tools/haiyan_quiet.py tools/v180_courtyard.py out/local 640 16 10 72
-python tools/haiyan_quiet.py tools/garden_study.py --blend out/study/water.blend
 """
 import ctypes as C
 import os
@@ -13,8 +12,7 @@ import time
 
 def main(argv):
     root=Path(__file__).resolve().parent
-    supported=('v180_courtyard.py','garden_study.py','garden_check.py','check_haiyan.py',
-               'garden_append_test.py','haiyan_detail.py')
+    supported=('v180_courtyard.py','check_haiyan.py')
     if not argv or Path(argv[0]).resolve() not in {root/p for p in supported}:
         raise SystemExit('请在仓库根目录传入 tools/ 下的脚本名和参数。支持 '+', '.join(supported))
     if sys.platform!='win32':

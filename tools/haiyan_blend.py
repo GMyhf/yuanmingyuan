@@ -17,7 +17,7 @@ SIGNS = dict(zip('rat ox tiger rabbit dragon snake horse goat monkey rooster dog
                  ('子鼠', '丑牛', '寅虎', '卯兔', '辰龙', '巳蛇', '午马', '未羊', '申猴', '酉鸡', '戌狗', '亥猪')))
 # Viewport colours use linear RGB. Textured material networks are left intact.
 COLORS = {
-    'roof': (.052, .197, .229), 'wood': (.198,.062,.027), 'leaf': (.14,.214,.077),
+    'roof': (.06, .20, .09), 'wood': (.198,.062,.027), 'leaf': (.14,.214,.077),
     'stone': (.62,.555,.436), 'brass': (.49,.311,.100), 'bronze': (.174,.099,.046),
     'shade': (.047,.092,.083), 'ground': (.275,.247,.206), 'rock': (.29,.273,.236),
     'water': (.081,.222,.232), 'jets': (.69,.824,.87), 'glass': (.048,.087,.111),
@@ -82,13 +82,13 @@ def cameras(s, p, base):
     cam.data.passepartout_alpha = 1.
     cam.data.display_size = .63
     cam.name = '01 · 海晏堂西面 · 第10镜'
-    cam.data.name = '西面 25.2 mm'
+    cam.data.name = f'西面 {cam.data.lens:g} mm'
     for f in range(144):
         p.aim_camera(10, s, f, base)
-        cam.keyframe_insert('location', frame=f, group='第十镜 · 升起')
-        cam.keyframe_insert('rotation_euler', frame=f, group='第十镜 · 升起')
+        cam.keyframe_insert('location', frame=f, group='第十镜 · 原机位')
+        cam.keyframe_insert('rotation_euler', frame=f, group='第十镜 · 原机位')
     water.make_linear(cam)
-    cam.animation_data.action.name = '第十镜 · 西面升起 · 24 fps'
+    cam.animation_data.action.name = '第十镜 · 原机位 · 24 fps'
     s.timeline_markers.clear()
     for f, label in ((0,'起'), (72,'静帧 · 3 s'), (143,'落幅')):
         s.timeline_markers.new(label,frame=f)
@@ -179,7 +179,7 @@ def shrink_scan(src):
 
 def organize(s, model):
     main=group(s.collection,'01  海晏堂 · 主体',3)
-    roof=group(main,'青釉屋面与筒瓦',5)
+    roof=group(main,'绿釉屋面与筒瓦',5)
     wall=group(main,'墙体、山花与台阶',3)
     gates=group(main,'檐下门窗与金属件',2)
     yard=group(s.collection,'02  庭院 · 石作与铺地',3)
@@ -212,7 +212,7 @@ def organize(s, model):
         elif ob.type=='LIGHT' or tag=='V140 air':
             move(s,ob,lamps)
             ob.hide_set(True)
-        elif tag.startswith(('V150 tree','V150 shrub','HY10 canopy','HY10 boxwood')):
+        elif tag.startswith(('V150 tree','V150 shrub')):
             trees.append(ob)
             move(s,ob,scans,'tree')
         elif tag.startswith('V14 Garden.'):
@@ -233,7 +233,7 @@ def organize(s, model):
             move(s,ob,greens,'leaf')
         elif tag.startswith('HY10 '):
             target,shade={'barrel tiles':(roof,'roof'),'vase':(pool,'stone'),'relief':(wall,'stone'),
-                          'west apron':(yard,'ground'),'stiles':(gates,'wood'),'beads':(gates,'wood'),
+                          'stiles':(gates,'wood'),'beads':(gates,'wood'),
                           'rings':(gates,'brass'),'sash':(gates,'brass')}[tag[5:]]
             move(s,ob,target,shade)
             ob['说明']='西立面局部美术推演，可分别关闭'
@@ -252,7 +252,7 @@ def organize(s, model):
             elif model:
                 bpy.data.objects.remove(ob,do_unlink=True)
             else:move(s,ob,far,'ground')
-        elif not tag.startswith('HY Nature'):
+        else:
             move(s,ob,far)
     # Keep dense scans available to Cycles. Every viewport instance follows its source object.
     lod={}
@@ -272,8 +272,8 @@ def organize(s, model):
             bpy.data.objects.remove(ob,do_unlink=True)
     angle(s,views,'02 · 斜看水钟',(14,-12.6,-6.8),(52,0,-6.16),20.55,9)
     angle(s,views,'03 · 屋脊与台阶',(-.9,-13.8,14.5),(51.3,0.,-6.27),25.05,12)
-    angle(s,views,'09 · 掠过屋檐',(19.,-24.6,14.6),(57.,-3.75,-1.76),28.4,11)
-    angle(s,views,'10 · 筒瓦与雕花',(28.,13.71,10.32),(58.,10.13,-.23),43.7,11)
+    angle(s,views,'06 · 掠过屋檐',(19.,-24.6,14.6),(57.,-3.75,-1.76),28.4,11)
+    angle(s,views,'07 · 筒瓦与雕花',(28.,13.71,10.32),(58.,10.13,-.23),43.7,11)
     angle(s,views,'04 · 生肖与水弧',(39.4,1.2,-12.95),(48.2,9.3,-12.0),44,9)
     angle(s,views,'05 · 门窗与石刻',(35,4.5,-4.4),(58,0,-4.26),34,11)
     return paths, views
@@ -363,9 +363,9 @@ def build(p, opts, fix):
     bpy.context.preferences.filepaths.save_version = 0
     p.pose(10,s,updates,72,base)
     s.name = '海晏堂 · 西面'
-    s['HY10_source'] = 'V17.9 7d8bea3 | shot-10-scene | 8.blend'
-    s['HY10_scope'] = '海晏堂西立面。建筑装饰、植栽和水法为美术推演。'
-    s['HY10_config'] = '0–143 / 24 fps · 第 72 帧 · 25.2 mm · AgX'
+    s['HY10_source'] = 'V18.0 c4aabcc | shot-10-scene | 8.blend'
+    s['HY10_scope'] = '海晏堂西立面。建筑细部和水法为美术推演。'
+    s['HY10_config'] = f'0–143 / 24 fps · 第 72 帧 · {s.camera.data.lens:g} mm'
     s['HY10_landing'] = bool(fix)
     s['HY10_model'] = bool(opts.model)
     main = cameras(s,p,base)
@@ -388,12 +388,7 @@ def build(p, opts, fix):
                 '基础相机有 7 个角度，选中目标相机后按 Ctrl + 小键盘 0 切换。\n'
                 '主镜头 0–143 帧，24 fps，停在 72 帧。\n'
                 '分辨率 1920 × 804，默认 50% 预览，低负荷 CPU 两线程，16 采样。\n'
-                '来源为 GMyhf/yuanmingyuan 的 V17.9 及 shot-10-scene 素材。装饰、石像和园景为美术推演。\n')
-    if '10  夏庭 · 只用于本镜' in s.collection.children:
-        title.write('夏庭集合可单独开关，栽植、鸟、蜻蜓都是美术推演。\n'
-                    '附加机位在夏庭集合内，随相应物件生成。默认入口仍是第 10 镜。\n'
-                    '栽植和生灵采用集合实例，可在资产浏览器的当前文件中查找原件。\n')
-        s.name = '海晏堂 · 夏庭'
+                '来源为 GMyhf/yuanmingyuan 的 V18.0 及 shot-10-scene 素材。装饰、石像和园景为美术推演。\n')
     if opts.model:
         title.write('建模版保留西面和主体。水弧固定在 72 帧，树冠为编辑轮廓，正式 F12 请用完整版。\n')
     else:

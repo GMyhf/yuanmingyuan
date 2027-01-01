@@ -31,7 +31,7 @@ def animation_data(streams, update, cache, paths, fix, depth=0.):
     initial = [measure(ob, sides) for ob, sides in zip(streams, (9, 12, 12))]
     n = [len(x) for x in initial]
     if cache:
-        if n != [108 * N, 31200, 18000]:
+        if n != [84 * N, 31200, 18000]:
             raise ValueError('水束规格与旧缓存不同，请省略 --water-cache 从场景直接采样')
         slices = np.cumsum(n)[:-1]
 

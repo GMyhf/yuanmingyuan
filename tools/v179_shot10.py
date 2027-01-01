@@ -1,60 +1,11 @@
-"""第 10 镜的建筑、水法和摄影调整。由 v180_courtyard.py 调用。
-SHOT10_CPU=2 可用于双线程试帧，默认保留上游渲染队列。
-"""
+"""Local changes for the west façade. Called by v180_courtyard.py."""
 import os
 from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import v179_fix
-
-OFF = set(filter(None, os.environ.get('SHOT10_OFF', '').split(',')))
-
-
-def camera(previs):
-    # 本地 Blender 坐标；保留原版 aim_camera 的首尾缓动及快门插值。
-    still = previs.still
-    still.SHOTS[10][1].update(
-        eye=still.b(2.45, 0, -6.97), aim=still.b(53, 0, -6.82),
-        focus=still.b(52, 0, -10), lens=25.2, fstop=5.6)
-    # 机身升高时俯拍补偿，最后一帧仍保留池前花瓶底座。
-    previs.MOVE[10] = ((.85, 0, 1.05), (0, 0, -.21))
-
-
-def light(scene):
-    """以 Noon-10 为参照，侧光把两边石阶拉开，真实 HDR 照明与相机所见天空分开。"""
-    from mathutils import Vector
-    sun = next(o for o in scene.objects if o.type == 'LIGHT' and o.data.type == 'SUN')
-    sun.rotation_euler = Vector((-.57, .78, .70)).to_track_quat('Z', 'Y').to_euler()
-    sun.data.angle, sun.data.energy, sun.data.color = .026, 8., (1., .845, .68)
-    scene.view_settings.exposure = -.25
-    t = scene.world.node_tree
-    node, link = t.nodes.new, t.links.new
-    sky = next(n for n in t.nodes if n.type == 'BACKGROUND')
-    sky.inputs['Strength'].default_value *= .97
-    c = sky.inputs['Color']
-    if not c.is_linked:
-        return
-    source = c.links[0].from_socket
-    tc = node('ShaderNodeTexCoord')
-    xyz = node('ShaderNodeSeparateXYZ')
-    link(tc.outputs['Generated'], xyz.inputs[0])
-    ramp = node('ShaderNodeValToRGB')
-    lo, hi = ramp.color_ramp.elements
-    lo.position, lo.color = .01, (1.64, 1.58, 1.50, 1.)
-    hi.position, hi.color = .32, (.74, .89, 1.16, 1.)
-    link(xyz.outputs['Z'], ramp.inputs['Fac'])
-    mix = node('ShaderNodeMixRGB')
-    mix.inputs[0].default_value = .82
-    link(source, mix.inputs[1])
-    link(ramp.outputs[0], mix.inputs[2])
-    ray = node('ShaderNodeLightPath')
-    view = node('ShaderNodeMixRGB')
-    link(ray.outputs['Is Camera Ray'], view.inputs[0])
-    link(source, view.inputs[1])
-    link(mix.outputs[0], view.inputs[2])
-    link(view.outputs[0], c)
+import bpy
+from mathutils import Vector
 
 
 def joinery(scene):
@@ -131,129 +82,11 @@ def joinery(scene):
         moulding('sash', brass, .016, mullions)
 
 
-def stone(scene):
-    """三镜统一。压低石材的土黄色，保留 V17.8 的雨痕、咬边和原始粗糙度。"""
-    from v150_real import Skin
-    stones = {m for o in scene.objects if o.type == 'MESH' and not o.hide_render
-              for m in o.data.materials if m and m.get('family') == 'stone'}
-    for m in stones:
-        s = Skin(m)
-        tone = s.node('HueSaturation')
-        s.put(tone.inputs['Color'], s.color)
-        tone.inputs['Saturation'].default_value = .54
-        s.color = s.mix(1., tone.outputs['Color'], (.99, 1.025, 1.08), 'MULTIPLY')
-    print('HY stone', len(stones), flush=True)
-
-
-def pool(scene):
-    """三镜共用的生肖池。保留 V150 菲涅耳和动态涟漪，只收暗池底漫射和水下光。"""
-    mat = scene.objects['Garden.296'].data.materials[0]
-    if mat.get('family') != 'water':
-        raise ValueError('请核对海晏堂池水材质')
-    from v150_real import Skin
-    s = Skin(mat)
-    # 只处理 V150 的折射分支，不碰喷泉和 V179 的补光可见性。
-    branch = next(n for n in s.t.nodes if n.type == 'BSDF_REFRACTION' and n.outputs[0].is_linked)
-    c = branch.inputs['Color']
-    s.put(c, s.mix(1., c.links[0].from_socket, (.73, .78, .87), 'MULTIPLY'))
-    print('HY pool', mat.name, flush=True)
-
-
 def vertex_array(mesh):
     import numpy as np
     co = np.empty((len(mesh.vertices), 3), dtype='f')
     mesh.vertices.foreach_get('co', co.ravel())
     return co
-
-
-def court(scene):
-    """前场四盆橘树移到两翼。只移本地实例中的四组独立顶点。"""
-    import numpy as np
-    pots = scene.objects['Garden.295']
-    co = vertex_array(pots.data)
-    world = np.asarray(pots.matrix_world)
-    x, y, _ = (co @ world[:3, :3].T + world[:3, 3]).T
-    pick = (x > 22) & (x < 33) & (abs(abs(y) - 5) < 1.0)
-    edges = np.empty((len(pots.data.edges), 2), 'i')
-    pots.data.edges.foreach_get('vertices', edges.ravel())
-    if not pick.any() or np.any(pick[edges[:, 0]] != pick[edges[:, 1]]):
-        raise ValueError('盆栽选区跨越构件')
-    co[pick] += np.sign(y[pick, None]) * np.linalg.inv(world)[:3, 1] * 19.
-    pots.data = pots.data.copy()
-    pots.data.vertices.foreach_set('co', co.ravel())
-    pots.data.update()
-    print('HY planters', int(pick.sum()), flush=True)
-
-
-def canopy(scene):
-    """同一份扫描树网格在两翼分层，沿用原有 breeze 的逐帧更新。"""
-    import numpy as np
-    from v150_real import plant
-    trees = [o for o in scene.objects if o.name.startswith('V150 tree')]
-    if not trees:  # V150_OFF=plants
-        return
-    src = min(trees, key=lambda o: len(o.data.vertices))
-    co = vertex_array(src.data)
-    row = src.data, co.min(0), co.max(0), src.name
-    branches = []
-    # 实例独立压暗叶色。树干和原树共用网格，既不复制高模也不替换近景的树材质。
-    for slot in src.material_slots:
-        mat = slot.material
-        if not mat or not mat.get('v150'):
-            branches.append(None)
-            continue
-        shade = mat.copy()
-        shade.name = 'HY10 shaded foliage'
-        tree = shade.node_tree
-        leaf = next(k for k in tree.nodes if k.type == 'BSDF_PRINCIPLED')
-        color = leaf.inputs['Base Color']
-        if color.is_linked:
-            source = color.links[0].from_socket
-            ends = [link.to_socket for link in source.links]
-            tone = tree.nodes.new('ShaderNodeHueSaturation')
-            tone.inputs['Saturation'].default_value = .83
-            tone.inputs['Value'].default_value = .61
-            tree.links.new(source, tone.inputs['Color'])
-            for end in ends:
-                tree.links.new(tone.outputs[0], end)
-        branches.append(shade)
-    for x, y, h, turn in [
-            (32.8, 16.1, 16.6, 1.32), (38.8, -18.8, 16.8, 4.58),
-            (28.7, -16.3, 13.6, .26), (26.3, 16.5, 13.4, 3.82),
-            (49.8, -24.8, 14.5, 2.36), (42.6, 22.1, 14., .84),
-            (82., 34., 27., 3.12), (85., -29., 29., 2.96),
-            (89., 19., 25., 1.24), (94., -15., 26., .64)]:
-        ob = plant(scene, row, (x, y, -15.98), h / float(row[2][2] - row[1][2]), turn, 'HY10 canopy')
-        for slot, mat in zip(ob.material_slots, branches):
-            if mat:
-                slot.link, slot.material = 'OBJECT', mat
-
-    # 四座花池里原来是同形圆锥，缩为贴地叶丛，补用场景已经载入的扫描灌木。
-    shrubs = [o for o in scene.objects if o.name.startswith('V150 shrub')]
-    if not shrubs:
-        return
-    for name in ('Garden.061', 'Garden.064'):
-        obj = scene.objects[name]
-        v = vertex_array(obj.data)
-        m = np.asarray(obj.matrix_world)
-        at = v @ m[:3, :3].T + m[:3, 3]
-        rows = ((33, -13.2), (36, 16.)) if name.endswith('061') else ((33, 13.2), (36, -16.))
-        for x, y in rows:
-            pick = (abs(at[:, 0]-x) < 1.1) & (abs(at[:, 1]-y) < 1.1)
-            if not pick.any():
-                continue
-            base = at[pick, 2].min()
-            v[pick] -= np.outer(.86*(at[pick, 2]-base), np.linalg.inv(m)[:3, 2])
-        obj.data = obj.data.copy()
-        obj.data.vertices.foreach_set('co', v.ravel())
-        obj.data.update()
-    for i, (x, y, h, turn) in enumerate([(33, -13.2, 1.49, .85), (33, 13.2, 1.27, 3.22),
-                                         (36, -16., 1.92, 2.1), (36, 16., 1.66, 4.7)]):
-        me = shrubs[i % len(shrubs)].data
-        co = vertex_array(me)
-        lo, hi = co.min(0), co.max(0)
-        plant(scene, (me, lo, hi, me.name), (x, y, -15.34), h/float(hi[2]-lo[2]), turn, 'HY10 boxwood')
-
 
 
 def surface(label):
@@ -265,87 +98,10 @@ def surface(label):
     return mat, Skin(mat)
 
 
-def paving(scene):
-    """池边的湿板石。瓦垄和铺地使用独立材质，不改整个园子的 paving。"""
-    import bpy
-    import numpy as np
-    mat, s = surface('paving')
-    rain = s.span(s.noise((.78, .54, .8), 5), .34, .64)
-    shade = s.span(s.noise((2., 2., 2.), 5), .2, .76)
-    dry = s.mix(shade, (.070, .066, .060), (.196, .175, .156))
-    s.color = s.mix(rain, dry, (.042, .043, .046))
-    s.rough(s.mix(rain, (.59, .59, .59), (.115, .115, .115)))
-    s.bump(s.noise((27, 25, 32), 4), .0028, .48)
-    rng = np.random.default_rng(1009)
-    points, faces = [], []
-    for i in range(33):
-        for j in range(-18, 19):
-            x = 22. + i * .74
-            y = (j + (i % 2) * .5) * 1.42
-            # 最后一排向池沿下埋入少许，避免亮缝。高程低于池水，远端不延伸至池心。
-            if abs(y) < 15 and x > 40.42 + max(0, abs(y)-7)*.29:
-                continue
-            top = -15.655 + rng.uniform(-.003, .003)
-            start = len(points)
-            points.extend((x + u, y + v, z) for z in (-15.72, top)
-                          for u, v in [(-.365,-.705), (.365,-.705), (.365,.705), (-.365,.705)])
-            faces.append(tuple(start + k for k in (4, 5, 6, 7)))
-            for a in range(4):
-                b = (a + 1) % 4
-                faces.append((start+a, start+b, start+b+4, start+a+4))
-    me = bpy.data.meshes.new('HY10 west apron')
-    me.from_pydata(points, [], faces)
-    me.materials.append(mat)
-    ob = bpy.data.objects.new(me.name, me)
-    scene.collection.objects.link(ob)
-    bevel = ob.modifiers.new('eased edges', 'BEVEL')
-    bevel.width, bevel.segments = .006, 2
-
-
-def roof(scene):
-    """从原屋面向下求交。屋脊和金边保留，在西面可见坡面叠筒瓦。"""
-    import bpy
-    import numpy as np
-    from mathutils import Vector
-    from mathutils.bvhtree import BVHTree
-    from geometry9 import tube, batch
-    ob = scene.objects['Garden.057']
-    roof_mesh = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())
-    world = ob.matrix_world
-    inv = world.inverted()
-    down = inv.to_3x3() @ Vector((0, 0, -1))
-    caps = []
-    for y in np.arange(-26.3, 26.31, .258):
-        if abs(y) < 7.1:
-            continue
-        run = []
-        for x in np.arange(56.45, 66.8, .126):
-            pt, normal, _, _ = roof_mesh.ray_cast(inv @ Vector((x, y, 10)), down)
-            if pt is None:
-                continue
-            p = world @ pt
-            if p.z < -1.69:
-                continue
-            if run and abs(run[-1].z - p.z) > .31:
-                break
-            run.append(p)
-        if len(run) > 5:
-            t = np.arange(len(run))
-            caps.append(tube(np.array(run), np.where(t % 3 == 0, .084, .071), 8))
-    glaze, s = surface('peacock glaze')
-    patches = s.span(s.noise((1.1, 2.7, 1.2), 4), .24, .74)
-    s.color = s.mix(patches, (.022, .068, .091), (.047, .144, .184))
-    s.rough(s.span(patches, .12, .83, .30, .48))
-    s.bump(s.noise((31, 29, 21), 3), .0017, .32)
-    s.bs.inputs['Coat Weight'].default_value = .12
-    batch('HY10 barrel tiles', caps, glaze)
-    print('HY tiles', len(caps), flush=True)
-
-
 def relief(scene):
-    """参考 Noon-10 的团花、卷草和瓶口。装饰均为推演，不当作实测尺寸。"""
+    """参考 Noon-10 的团花和卷草。装饰均为推演，不当作实测尺寸。"""
     import numpy as np
-    from geometry9 import tube, batch, grid
+    from geometry9 import tube, batch
     mat, s = surface('cut limestone')
     s.color = s.mix(s.span(s.noise((2, 2, 2), 5), .27, .72),
                     (.34, .31, .268), (.61, .54, .45))
@@ -381,34 +137,58 @@ def relief(scene):
         flower(53.697, y, -8.92, .25, 6)
     batch('HY10 relief', parts, mat)
 
-    # 接原有大水盘，中间小瓶纵向刻槽。留出十二道水弧的落点。
+
+def vase(scene):
+    """Optional study only. Keep the original basin and share its aged stone."""
+    import numpy as np
+    from geometry9 import batch, grid
+    from haiyan_tiles import source_tint, apply_tint
+
+    basin = scene.objects['Garden.054']
+    xyz = vertex_array(basin.data)
+    world = np.asarray(basin.matrix_world)
+    xyz = xyz @ world[:3, :3].T + world[:3, 3]
+    mask = (np.hypot(xyz[:, 0] - 40.1, xyz[:, 1]) < 2.0) & (xyz[:, 2] > -14.1)
+    if not mask.any():
+        raise ValueError('请核对原水盘位置')
+    tint = np.median(source_tint(basin)[mask], axis=0)
+    mat = basin.data.materials[0]
     a = np.arange(128) * (2*np.pi/128)
     rings = []
     for z, rad in [(-13.92, .71), (-13.59, .58), (-13.54, .62), (-13.49, .54),
                    (-13.39, .48), (-13.35, .52), (-13.30, .46), (-12.99, .35),
                    (-12.70, .31), (-12.61, .34), (-12.46, .48), (-12.37, .65),
                    (-12.30, .67), (-12.29, .54), (-12.34, .48), (-12.46, .002)]:
-        r = rad * (1+.026*np.cos(32*a))
-        rings.append(np.stack((40.1 + r*np.cos(a), r*np.sin(a), np.full_like(a, z)), 1))
-    batch('HY10 vase', [(np.concatenate(rings), grid(len(rings), len(a), True))], mat)
+        r = .34 * rad * (1+.026*np.cos(32*a))
+        rings.append(np.stack((40.1 + r*np.cos(a), r*np.sin(a), np.full_like(a, -13.85 + (z + 13.92)*.30)), 1))
+    ob = batch('HY10 vase', [(np.concatenate(rings), grid(len(rings), len(a), True))], mat)
+    apply_tint(ob, tint)
 
 
-def glint(scene):
-    """背光只落在飞溅和水束，不让补光板在池塘里映成矩形。"""
-    import bpy
-    from mathutils import Vector
-    from v177_fix import only
-    targets = [scene.objects.get('V172 ' + k) for k in ('torrent', 'spray', 'splash')]
-    if not all(targets):
+def near_only(scene):
+    """Optional workstation optimisation. Retain site terrain and local surroundings."""
+    if os.getenv('HY10_LOCAL')!='1':
         return
-    data = bpy.data.lights.new('HY10 spray rim', 'AREA')
-    data.shape, data.size, data.energy, data.color = 'DISK', 5.5, 4200, (.88, .94, 1.)
-    lamp = bpy.data.objects.new(data.name, data)
-    lamp.location = (52.5, 1.5, -7.25)
-    lamp.rotation_euler = (Vector((46, 0, -13)) - lamp.location).to_track_quat('-Z', 'Y').to_euler()
-    lamp.visible_camera = lamp.visible_volume_scatter = False
-    scene.collection.objects.link(lamp)
-    only(lamp, targets)
+    # Compact acceleration structure, with original image and mesh detail.
+    # Available on the 5.2.5 CPU renderer. No change to global preferences.
+    if hasattr(scene.cycles,'debug_use_compact_bvh'):
+        scene.cycles.debug_use_compact_bvh=True
+    count=0
+    bpy.context.view_layer.update()
+    for ob in list(scene.objects):
+        if ob.hide_render or ob.type!='MESH' or not ob.name.startswith('Garden.'):
+            continue
+        k=ob.name[7:]
+        if not k.isdigit() or int(k) in (1,4,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,296):
+            continue
+        corners=[ob.matrix_world@Vector(c) for c in ob.bound_box]
+        dx=max(0.,min(v.x for v in corners)-55.,55.-max(v.x for v in corners))
+        dy=max(0.,min(v.y for v in corners),-max(v.y for v in corners))
+        if dx*dx+dy*dy>68.**2:
+            count+=len(ob.data.polygons)
+            ob.hide_render=True
+    scene['HY10_site_faces_skipped']=count
+    print('HY10 Local camera range, site faces omitted',count,flush=True)
 
 
 def cpu_preview(p, threads, n):
@@ -438,7 +218,7 @@ def cpu_preview(p, threads, n):
         # 同 v140_previs，只算成片窗口及光晕余量。仍输出完整尺寸，以便按原流程裁切。
         height = r.resolution_y
         keep = round(width / 2.39 / 2) * 2
-        top = int((height-keep) * {10: .45, 11: .7, 12: .85}[n])
+        top = int((height-keep) * .45)
         r.use_border, r.use_crop_to_border = True, False
         r.border_min_x, r.border_max_x = 0, 1
         r.border_min_y = max(0, 1-(top+keep)/height-.03)
@@ -455,33 +235,3 @@ def cpu_preview(p, threads, n):
         bpy.ops.render.render(write_still=True)
         temp.replace(target)
         print('FRAME_DONE', f, round(time.monotonic() - start, 1), flush=True)
-
-
-def main():
-    n = int(sys.argv[4])
-    if n != 10:
-        raise ValueError('内部模块只支持第 10 镜，请使用 v180_courtyard.py')
-    import v140_previs as p
-    if sys.platform == 'win32':
-        import v140_rower
-        v140_rower.ASSET = str(Path(v140_rower.ASSET).resolve())
-    if os.getenv('SHOT10_CPU'):
-        p.main = lambda: cpu_preview(p, int(os.environ['SHOT10_CPU']), n)
-    if 'all' not in OFF:
-        edits = [('stone', stone), ('pool', pool)]
-        if 'camera' not in OFF:
-            camera(p)
-        if 'light' not in OFF:
-            p.still.SHOTS[10][1]['air'] = .00048
-        if 'spray' not in OFF:
-            # 远景的水束和飞珠要跨过像素，沿用 V172 的初速、重力、落点和运动模糊。
-            import v172_fix
-            v172_fix.LOOK[10] = (8, 1.79, .85, 1.19, .70, 2600, 1500, .37, .81, .86, .79, .10)
-            edits.append(('spray', glint))
-        sys.path.append(str(Path(__file__).resolve().parent / 'film9'))
-        edits.extend([('light', light), ('joinery', joinery), ('court', court),
-                      ('canopy', canopy), ('paving', paving), ('roof', roof), ('relief', relief)])
-        active = [('shot10_' + key, fn) for key, fn in edits if key not in OFF]
-        if active:
-            v179_fix.ACTS[n] = (*v179_fix.ACTS.get(n, ()), *active)
-    v179_fix.main()

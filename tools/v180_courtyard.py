@@ -1,69 +1,77 @@
-"""海晏堂西面 · 夏庭。可选外层脚本，不覆盖任一旧场景或原脚本。
+"""Optional shot 10 details on top of V18.0.
 
-python tools/v180_courtyard.py out/court 640 16 10 72
-python tools/v180_courtyard.py --blend out/court/夏庭.blend
-V179_OFF=hy_courses,hy_bronze,hy_collars,hy_clear,hy_depth,hy_herbs,hy_bird,hy_blue,hy_dew
-逗号分隔。只列要关掉的项目，原有开关仍有效。
-另有 hy_landing,hy_sky,hy_grove,hy_near。导出默认仅保留镜头附近园区，
-HY10_LOCAL=0 可保留全部外围模型。用原版队列渲染时远景默认不裁。
+python tools/v180_courtyard.py out/hy-test 640 16 10 72
+python tools/v180_courtyard.py --blend out/hy/hall.blend
+V179_OFF disables individual steps. HY10_ON=relief,vase opts in to studies.
 """
-from pathlib import Path
 import os
+from pathlib import Path
 import sys
-import bpy
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bpy  # register mathutils before importing the geometry helpers
 import v179_fix
 import v180_fix
-import v179_haiyan as previous
-from yuan_garden import courtyard, masonry, daylight
+import v179_shot10 as facade
+import v179_haiyan as water
+from haiyan_tiles import roof_courses
 
 
-def depth(scene):
-    """主流末端沉入水面 7.5 厘米。沿程九次渐入，只影响入水段。"""
-    if 'HY10_nozzles' in scene:
-        scene['HY10_depth'] = .075
+ACTS = {10: (
+    ('shot10_joinery', facade.joinery),
+    ('hy_courses', roof_courses),
+    ('hy_landing', water.landing),
+    ('hy_depth', water.depth),
+    ('hy_clear', water.clear_outlet),
+    ('hy_near', facade.near_only),
+)}
+STUDIES = {'relief': facade.relief, 'vase': facade.vase}
 
 
-ACTS = {10: (('hy_courses', masonry.roof_courses),
-             ('hy_bronze', masonry.oxide),
-             ('hy_collars', masonry.collars),
-             ('hy_clear', masonry.clear_outlet),
-             ('hy_depth', depth),
-             ('hy_herbs', courtyard.planting),
-             ('hy_bird', courtyard.bird),
-             ('hy_blue', courtyard.damselfly),
-             ('hy_dew', courtyard.wet_grain),
-             ('hy_sky', daylight.sky),
-             ('hy_grove', daylight.grove),
-             ('hy_near', daylight.near_only))}
+def steps(enabled, off):
+    """V179_OFF always wins, including when reviewing optional ornaments."""
+    extra = [('shot10_' + k, fn) for k, fn in STUDIES.items() if k in enabled]
+    for key, fn in (*ACTS[10], *extra):
+        if key in off or (key == 'hy_courses' and 'shot10_roof' in off):
+            continue
+        if key == 'hy_depth' and 'hy_landing' in off:
+            continue
+        yield key, fn
 
 
 def main():
-    n = 10 if sys.argv[1:2] == ['--blend'] else int(sys.argv[4])
-    # In particular, shots 11 and 12 must bypass even the older shot10
-    # candidate's shared stone and pool changes when using this entry point.
-    if n not in ACTS:
+    export = sys.argv[1:2] == ['--blend']
+    if not export and sys.argv[1:2] == ['bake']:
+        return v180_fix.bake(sys.argv[2])
+    if not export and int(sys.argv[4]) != 10:
         return v180_fix.main()
-    if 'all' in previous.candidate.OFF:
-        return previous.main()
-    if sys.argv[1:2] == ['--blend']:
-        os.environ.setdefault('HY10_LOCAL','1')
-    # Register *last*. This way the entire V17.9 chain and the independent
-    # camera, canopy, masonry and water adjustments have already run.
-    original = v179_fix.main
 
-    def dispatch():
-        old = v179_fix.ACTS.get(n, ())
-        try:
-            v179_fix.ACTS[n] = (*old, *ACTS[n])
-            return original()
-        finally:
-            v179_fix.ACTS[n] = old
-    v179_fix.main = dispatch
+    import v140_previs as p
+    off = set(v179_fix.OFF)
+    enabled = set(os.getenv('HY10_ON', '').split(','))
+    edits = tuple(steps(enabled, off))
+    cpu = os.getenv('SHOT10_CPU')
+    if export:
+        from haiyan_blend import options, build
+        args = options(sys.argv[2:])
+        os.environ.setdefault('HY10_LOCAL', '1')
+        sys.argv = [sys.argv[0], str(args.file.parent), '1920', '16', '10', '72']
+        p.main = lambda: build(p, args, 'hy_landing' not in off)
+    elif cpu:
+        p.main = lambda: facade.cpu_preview(p, int(cpu), 10)
+    if sys.platform == 'win32':
+        import v140_rower
+        v140_rower.ASSET = str(Path(v140_rower.ASSET).resolve())
+    film9 = str(Path(__file__).resolve().parent / 'film9')
+    if enabled.intersection(STUDIES) and film9 not in sys.path:
+        sys.path.append(film9)
+    # Run the stock chain unchanged. Register only the extra shot 10 steps.
+    old = v179_fix.ACTS
+    v179_fix.ACTS = {**old, 10: (*old.get(10, ()), *edits)}
     try:
-        return previous.main()
+        return v180_fix.main()
     finally:
-        v179_fix.main = original
+        v179_fix.ACTS = old
 
 
 if __name__ == '__main__':

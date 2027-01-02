@@ -6,6 +6,7 @@
 
 | 版本 | 日期 | 规格 | 主要变化 |
 |---|---|---|---|
+| [V18.2](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v182) | 2027-01-02 | 1080p，131.25 秒 | 九镜精修：海晏堂换石色和绿釉瓦，近景喷水散成水珠，羊首石像拢手而坐，案头换线装书，廊下提亮，岸边点上绢灯，见[说明](V182_RELEASE.md)；含未单独发布的 V18.1 |
 | [V18.0](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v180) | 2026-12-31 | 1080p，131.25 秒 | 五镜精修：檐口白齿变回黄琉璃，船夫裤子有了布的褶子，铜鹿上方的水珠有深有浅，廊柱描边改旧金，亭子宝顶不再发蓝，见[说明](V180_RELEASE.md) |
 | [V17.9](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v179) | 2026-12-31 | 1080p，131.25 秒 | 十镜精修：遗址石面去竖纹，窗外的湖有了倒影，落日波光化开，灯下红漆收暗，远处枯枝长回叶子，见[说明](V179_RELEASE.md) |
 | [V17.8](https://github.com/GMyhf/yuanmingyuan/releases/tag/cycles-v178) | 2026-12-30 | 1080p，131.25 秒 | 园中建筑做旧，月夜岸坡铺了草坪和石板路，见[说明](V178_RELEASE.md) |

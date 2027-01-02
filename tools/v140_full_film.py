@@ -15,9 +15,10 @@ FILM9 = {7: 108, 8: 192, 9: 240}                 # tools/film9 帧段
 SHIFT = {1: .362, 2: .3, 3: .75, 4: .55, 5: .9, 7: .5, 8: .5, 10: .45, 11: .7, 12: .85, 13: .5, 14: .45, 17: .6, 19: .68, 23: .6, 24: .6}
 # 用户选的 B 档：第 5 镜提亮蒙薄雾，接上前后的晨雾；第 22 镜压成月夜，船灯不变
 GRADE = {4: dict(ev=.70, tint=(1.05, 1, .93), sat=1.22, con=1.14), 5: dict(ev=.55, tint=(.99, 1, 1.05), sat=1.0, con=1.05),
-         6: dict(ev=.70, tint=(1.05, 1, .92), sat=1.18, con=1.14), 13: dict(ev=.25, tint=(1.02, 1, .97), sat=1.08), 14: dict(ev=.15, tint=(1, 1, 1), sat=1.06),
+         6: dict(ev=.70, tint=(1.05, 1, .92), sat=1.18, con=1.14), 10: dict(ev=.18, tint=(1.13, .99, .87), sat=1.06), 11: dict(ev=.10, tint=(1.10, .99, .89), sat=1.05), 12: dict(ev=.06, tint=(1.07, .995, .92), sat=1.05),
+         13: dict(ev=.25, tint=(1.02, 1, .97), sat=1.08), 14: dict(ev=.15, tint=(1, 1, 1), sat=1.06),
          15: dict(ev=.15, tint=(1.05, 1, .93)), 17: dict(ev=.35, tint=(1.16, 1, .78), sat=1.28, con=1.18),
-         18: dict(ev=.20, tint=(1.20, .98, .80), sat=1.25, con=1.12), 19: dict(ev=-.12, tint=(1.15, 1, .76), sat=1.25, con=1.20),
+         18: dict(ev=.16, tint=(1.17, .99, .80), sat=1.25, con=1.12), 19: dict(ev=-.12, tint=(1.15, 1, .76), sat=1.25, con=1.20),
          20: dict(ev=-.12, tint=(.96, .97, 1.05), sat=1.06, con=1.14), 22: dict(ev=-1.0, tint=(.84, .96, 1.14), keep=True)}   # 4–20 盛夏晴天；V17.0 换材质后第 4、6、15 镜略提亮
 CHAPTER = {4: '晨', 10: '正午', 13: '午后', 17: '落日', 20: '掌灯'}
 NAME = {4: '舟离岸', 7: '卷叶与水线', 8: '逆光铜鹿', 9: '大水法正面', 13: '两人沿廊远去', 17: '方壶胜境落日'}
@@ -118,6 +119,18 @@ def gold(im):
     return Image.fromarray((np.clip(b, 0, 1) * 255 + .5).astype('u1'))
 
 
+def glow(im):
+    """第 18 镜的天偏灰蓝，夹在两镜落日中间：越近天际越染金，冷灰的亮处才动，屋瓦和暗部照旧。"""
+    a = np.asarray(im, 'f4') / 255
+    y = np.linspace(0, 1, im.height, dtype='f4')[:, None]
+    luma = a @ np.array((.2126, .7152, .0722), 'f4')
+    cold = np.clip((a[..., 2] - a[..., 0] + .10) / .12, 0, 1) * np.clip((luma - .30) / .22, 0, 1)
+    m = Image.fromarray((cold * 255).astype('u1')).filter(ImageFilter.GaussianBlur(1.2 * K))
+    m = np.asarray(m, 'f4')[..., None] / 255 * (.45 + .55 * np.clip(y / .62, 0, 1))[..., None]
+    b = a ** 2.2 * (1 + m * np.array((.46, -.03, -.46), 'f4'))
+    return Image.fromarray((np.clip(b, 0, 1) ** (1 / 2.2) * 255 + .5).astype('u1'))
+
+
 def drift(im, k):
     """按量得的运镜把一帧顺延 k 帧（第 24 镜往前，k<0），只在叠化里用；第 23 镜切点后的帧是实渲的。"""
     s, dx, dy = (1 + 5.9e-5 * -k, 0, -.01 * -k * W / 1920) if k < 0 else (1 + 9.1e-5 * k, .088 * k * W / 1920, 0)
@@ -147,6 +160,8 @@ def raw(n, f, count, src, film9):
     im = source(n, f, src, film9)
     if im.height == CROP:                        # 合作者交来的成品：已取景、调色
         return gold(im) if n == 17 else im
+    if n == 18:
+        im = glow(im)
     if n in GRADE:
         im = tune(im, **GRADE[n])
     if n == 3 and f >= count - BLEND:            # 残券 → 完整门冠，两者同机位
@@ -175,7 +190,7 @@ def picture(n, f, count, src, film9):
     t = f / 24
     if n in CHAPTER:
         late = .5 + HOLD / 24 if n == 4 else 0               # 第 4 镜等叠化过半再出字
-        im = text(im, [(CHAPTER[n], 21, 54, CROP / K - 46, False)], smooth(.7, 1.5, t - late) * (1 - smooth(3.0, 3.8, t - late)), {4: None, 17: (.10, .80)}.get(n, SHADE))      # 第 17 镜字旁是落日的光带，大片压暗会发灰
+        im = text(im, [(CHAPTER[n], 21, 54, CROP / K - 46, False)], smooth(.7, 1.5, t - late) * (1 - smooth(3.0, 3.8, t - late)), {4: None, 10: (.50, .85), 17: (.10, .80)}.get(n, SHADE))      # 第 17 镜字旁是落日的光带，大片压暗会发灰
     if n == 24:                                  # 11.5 秒：叠化 1 秒，看残柱，压暗出字，字全亮约 4 秒，留半秒黑
         dim = smooth(3.8, 5.4, t)
         im = Image.blend(im, Image.new('RGB', im.size, (6, 7, 9)), .72 * dim)

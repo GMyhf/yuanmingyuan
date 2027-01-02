@@ -25,7 +25,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 4. **试一帧**：新改过的镜头先出首、尾帧，看过再整镜渲；第一次派给 Mac mini 的镜头，先在它上面单渲一帧，看用时和内存。
 5. **开渲**：`nohup nice python3 -u tools/mac_farm.py run <目录> > <目录>/queue.log 2>&1 &`。核对四台都出了首帧，再报预计完工时间。它每 60 秒收帧，收齐生成 `collected`；报“未齐”时查 `log/`，修好后重新 `run` 会接着补。
 6. **让出**：某台要用显卡，就在目录里建 `pause-studio`、`pause-max`、`pause-m4pro`、`pause-mini1`、`pause-mini2` 或 `pause-mini3`，那台渲完手上一帧即停；删掉恢复。
-7. **收齐后**：逐镜核验缺帧、重复帧、尺寸、闪点，并查整幅亮度有没有持续跳变（Studio `out/v170-1080-day2/chk/step.py`；连渲五十帧以上的进程两次出过坏帧：日光或水珠变黑、日志不报错；脚本已改为每 40 帧换新进程，仍要查），多台分渲的镜头另查交界处颜色；然后在 Studio 合成并检查。成片不传回 A5。
+7. **收齐后**：逐镜核验缺帧、重复帧、尺寸、闪点，并查整幅亮度有没有持续跳变（Studio `out/v170-1080-day2/chk/step.py`；连渲五十帧以上的进程两次出过坏帧：日光或水珠变黑、日志不报错；脚本已改为每 40 帧换新进程，仍会出：V18.2 第 21 镜有 9 帧灭了一对灯笼，整幅亮度只差 0.9，要与低清小样逐块比对才看得出来），多台分渲的镜头另查交界处颜色；然后在 Studio 合成并检查。成片不传回 A5。
 
 - **速度参考**（1080p、128 采样，每帧）：M4 Max 第 3 镜约 23 秒、第 5 镜 13 秒；Studio 第 5 镜约 32 秒、第 13 镜 79 秒；大水法第 7–9 镜 M4 Max 21–30 秒、Studio 90–160 秒；Mac mini 第 5 镜约 130 秒、第 16 和 22 镜约 190 秒；V17.4 各镜用时见 [HARDWARE.md](docs/HARDWARE.md)。两台 Mac mini 合起来大约只缩短一成工期，不必为等它们推迟开渲。
 - **Mac mini 能渲哪些**：第 5、16、22 镜已实测；第 15 镜场景相近，未测。大水法第 7–9 镜试过，太慢，不派；其余场景大，16 GB 不够稳妥，不派。
@@ -47,7 +47,7 @@ sulab、M4 Max、Studio 的独立 Blender 统一用各自项目目录下的 `too
 
 ## 当前状态
 
-V18.0 已于 2026-12-31 发布 1080p 版（标签 `cycles-v180`），见 [发布说明](docs/V180_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V17.9（`cycles-v179`）见 [发布说明](docs/V179_RELEASE.md)；V17.8（`cycles-v178`）见 [发布说明](docs/V178_RELEASE.md)；V17.7（`cycles-v177`）见 [发布说明](docs/V177_RELEASE.md)；V17.6（`cycles-v176`）见 [发布说明](docs/V176_RELEASE.md)；V17.5（`cycles-v175`）见 [发布说明](docs/V175_RELEASE.md)；V17.4（`cycles-v174`）见 [发布说明](docs/V174_RELEASE.md)；V17.3（`cycles-v173`）见 [发布说明](docs/V173_RELEASE.md)；V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
+V18.2 已于 2027-01-02 发布 1080p 版（标签 `cycles-v182`），见 [发布说明](docs/V182_RELEASE.md)、[分镜](docs/V140_STORYBOARD.md) 和 [音效来源](docs/V140_SOUND.md)。上一版 V18.0（`cycles-v180`）见 [发布说明](docs/V180_RELEASE.md)；V17.9（`cycles-v179`）见 [发布说明](docs/V179_RELEASE.md)；V17.8（`cycles-v178`）见 [发布说明](docs/V178_RELEASE.md)；V17.7（`cycles-v177`）见 [发布说明](docs/V177_RELEASE.md)；V17.6（`cycles-v176`）见 [发布说明](docs/V176_RELEASE.md)；V17.5（`cycles-v175`）见 [发布说明](docs/V175_RELEASE.md)；V17.4（`cycles-v174`）见 [发布说明](docs/V174_RELEASE.md)；V17.3（`cycles-v173`）见 [发布说明](docs/V173_RELEASE.md)；V17.2（`cycles-v172`）见 [发布说明](docs/V172_RELEASE.md)；V17.1（`cycles-v171`）见 [发布说明](docs/V171_RELEASE.md)；V17.0（`cycles-v170`）见 [发布说明](docs/V170_RELEASE.md)；V16.0（`cycles-v160`）见 [发布说明](docs/V160_RELEASE.md)；V15.2（`cycles-v152`）见 [发布说明](docs/V152_RELEASE.md)；V15.0（`cycles-v150`）见 [发布说明](docs/V150_RELEASE.md)；V14.2（`cycles-v142`）见 [发布说明](docs/V142_RELEASE.md)；V14.1（`cycles-v141`）见 [发布说明](docs/V141_RELEASE.md)；V13.62（`cycles-v1362`）含 4K 与解说。
 
 V14.2 只改第 13、19、21、22 镜，成片 `out/v142-1080-film/v142-1080p.mp4`，发布件在 Studio `out/v142-release`；`out/v142-1080`、`out/v142-previs` 已 `collected`，勿重启。没有待渲染任务。sulab 于 2026-12-24 凌晨显卡驱动卡死（CUDA 初始化失败、4 号卡利用率读不出），再用前先测 CUDA。V14.1 发布的是第四版整片 `out/v141-1080-film-4/v141-1080p.mp4`，发布件在 Studio `out/v141-release`；前三版 `out/v141-1080-film`、`-film-2`、`-film-3` 保留。`out/v141-1080`、`out/v141-fix3`、`out/v141-fix4` 均已 `collected`，勿重启。本轮用户限定 sulab 只用 1 张空闲卡，任务已结束；下一轮用卡重新确认。`out/v140-1080`、`out/v140-fix-short` 均已 `collected`，勿重启。4K 只测过速度，见 RENDER_LOG 末尾；4K 静帧、整片渲染与发布均未授权。
 
@@ -81,7 +81,11 @@ V17.8 给第 4、6、10、11、12、18、20 镜的建筑做旧（`tools/v178_fix
 
 V17.9 改第 1、3、12、15、19–24 镜的石纹、水面、窗外湖景、灯光和远景树木，入口 `tools/v179_fix.py`（`V179_OFF=lake,brush,lamp,dusk,glare,glitter,horizon,glint,grove,streak` 可逐项关），剪辑、混音和缓存沿用 V17.6。成片 `out/v179-film-1/v179-1080p.mp4`，发布件在 Studio `out/v179-release`。`out/v179-1080` 已 `collected`，勿重启。
 
-V18.0 改第 4 镜檐口滴水、第 5 镜船夫裤子（布料解算，缓存 `out/v180/legs.npz`，用 `V180_LEGS` 指过去）、第 8 镜水珠、第 14 镜雀替描边、第 19 镜波光和宝顶，入口 `tools/v180_fix.py`（`V180_OFF=drip,cloth,bead,bracket,calm,finial` 可逐项关），剪辑、混音和缓存沿用 V17.6。成片 `out/v180-film-1/v180-1080p.mp4`，发布件在 Studio `out/v180-release`。`out/v180-1080` 及低清 `out/v180-seq`、`-seq-s`、`-seq2` 均已 `collected`，勿重启。没有待渲染任务。
+V18.0 改第 4 镜檐口滴水、第 5 镜船夫裤子（布料解算，缓存 `out/v180/legs.npz`，用 `V180_LEGS` 指过去）、第 8 镜水珠、第 14 镜雀替描边、第 19 镜波光和宝顶，入口 `tools/v180_fix.py`（`V180_OFF=drip,cloth,bead,bracket,calm,finial` 可逐项关），剪辑、混音和缓存沿用 V17.6。成片 `out/v180-film-1/v180-1080p.mp4`，发布件在 Studio `out/v180-release`。`out/v180-1080` 及低清 `out/v180-seq`、`-seq-s`、`-seq2` 均已 `collected`，勿重启。
+
+V18.1 换海晏堂第 10–12 镜的石色、瓦色和池水，第 10 镜用 PR #29 第一版的正面远景，入口 `tools/v181_west.py`（`V181_OFF=sun,green,match` 可逐项关），第一版模块单独放在 `tools/v181_shot10/`，不要和 `tools/` 下同名的现行版混用。成片 `out/v181-film-1/v181-1080p.mp4` 未单独发布，并入 V18.2；`out/v181-1080-west` 已 `collected`，勿重启。
+
+V18.2 改第 7 镜近景水、第 11 镜羊首石像、第 15 镜书、第 20 镜台基转角、第 21 镜暮色和背光、第 23 镜岸灯，第 10–12、18 镜另在剪辑里调色，入口 `tools/v182_fix.py`（`V182_OFF=water,goat,books,corner,rim,lamp` 可逐项关），混音和缓存沿用 V17.6，第 5 镜裤子缓存沿用 V18.0。成片 `out/v182-film-2/v182-1080p.mp4`，发布件在 Studio `out/v182-release`；第一版 `out/v182-film-1` 第 21 镜有 9 帧坏帧，不用。第 21 镜第 44–52 帧取自 `out/v182-1080-21b`，其余取自 `out/v182-1080`；两目录及低清 `out/v182-seq` 均已 `collected`，勿重启。没有待渲染任务。
 
 ## 历史记录
 

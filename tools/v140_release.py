@@ -1,5 +1,5 @@
 """V14–V18 发布件：校验成片，生成预览图、校验摘要和 SHA256SUMS。不提交、不推送、不发布。
-uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2|V16.0|V17.0|V17.1|V17.2|V17.3|V17.4|V17.5|V17.6|V17.7|V17.8|V17.9|V18.0]   在仓库根目录运行，缺省 V18.0"""
+uv run --no-project --with pillow python tools/v140_release.py [V14.0|V14.1|V14.2|V15.0|V15.2|V16.0|V17.0|V17.1|V17.2|V17.3|V17.4|V17.5|V17.6|V17.7|V17.8|V17.9|V18.0|V18.2]   在仓库根目录运行，缺省 V18.2"""
 import hashlib, json, os, re, subprocess as sp, sys
 from pathlib import Path
 from PIL import Image
@@ -20,11 +20,12 @@ FILMS = {'V14.0': ('out/v140-1080-film-2', '072bc6a894d7a2a47c3c1183dffb67c26f56
          'V17.7': ('out/v177-film-1', '5a62977976f1c61a61f24c5b69c769144388135235891024c168a36cc79f76f2'),
          'V17.8': ('out/v178-film-3', '2e33a10f7b0fdc5af22a79e1f660f31d612e677df9af2d12a56c85b27d06e075'),
          'V17.9': ('out/v179-film-1', 'ac38ce00f5e72de29b5639f3c6a02713bbe368f804c75b22f7026249089cf4af'),
-         'V18.0': ('out/v180-film-1', '445a01063c204bd31bff5c8f82d07f0e6c1cf96ea87d78d9c46b3f07bc7eb85a')}
-VER = sys.argv[1] if len(sys.argv) > 1 else 'V18.0'
+         'V18.0': ('out/v180-film-1', '445a01063c204bd31bff5c8f82d07f0e6c1cf96ea87d78d9c46b3f07bc7eb85a'),
+         'V18.2': ('out/v182-film-2', '83a345381b8366aff226d5de6cd4a6c0df186c7abfe541109cfb2b945ac761f6')}
+VER = sys.argv[1] if len(sys.argv) > 1 else 'V18.2'
 TAG = VER.lower().replace('.', '')
 SRC, SHA = Path(FILMS[VER][0]), FILMS[VER][1]
-FRAMES = {'V16.0': 3150, 'V17.0': 3150, 'V17.1': 3150, 'V17.2': 3150, 'V17.3': 3150, 'V17.4': 3150, 'V17.5': 3150, 'V17.6': 3150, 'V17.7': 3150, 'V17.8': 3150, 'V17.9': 3150, 'V18.0': 3150}.get(VER, 3180)      # V16.0 起剪短
+FRAMES = {'V16.0': 3150, 'V17.0': 3150, 'V17.1': 3150, 'V17.2': 3150, 'V17.3': 3150, 'V17.4': 3150, 'V17.5': 3150, 'V17.6': 3150, 'V17.7': 3150, 'V17.8': 3150, 'V17.9': 3150, 'V18.0': 3150, 'V18.2': 3150}.get(VER, 3180)      # V16.0 起剪短
 OUT = Path(f'out/{TAG}-release')
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
